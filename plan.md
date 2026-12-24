@@ -1,0 +1,284 @@
+# arc-host plan
+
+The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
+
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. Nothing is built yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+
+## Goals
+
+- Everything needed to configure the keyboard works from an app: keys, layers, leds, haptics, trackball, pedals, sync, flashing.
+- A separate background service does all the HID and OS work. The app is only its face.
+- macOS first, Windows next, Linux possible. Rust is the backbone.
+- As good to use as the old app, which is the design to start from. Visual themes, and "pick an app to customize", are basics, not extras.
+- One kind of layer. The old app treats base layers and app profiles as different things, so each feature was built twice or forgotten once.
+
+## Status
+
+| Phase | State |
+|---|---|
+| 0. Spikes | next |
+| 1. Core | |
+| 2. Service | |
+| 3. Keyboard page | |
+| 4. Rest of the app | |
+| 5. Flashing | |
+| 6. Package, move both Macs, retire the old app | |
+| 7. Firmware cleanup | |
+| Windows | on hold, see its section |
+
+## Decided (the user, 2026-12-24)
+
+| Decision | What it means here |
+|---|---|
+| New repo, same keyboard protocol | the firmware, its HID packets and the files on the keyboard are a fixed contract until phase 7. No phase before that needs a firmware change |
+| Old app work has stopped completely | no features and no fixes in qmk-hid-host. It stays installed as the daily app, and the way back, until phase 6. Faults in it are only a list of things not to rebuild (below) |
+| Windows waits | it's for a friend, not the user. No Windows code now, only the few rules that keep it cheap later |
+| Home base goes, the need behind it stays | one of the user's computers runs the app but can't keep or commit changes. Changes made there must be saved to the keyboard |
+
+## Saving: the keyboard is where the setup lives
+
+This replaces home base and away.
+
+- **Every computer works the same way.** There is no home base, no switch and no "which Mac is this" question.
+- **Save puts the change on the keyboard.** The next computer it's plugged into reads it from there. The user moves the keyboard between computers with a USB switch, so a disconnect is normal and can come at any moment.
+- **A computer needs only the app.** No repo, no git, no folder to choose.
+- **App layers are saved the same way.** In the old app they were saved on the computer first and then backed up to the keyboard.
+- **With the keyboard unplugged,** edits stay unsaved in the app and can be saved when it's back.
+- **Optional: "also keep a copy in this folder".** After each change, and on connecting, the service writes the keyboard's setup to a folder, for git history. It goes one way only: the app never reads the folder back unless asked to restore from it, and never commits.
+- **Backups:** the last 5 versions per board, in the app's own data folder. They're used only by Restore, never as a source, so an old copy can't overwrite the keyboard.
+
+**Why this should also mean fewer conflicts (proposed, to prove in phase 2):** the app sends a save as a list of changes ("`R_R1_C4` on NAV becomes Copy"), and the service applies them to what the keyboard holds now. Nothing merges whole files. A question comes up only if the same part was changed on another computer after this edit began.
+
+**Tests for it:**
+- Two services with separate data folders and one pretend keyboard: change a key on the first, move the keyboard, and the second shows it. Neither has a folder set.
+- The keyboard is unplugged halfway through a save: it ends up with the old setup or the new one, never a mix.
+- By hand in phase 6: a change made on the second Mac shows up on the first, and in its folder copy.
+
+## The pieces
+
+```
+  App (window, tray)      Command line      Browser extension (later)
+          \                    |                   /
+           +------------- local socket -----------+
+                               |
+                 Background service (Rust)
+        core: layers, keycodes, sync, packets, flashing
+        OS layer: focused app, picker, drives, autostart, sleep
+                               |
+                           raw HID
+                  keyboard(s)  ·  foot pedals
+```
+
+- **The service** is the only thing that touches the keyboard or asks the OS anything. It starts at login with no window.
+- **The app** shows state and sends requests. It holds no keyboard knowledge: every check, name and default comes from the core. Closing or crashing it doesn't affect the keyboard.
+- **The command line** uses the same API and replaces the old Swift and Python test tools. It has no flash command.
+- **The API** is a Unix socket open to this user only, with events, so nothing polls files. The old app and host used 27 JSON files. It isn't a localhost port: this API can rewrite keys and start flashes, and any web page can try a localhost port.
+- **The service accepts a flash only from a button press in the app.** A person always starts one.
+
+```
+crates/   model     layers, parts, keycodes, templates, merging   (no I/O)
+          wire      packets, layers.bin, profile push, files      (no I/O)
+          engine    board sessions, sync, push, flashing
+          os        one interface; macos/, later windows/ and linux/
+          service   the background program and its API
+          cli       the command line
+          sim       a pretend keyboard and pedals
+app/      Tauri shell and web UI
+devices/   themes/   docs/
+```
+
+**The app is Tauri 2 with TypeScript and React.** Its own process is Rust, themes are easy, and the board, forms and popovers are routine web work. The logic is in the core, so the UI can be replaced. If the board view spike fails, try Slint for the board.
+
+## One kind of layer
+
+There is one entity, a **layer**. A base layer and an app profile differ only in *when* they apply.
+
+```
+Layer
+  name, label, colour
+  when:      always | a key turns it on | this app or site is in front
+  settings:  animation, trackball, haptics
+  parts:     "L_R1_C1", "L_RING", "PEDAL_L_TOE", ...
+               each: key(s), led(s), animation, haptic
+```
+
+- One list in the app with a "When" column, one editor, one Reset, one set of colours.
+- Fields are a closed list in Rust. Where a layer is turned into packets, every field must be handled or the code doesn't compile.
+- A test runs every field on every kind of layer. If today's firmware can't do one, the gap is declared in one table with the reason, and the app shows it. That table is phase 7's work list.
+- One named keycode table, generated once into Rust. The app gets its types and names from the core, not from a copy.
+
+Two names for the same thing are how the old split began. In code and in the app, say "layer" and "app layer", not "profile". "Profile" is only for the firmware's packet and `profiles.json`.
+
+**What was built twice in the old firmware and app**, as a check that the new model covers it: encoder colours, wing panel colours, led animations, trackball, haptics.
+
+## Limits to hold to
+
+| | Limit | Old host |
+|---|---|---|
+| Keyboard scan rate during background work | at least 1,000/s in every second; 800 only in a burst of 1-2 s | checked by its `savetest` |
+| A saved edit on both halves | under 1 s | under 1 s |
+| Service memory | under 25 MB | 16 MB |
+| Window open | under 0.5 s | not measured |
+| App switch to keyboard updated | no slower than the old host | not measured: phase 0 |
+
+## Phases
+
+### 0. Spikes
+
+Small throwaway tests. Write each answer here.
+
+| Spike | Question | If it fails |
+|---|---|---|
+| macOS permissions | can a separate background program hold Accessibility, and Automation for Chrome, itself? Do they survive a restart and an updated build? In the old app they come through the menu-bar app that starts the host. An Apple forum thread says inheriting them is unreliable | the app starts the service, as the old one does |
+| Board view | does the 8-bit board look right and stay smooth in Tauri on macOS? Compare with the old app's images (`./pipeline.sh render` in qmk-hid-host, `target/pipeline/render/current`) | try Slint for the board |
+| Baselines | how long does the old app take from an app switch to the keyboard's ack, and to open its window? | |
+
+**Done when** each has an answer. **The user** answers the macOS permission prompts.
+
+Before starting: Rust is installed (Homebrew, 1.100). Node isn't, and the web UI needs it. Tauri 2.12 needs Rust 1.90 or newer.
+
+### 1. Core
+
+`model` and `wire`, the keycode table, and an importer for the current files. No I/O, so all of it is tested without a keyboard.
+
+- Read and write the on-keyboard files as they are now: `layers.json`, `profiles.json`, `layers.bin` (format 4) and the names and factory files. Keep fields the new model doesn't use, `homeBase` included, because the old host still reads these files.
+- The new model sits above them. `layers.json` and `profiles.json` become one list of layers when read, and are split again when written.
+- Support keyboard firmware 5.48 and later and pedals 1.8 and later only. Leave out the layers overlay, the older `layers.bin` formats and everything for firmware without `_IDENT`.
+- Make reference outputs once with a throwaway test in a copy of qmk-hid-host, outside both repos: its `layers.bin` and its packets for every profile, from the same input files.
+
+**Done when** the user's real files go in and come out byte-identical, `layers.bin` and every profile's packets match the old host's, and the every-field-on-every-layer test passes. **The user** checks nothing.
+
+### 2. Service
+
+Board sessions, focused app, pushing app layers, saving, clock, heartbeat, the pedals' relay, WLED, meeting keys (the old Swift helper is kept, speaking the same lines), sleep and screensaver, telemetry; the command line; the pretend keyboard.
+
+- One session per plugged-in board, named by USB serial. "Active" is a flag on it, not a separate path in the code.
+- App data goes in `~/Library/Application Support/arc-host`. The old folder, `~/Documents/qmk-hid-host`, is only read, for the import.
+- The service doesn't open a keyboard while the old host is running: two hosts would both push to it.
+- Port `savetest` to the command line early. It's the check for the scan rate.
+
+**Done when** it can replace the old host for a day on macOS, `savetest` passes, and the saving tests above pass. **The user** runs it for a day. Going back is: stop it, start the old app.
+
+### 3. Keyboard page
+
+The board view, the one layer list, the key editor, the app picker (crosshair, running apps, recent apps), themes.
+
+- Themes are data files: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. Start with System, 8-bit and Keyboard palette. A new theme is a new file with no code.
+- Carry over what works: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
+
+**Done when** any key, led, encoder, haptic, trackball or pedal can be changed on any layer. **The user** uses it daily from here.
+
+### 4. Rest of the app
+
+Keycodes, settings, devices, logs, backups and restore, the optional folder copy, board templates and their upgrades.
+
+**Done when** nothing needs the old app except flashing. **The user** does one full pass.
+
+### 5. Flashing
+
+Installing a build and making a build become separate things.
+
+- **Install:** pick a released build and press Flash. The service does the checks, the settings backup, the first half, the other half over the split link, and the pedals, all in Rust. No Python, Swift or QMK.
+- **Build:** a panel that appears when a firmware folder is set. It runs the firmware's own `build.sh`.
+- **Bare board:** a factory-new half through the ROM bootloader, as the old Bootloader tab does.
+
+**Done when** both halves and the pedals have been flashed from the app. **The user** does every flash.
+
+### 6. Package, move both Macs, retire the old app
+
+An installable app with the service, start at login, and updates. The second Mac is why this comes before retiring anything: it must be able to install the app and run it with no repo.
+
+**Done when** both Macs run it, the second-Mac saving test passes, and the old app is uninstalled from both. **The user** installs on both.
+
+### 7. Firmware cleanup
+
+In the firmware repo, under its own rules, and only once both Macs have left the old app.
+
+- App layers are sent as the same cells as other layers. The firmware already takes 6-byte cells in checked batches on both halves (`_LAYERS` `0x03`-`0x05`). Today it refuses them for `_APP` apart from its colour and label, and a batch holds 64 at most.
+- The profile packets, `profiles.json` and the second set of lookups go. One small file per layer replaces the single `layers.json`, whose copy to the other half is what dips the scan rate.
+- Close the gaps declared in phase 1's table.
+
+**Done when** the firmware has one lookup and one format. **The user** flashes both halves.
+
+### Later ideas
+
+- App layers kept on the keyboard, with the computer only saying which app is in front. Any computer with a tiny helper would then have them. It needs a spike for speed and memory: about 57 KB of heap was free on 2026-12-18.
+- Flashing the half on USB with no bootloader drive, by staging the image on its own flash chip. That would remove the macOS permission prompt (old issue 31). Unproven and riskier than today's way.
+
+## Windows (on hold)
+
+Starts when the friend is ready, any time after phase 4. Nothing before it waits for it.
+
+**What keeps it cheap, from phase 1 on:**
+- OS calls live only in `crates/os` and the Tauri shell. A test fails if OS-specific code appears anywhere else.
+- The API's transport is behind an interface: a Unix socket now, a named pipe on Windows.
+- An app layer's match has a kind (bundle id, name, site). An unknown kind is kept and skipped quietly, so an `exe` kind can be added. Don't write `exe` into `profiles.json` while the old host still reads it.
+- A named keycode can hold a value per OS in the model. Only macOS is filled in.
+
+**The work, when it starts:**
+
+| Item | Notes |
+|---|---|
+| Spikes first | does raw HID open and answer `_IDENT`; do app switches come through, Store apps included; does the board view work in WebView2; can the bootloader drive be found by USB serial |
+| The keys themselves | 33 of the template's 81 named keycodes use Cmd. Each needs a Windows value ("Back" is Cmd+[ on macOS, Alt+Left on Windows) |
+| `ALT_TAB`, `SFT_ALT_TAB`, `SUP_ALT_TAB` | they hold Cmd in `keymap.c`, so they need a small firmware release |
+| The service | a normal background program started at sign-in, not a "Windows Service": those run in an isolated session and can't see which app is in front |
+| App in front | `SetWinEventHook` with `EVENT_SYSTEM_FOREGROUND`, then `GetWindowThreadProcessId` and `QueryFullProcessImageNameW` (suggested, untested) |
+| Browser site | an extension using native messaging, as AppleScript doesn't exist there |
+| Folders | data in `%APPDATA%\arc-host`, logs in `%LOCALAPPDATA%\arc-host\logs` |
+| Meeting keys, bare boards | later: Meet through the extension; a bare half probably needs a USB driver installed by hand |
+| Installer and signing | whether an individual in Canada can get Microsoft's signing service now is unclear, and new apps show a SmartScreen warning at first either way |
+
+## The contract
+
+The code wins over these docs if they disagree. The firmware is at `~/git/qmk_firmware/keyboards/handwired/arcboard_mk22`, the pedals next to it in `arcpedals_mk2`. Its `docs-index.md` lists every doc.
+
+| Subject | Firmware docs and code | Old host source |
+|---|---|---|
+| Every packet type | `keymaps/christrotter/hid_functionality.h` | `src/keyboard.rs`, `src/keyboard/requests.rs` |
+| What a device can do | `ident.md` (its feature table) | `src/ident.rs` |
+| `layers.json`, `layers.bin` | `layers-on-keyboard.md`, `layers-overlay.md`, `factory-layers.md` | `src/layer_file.rs`, `src/layers.rs` |
+| Live edits | `live-layer-edits.md` | `src/layers.rs` |
+| App layers (the profile push) | `app-profiles.md` | `src/profiles/` |
+| Files on the keyboard | `keyboard-files.md` | `src/sync/` |
+| Named keycodes | `custom-keycodes.md` | `src/custom_keycodes.rs`, `tools/gen-keycodes.py` |
+| Animations, trackball, haptics | `led-animations.md`, `trackball-and-haptics.md` | `src/led_anims.rs`, `src/trackball.rs`, `src/haptics.rs` |
+| Templates and upgrades | `board-templates.md` | `src/layer_file.rs`, `macos/BoardTemplates.swift`, `macos/TemplateUpgrade.swift` |
+| Several boards | `multiple-boards.md` | `src/boards.rs`, `src/picked.rs` |
+| Pedals | `../arcpedals_mk2/layers-on-pedals.md` | `src/pedal_layers.rs`, `src/pedals.rs`, `src/providers/relay.rs` |
+| Flashing, bare boards | `build-and-flash.md`, `bootloader.md` | `src/firmware.rs`, `src/bootloader.rs`, `macos/Flash.swift`, the firmware's `claude-tools/flash-other.swift` |
+| Meeting keys | `meeting-controls.md` | `src/providers/meeting.rs`, `macos/meeting/main.swift` |
+| How it should look | `menu-bar-app-redesign.md` | `macos/`, `ui-change-proposal.md` |
+
+The firmware's `improvements.md` ("Host integration") lists every feature the old host has. Use it as the checklist for phases 2 to 4.
+
+## Faults in the old host not to rebuild
+
+From its `issues.md`; the numbers are that file's. Its `wont-do.md` has what was tried or ruled out.
+
+| Old issue | Fault | Rule here |
+|---|---|---|
+| 47, 46, Inbox | the same editor built twice, and drifting: app layers have no way back to a default and can't set an led to off; haptics have no Reset | one editor and one Reset, tested on every kind of layer |
+| 22, 57 | start order: app layers load before the keyboard's own keycodes and presets are known, so keys go missing until the next app switch | one start sequence per board; push only once its data is loaded |
+| 3, 4 | connect and stop races leave threads running or waiting for ever | a session owns its tasks and ends them all |
+| 56, 58 | the same state logged again and again, and a file rewritten every second | act and log only on a real change; sort lists before comparing |
+| 28, 36 | pushes resent for an ack that can't come, or that comes late just after the pedals connect | know from `_IDENT` who acks; allow for a slow first reply |
+| 35 | no reply to a file commit within 3 s, though it had landed | on a timeout, read back before trying again |
+| 40 | a 100 ms sleep after each relayed packet | relay at once |
+| 19 | switching to Chrome shows Chrome's layer, then the site's | read the site before the first push |
+| 8 | the keyboard shows "connected" while the host's parts are stuck | the heartbeat depends on the parts being alive |
+| 54, 33 | flashing decided from stale information, and gave the wrong advice after a failure | ask both halves fresh; word each failure by whether anything was written |
+
+## Still to decide
+
+| Question | Needed by |
+|---|---|
+| Where released firmware builds are published. QMK is GPL, so each needs a link to its source | phase 5 |
+| How the second Mac gets the app: a signed package, or built there as today | phase 6 |
+| Whether the browser extension also replaces AppleScript on macOS | Windows |
+
+## Background
+
+- The three options weighed, with their estimates, are in `~/git/qmk-hid-host/cross-platform-plan.md`. The estimate for this one was about 5 hours of Claude's working time, Windows included, and about 7 checks by the user at the keyboard. The first is a rough guess.
+- That plan built on a friend's estimate, `OS-neutral_port_of_qmk-hid-host.md` in the same folder. What still applies is above.
+- Sources: [macOS permissions and background programs](https://developer.apple.com/forums/thread/853725), [Tauri 2.12](https://v2.tauri.app/blog/tauri-2.12/), [Slint 1.17](https://slint.dev/blog/slint-1.17-released), [Windows session 0 isolation](https://techcommunity.microsoft.com/blog/askperf/application-compatibility---session-0-isolation/372361), [Windows code signing options](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).

@@ -34,6 +34,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | Old app work has stopped completely | no features and no fixes in qmk-hid-host. It stays installed as the daily app, and the way back, until phase 6. Faults in it are only a list of things not to rebuild (below) |
 | Windows waits | it's for a friend, not the user. No Windows code now, only the few rules that keep it cheap later |
 | Home base goes, the need behind it stays | one of the user's computers runs the app but can't keep or commit changes. Changes made there must be saved to the keyboard |
+| Node is fine for the UI | it builds the TypeScript and React app and is never part of the installed one. Not installed on this Mac yet; needed from phase 3 |
 
 ## Saving: the keyboard is where the setup lives
 
@@ -135,7 +136,7 @@ Small throwaway tests. Write each answer here.
 
 **Done when** each has an answer. **The user** answers the macOS permission prompts.
 
-Before starting: Rust is installed (Homebrew, 1.100). Node isn't, and the web UI needs it. Tauri 2.12 needs Rust 1.90 or newer.
+Before starting: Rust is installed (Homebrew, 1.100); Tauri 2.12 needs 1.90 or newer. No Node needed: the board view spike is plain HTML and SVG in a Tauri window.
 
 ### 1. Core
 

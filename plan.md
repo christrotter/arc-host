@@ -16,8 +16,8 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 
 | Phase | State |
 |---|---|
-| 0. Spikes | next |
-| 1. Core | |
+| 0. Spikes | done 2026-12-24 |
+| 1. Core | next |
 | 2. Service | |
 | 3. Keyboard page | |
 | 4. Rest of the app | |
@@ -88,7 +88,7 @@ app/      Tauri shell and web UI
 devices/   themes/   docs/
 ```
 
-**The app is Tauri 2 with TypeScript and React.** Its own process is Rust, themes are easy, and the board, forms and popovers are routine web work. The logic is in the core, so the UI can be replaced. If the board view spike fails, try Slint for the board.
+**The app is Tauri 2 with TypeScript and React.** Its own process is Rust, themes are easy, and the board, forms and popovers are routine web work. The logic is in the core, so the UI can be replaced. The board is SVG, drawn as in `docs/board-view.md`.
 
 ## One kind of layer
 
@@ -119,24 +119,24 @@ Two names for the same thing are how the old split began. In code and in the app
 | Keyboard scan rate during background work | at least 1,000/s in every second; 800 only in a burst of 1-2 s | checked by its `savetest` |
 | A saved edit on both halves | under 1 s | under 1 s |
 | Service memory | under 25 MB | 16 MB |
-| Window open | under 0.5 s | not measured |
-| App switch to keyboard updated | no slower than the old host | not measured: phase 0 |
+| Window open | under 0.5 s | 0.44-0.53 s the first time, 0.01-0.02 s after that |
+| App switch to keyboard updated, from macOS saying so to the keyboard's ack | no slower than the old host | 17 ms (7-27). For a site in Chrome, Chrome's own layer comes first and the site's 160 ms later |
 
 ## Phases
 
 ### 0. Spikes
 
-Small throwaway tests. Write each answer here.
+Small throwaway tests, run on 2026-12-24 (macOS 27.0.1, M3 Pro). The code is in `~/git/arc-host-spikes`, not here, because its test data comes from real layers.
 
-| Spike | Question | If it fails |
+| Spike | Question | Answer |
 |---|---|---|
-| macOS permissions | can a separate background program hold Accessibility, and Automation for Chrome, itself? Do they survive a restart and an updated build? In the old app they come through the menu-bar app that starts the host. An Apple forum thread says inheriting them is unreliable | the app starts the service, as the old one does |
-| Board view | does the 8-bit board look right and stay smooth in Tauri on macOS? Compare with the old app's images (`./pipeline.sh render` in qmk-hid-host, `target/pipeline/render/current`) | try Slint for the board |
-| Baselines | how long does the old app take from an app switch to the keyboard's ack, and to open its window? | |
+| macOS permissions | can a separate background program hold Accessibility, and Automation for Chrome, itself? Do they survive a restart and an updated build? | **Yes, both,** with no app running. They lasted over a restart of the Mac, where the service came back by itself at login, and over updated builds. Raw HID and app switches need no permission. So macOS starts the service, not the app. Detail: `docs/macos-permissions.md` |
+| Board view | does the 8-bit board look right and stay smooth in Tauri on macOS? | **Yes.** The user: it looks right (2026-12-24). 60 frames/s with every led animating, and 16 ms to switch layer. So Tauri stays. Detail: `docs/board-view.md` |
+| Baselines | how long does the old app take from an app switch to the keyboard's ack, and to open its window? | in the limits above |
 
-**Done when** each has an answer. **The user** answers the macOS permission prompts.
+**Done when** each has an answer: done. The test app and its permissions are gone from this Mac.
 
-Before starting: Rust is installed (Homebrew, 1.100); Tauri 2.12 needs 1.90 or newer. No Node needed: the board view spike is plain HTML and SVG in a Tauri window.
+Rust is installed (Homebrew, 1.100). Tauri is at 2.13.1, which needs 1.92 or newer.
 
 ### 1. Core
 
@@ -157,6 +157,10 @@ Board sessions, focused app, pushing app layers, saving, clock, heartbeat, the p
 - App data goes in `~/Library/Application Support/arc-host`. The old folder, `~/Documents/qmk-hid-host`, is only read, for the import.
 - The service doesn't open a keyboard while the old host is running: two hosts would both push to it.
 - Port `savetest` to the command line early. It's the check for the scan rate.
+- macOS starts the service, and its program sits next to the app's inside the app. Where it goes, what needs a permission and when to ask are in `docs/macos-permissions.md`.
+- Read Chrome's site with Apple Events sent by the service. It takes about 40 ms, so the site's layer can be the first one pushed.
+- Nothing essential uses Accessibility. Only the meeting keys for Zoom, Teams and Slack, and reading an app's shortcuts, need it, and macOS 27.3 makes it harder to give. Without it, those two are off and the app says so.
+- The import from `~/Documents` starts with a click: macOS asks at the first read there, and the thread that's reading waits for the answer.
 
 **Done when** it can replace the old host for a day on macOS, `savetest` passes, and the saving tests above pass. **The user** runs it for a day. Going back is: stop it, start the old app.
 
@@ -166,6 +170,8 @@ The board view, the one layer list, the key editor, the app picker (crosshair, r
 
 - Themes are data files: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. Start with System, 8-bit and Keyboard palette. A new theme is a new file with no code.
 - Carry over what works: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
+- Start the board from phase 0's `board.js` (`docs/board-view.md`).
+- Closing the window hides it. Opening it again then takes under 0.1 s, where a launch takes 0.45 s with only the board in it.
 
 **Done when** any key, led, encoder, haptic, trackball or pedal can be changed on any layer. **The user** uses it daily from here.
 
@@ -188,6 +194,9 @@ Installing a build and making a build become separate things.
 ### 6. Package, move both Macs, retire the old app
 
 An installable app with the service, start at login, and updates. The second Mac is why this comes before retiring anything: it must be able to install the app and run it with no repo.
+
+- Every build is signed with the same certificate and renamed into place, so the permissions last.
+- Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
 
 **Done when** both Macs run it, the second-Mac saving test passes, and the old app is uninstalled from both. **The user** installs on both.
 
@@ -275,6 +284,7 @@ From its `issues.md`; the numbers are that file's. Its `wont-do.md` has what was
 | Question | Needed by |
 |---|---|
 | Where released firmware builds are published. QMK is GPL, so each needs a link to its source | phase 5 |
+| Whether reading an app's shortcuts is worth its permission. From macOS 27.3 the user has to add each app to be read | phase 3 |
 | How the second Mac gets the app: a signed package, or built there as today | phase 6 |
 | Whether the browser extension also replaces AppleScript on macOS | Windows |
 

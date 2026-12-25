@@ -49,6 +49,7 @@ If the change affects behaviour (tasks, channels, HID, packets, files on the key
 
 | Priority | ID | Found | Type | Where | Issue | Confidence | Status |
 |---|---|---|---|---|---|---|---|
+| P1 | 1 | 2026-12-25 | bug | `Engine::stop`, `Desk::choose` and `settle` in `crates/engine` | **With two keyboards plugged in and none picked, stopping the service can change which one is in use.** `settle` still chooses while `is_closing`, so when the one in use is let go first, the other is "the only one" for a moment and is kept as `last` in `boards.json`. The next start then uses that one, and the user's keyboard has no app layer. Seen once in `service.jsonl`, when phase 4 was installed over phase 3: the other keyboard was in use for 0.25 s before the stop, and after the start. Phase 4 has the same code. P1 as it breaks layer switching, though only with two keyboards. Until it's fixed: "Use this one" on the Devices page, which is a pick and so isn't affected. Next: don't choose or remember while closing, with a test that stops the engine with two pretend keyboards, whichever is let go first | confirmed | open |
 
 ## Inbox
 

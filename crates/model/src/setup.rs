@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{Colour, Front, Layer, NamedKeycode, Place, Preset, Problem, When};
+use crate::{Colour, Front, KeyboardSettings, Keycode, Layer, NamedKeycode, PartField, Place, Preset, Problem, When};
 
 /// Everything that's set on one keyboard, its pedals' keys included.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -13,6 +13,8 @@ pub struct Setup {
     pub app_place: Option<AppPlace>,
     pub keycodes: BTreeMap<String, NamedKeycode>,
     pub animations: BTreeMap<String, Preset>,
+    /// these aren't in the files with the rest: the keyboard keeps them by itself
+    pub keyboard: KeyboardSettings,
     /// what the files have that couldn't be read. There's nothing in the setup for these, and the files keep them as
     /// long as they're listed here
     pub unread: Vec<Problem>,
@@ -43,6 +45,31 @@ impl Setup {
 
     pub fn is_unread(&self, place: &Place) -> bool {
         self.unread.iter().any(|problem| problem.at == *place)
+    }
+
+    /// Every keycode that's on a part of a layer or in another one, and where.
+    pub fn keycodes_in_use(&self) -> Vec<(Place, &Keycode)> {
+        let mut all = Vec::new();
+        for layer in &self.layers {
+            for (id, part) in layer.parts() {
+                let fields = [(PartField::Key, &part.key), (PartField::Ccw, &part.ccw), (PartField::Cw, &part.cw)];
+                let there = fields.into_iter().filter_map(|(field, keycode)| Some((field, keycode.as_ref()?)));
+                all.extend(there.map(|(field, keycode)| (Place::Part(layer.name.clone(), id, field), keycode)));
+            }
+        }
+        for (name, named) in &self.keycodes {
+            all.extend(named.keycodes().map(|keycode| (Place::Keycode(name.clone()), keycode)));
+        }
+        all
+    }
+
+    /// Everything that has the keycode with this name: parts of layers, and other keycodes.
+    pub fn uses(&self, name: &str) -> Vec<Place> {
+        let its_own = Place::Keycode(name.into());
+        let has = |(at, keycode): &(Place, &Keycode)| *at != its_own && keycode.has(name);
+        let mut all: Vec<_> = self.keycodes_in_use().into_iter().filter(has).map(|(at, _)| at).collect();
+        all.dedup();
+        all
     }
 
     /// The app layer for what's in front. A site beats an app, so a site has a layer of its own inside the browser; then

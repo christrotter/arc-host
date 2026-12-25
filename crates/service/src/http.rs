@@ -1,10 +1,11 @@
 //! Just enough HTTP for WLED, which is on the same network: JSON there and back, with a connection for each request.
 
-use std::io::{Read, Write};
+use std::io::{self, Error, ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use wire::files::wled_address;
 
 /// Where WLED's JSON is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,17 +17,18 @@ pub struct Address {
 }
 
 impl Address {
-    /// From the address of its state, which is how the keyboard's settings have it.
-    pub fn read(state: &str) -> Option<Address> {
-        let (host, path) = state.trim().strip_prefix("http://")?.split_once('/')?;
-        let path = path.trim_end_matches('/').strip_suffix("/state")?;
+    /// As the keyboard's settings have it, or as somebody typed it.
+    pub fn read(typed: &str) -> Result<Address, String> {
+        let address = wled_address(typed)?;
+        let (host, path) = address.split_once('/').unwrap_or((&address, ""));
         let host = if host.contains(':') { host.into() } else { format!("{host}:80") };
-        Some(Address { host, path: format!("/{path}") })
+        let path = if path.is_empty() { "/json".into() } else { format!("/{path}/json") };
+        Ok(Address { host, path })
     }
 
     /// For the user.
     pub fn host(&self) -> &str {
-        self.host.trim_end_matches(":80")
+        self.host.strip_suffix(":80").unwrap_or(&self.host)
     }
 
     /// `part` is `/state`, for one.
@@ -39,7 +41,7 @@ impl Address {
     }
 
     fn send(&self, method: &str, part: &str, body: &str, wait: Duration) -> Result<Value, String> {
-        let answer = self.ask(method, part, body, wait).map_err(|why| why.to_string())?;
+        let answer = self.ask(method, part, body, wait).map_err(in_words)?;
         let (head, body) = whole(&answer).ok_or("it didn't finish its answer")?;
         let status = head.split(' ').nth(1).unwrap_or_default();
         if status != "200" {
@@ -48,13 +50,16 @@ impl Address {
         serde_json::from_slice(body).map_err(|why| format!("its answer isn't JSON: {why}"))
     }
 
-    fn ask(&self, method: &str, part: &str, body: &str, wait: Duration) -> std::io::Result<Vec<u8>> {
+    fn ask(&self, method: &str, part: &str, body: &str, wait: Duration) -> io::Result<Vec<u8>> {
         let until = Instant::now() + wait;
         // zero would be no limit
         let left = || until.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
         let Address { host, path } = self;
-        let address =
-            host.to_socket_addrs()?.next().ok_or_else(|| std::io::Error::other("there's no such computer"))?;
+        let address = host
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut all| all.next())
+            .ok_or_else(|| Error::other("there's no such computer"))?;
         let mut stream = TcpStream::connect_timeout(&address, left())?;
         stream.set_write_timeout(Some(left()))?;
         // an HTTP/1.0 answer never comes in chunks
@@ -70,6 +75,18 @@ impl Address {
             }
         }
         Ok(answer)
+    }
+}
+
+/// Why nothing came back, as the user would put it.
+fn in_words(why: Error) -> String {
+    match why.kind() {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => "it doesn't answer".into(),
+        ErrorKind::ConnectionRefused => "there's a computer, but no WLED on it".into(),
+        ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => {
+            "nothing gets there: it's off, on another network, or Arc Host may not use the local network".into()
+        }
+        _ => why.to_string(),
     }
 }
 
@@ -90,13 +107,21 @@ mod tests {
     #[test]
     fn addresses() {
         let read = |text: &str| Address::read(text).map(|Address { host, path }| (host, path));
-        let is = |host: &str, path: &str| Some((host.into(), path.into()));
-        assert_eq!(read("http://192.0.2.7/json/state"), is("192.0.2.7:80", "/json"));
+        let is = |host: &str, path: &str| Ok((host.into(), path.into()));
+        assert_eq!(read("192.0.2.7"), is("192.0.2.7:80", "/json"));
         assert_eq!(read("http://strip.local:8080/json/state/"), is("strip.local:8080", "/json"));
-        for wrong in ["", "192.0.2.7", "https://192.0.2.7/json/state", "http://192.0.2.7/json"] {
-            assert_eq!(read(wrong), None, "{wrong}");
-        }
-        assert_eq!(Address::read("http://192.0.2.7/json/state").unwrap().host(), "192.0.2.7");
+        assert_eq!(read("strip.local/desk"), is("strip.local:80", "/desk/json"));
+        assert!(read("my strip").is_err());
+        assert_eq!(Address::read("192.0.2.7:80").unwrap().host(), "192.0.2.7");
+        assert_eq!(Address::read("192.0.2.7:8080").unwrap().host(), "192.0.2.7:8080");
+    }
+
+    #[test]
+    fn why_nothing_came() {
+        let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let ask = |address: &str| Address::read(address).unwrap().get("/info", Duration::from_millis(200)).unwrap_err();
+        assert_eq!(ask(&nobody.to_string()), "there's a computer, but no WLED on it");
+        assert_eq!(ask("no-such-computer.invalid"), "there's no such computer");
     }
 
     #[test]

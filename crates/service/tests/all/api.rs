@@ -33,7 +33,7 @@ fn a_save_goes_to_the_keyboard_and_the_app_hears_of_it() {
     assert_eq!(watcher.hear("setup")["board"], json!(id));
     let was = key(&machine, &id, "_NAV", "R_R1_C4");
     let check = json!({"id": "x", "do": "check", "board": id, "changes": change(was.clone(), "KC_F9")});
-    assert_eq!(machine.ask(check)["ok"], json!({"problems": []}));
+    assert_eq!(machine.ask(check)["ok"], json!({"problems": [], "restarts": false}));
     assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), was, "nothing's saved yet");
     save(&machine, &id, "KC_F9");
     assert_eq!(watcher.hear("setup")["board"], json!(id));
@@ -86,7 +86,7 @@ fn an_earlier_version_can_come_back() {
     let backups = machine.ok(json!({"do": "backups", "board": id}));
     let times: Vec<_> = backups.as_array().unwrap().iter().map(|backup| backup["time"].clone()).collect();
     assert_eq!(times.len(), 2);
-    assert_eq!(backups[0]["files"], json!(["layers.json", "profiles.json"]));
+    assert_eq!(backups[0]["files"], json!(["keyboard.json", "layers.json", "profiles.json"]));
     machine.ok(json!({"do": "restore", "board": id, "time": times[0]}));
     assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), was);
     let none = machine.ask(json!({"do": "restore", "board": id, "time": 1}));

@@ -7,12 +7,14 @@ use model::{
     PartAnimation, PartField, PartId, PartKind, PartValue, Pedals, Setup, Target, Tuning, When,
 };
 use serde_json::{Value, json};
-use view::{Now, about, look, read_open, recorded, typed};
-use wire::files::{AppsFile, Change, LayersFile, edit, read_names, read_part, settle};
+use view::{Now, about, look, read_page, recorded, typed};
+use wire::files::{AppsFile, Change, LayersFile, Templates, edit, read_names, read_part, settle};
 
 struct Case {
     setup: Setup,
     template: Setup,
+    /// what its firmware came with, if that's a later one
+    newest: Option<Setup>,
     names: Names,
     board: Board,
 }
@@ -41,7 +43,11 @@ impl Case {
         let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
         AppsFile::read(&file("profiles.json"), &mut setup).unwrap();
         let (_, template) = LayersFile::read(&file("layers-factory.json")).unwrap();
-        Case { setup, template, names: read_names(&file("layer-names.json")).unwrap(), board }
+        Case { setup, template, newest: None, names: read_names(&file("layer-names.json")).unwrap(), board }
+    }
+
+    fn templates(&self) -> Templates<'_> {
+        Templates { ours: Some(&self.template), newest: self.newest.as_ref().unwrap_or(&self.template) }
     }
 
     fn with<T>(&self, run: impl FnOnce(&Lookup) -> T) -> T {
@@ -50,14 +56,23 @@ impl Case {
 
     /// The page with some changes that aren't saved.
     fn page(&self, layer: &str, open: &Value, changes: &[Change]) -> Value {
+        self.show(json!({"layer": layer, "open": open}), changes)
+    }
+
+    fn keycode(&self, name: &str, changes: &[Change]) -> Value {
+        self.show(json!({"layer": "_QWERTY", "keycode": name}), changes)
+    }
+
+    fn show(&self, request: Value, changes: &[Change]) -> Value {
         let (setup, refused) = self.with(|ours| settle(ours, changes));
         let ours = Lookup::new(&setup, &self.names, &self.board, Os::MacOs);
-        let now = Now { look: &ours, template: &self.template, changes, refused: &refused, problems: &[] };
-        json!(look(&now, layer, read_open(open).unwrap()).unwrap())
+        let templates = self.templates();
+        let now = Now { look: &ours, templates, has_settings: true, changes, refused: &refused, problems: &[] };
+        json!(look(&now, request["layer"].as_str().unwrap(), &read_page(&request).unwrap()).unwrap())
     }
 
     fn edit(&self, changes: Vec<Change>, what: Value) -> Vec<Change> {
-        self.with(|ours| edit(ours, &self.template, changes, &what)).unwrap_or_else(|why| panic!("{what}: {why}"))
+        self.with(|ours| edit(ours, self.templates(), changes, &what)).unwrap_or_else(|why| panic!("{what}: {why}"))
     }
 
     fn led(&self, layer: &str, part: &str) -> Value {
@@ -83,11 +98,21 @@ fn sample(input: &Value) -> Option<Value> {
         "choices" => json!([input["options"][2]["value"]]),
         "number" => json!(input["least"].as_u64().unwrap() + input["step"].as_u64().unwrap()),
         "text" => json!("abc"),
+        "lines" => json!("abc\nd"),
+        "mods" => json!([input["right"][3]["value"], input["right"][0]["value"]]),
+        "steps" => json!([{"down": "KC_LSFT"}, {"tap": "KC_A"}, {"wait": 50}, {"text": "abc"}, {"up": "KC_LSFT"}]),
         "matches" => json!([{"name": "Atlas"}]),
         "address" => json!("https://example.com/keys"),
+        "wled" => json!("strip.local:8080"),
         "name" | "fixed" => return None,
         other => panic!("there's no value for {other}"),
     })
+}
+
+/// What a row says that counts, and where it's from.
+fn said(row: &Value) -> String {
+    let words = Some(row["words"].as_str().unwrap()).filter(|words| !words.is_empty()).unwrap_or("nothing");
+    row["from"].as_str().map_or(words.into(), |from| format!("{words} from {from}"))
 }
 
 /// The layer, a trackball and a part of every sort. The others are the same.
@@ -171,9 +196,12 @@ fn every_row_can_be_set_and_reset_on_every_kind_of_layer() {
                         assert_eq!(page["parts"][part]["isEdited"], !changes.is_empty());
                     }
                     let without = json!({"do": "set", "at": at, "path": row["path"]});
-                    if row["input"]["type"] != "matches" {
+                    let clear = &field["rows"][number]["clear"];
+                    assert_eq!(clear.is_null(), row["input"]["type"] == "matches");
+                    if !clear.is_null() {
                         let field = find(&case.page(layer, &open, &case.edit(changes.clone(), without)));
                         assert!(field["rows"][number]["own"].is_null(), "{at} {}", row["path"]);
+                        assert_eq!(said(&field["rows"][number]), *clear, "{at} {}", row["path"]);
                     }
                     let whole = &page["editor"]["reset"];
                     if !whole.is_null() {
@@ -191,6 +219,307 @@ fn every_row_can_be_set_and_reset_on_every_kind_of_layer() {
         }
     }
     assert!(done > 200, "only {done} rows");
+}
+
+/// Everything that can be set on a keycode, one that's of this kind.
+#[test]
+fn every_row_can_be_set_and_reset_on_every_kind_of_keycode() {
+    let case = Case::new();
+    let mut done = 0;
+    for (kind, _) in model::Kind::ALL {
+        let at = json!({"keycode": "NEW_ONE"});
+        let find = |changes: &[Change]| {
+            let page = case.keycode("NEW_ONE", changes);
+            let mut all = fields(&page["editor"]);
+            assert_eq!((all.len(), &all[0]["at"]), (1, &at), "it's all under one name");
+            (all.swap_remove(0), page)
+        };
+        let first = case.edit(vec![], json!({"do": "add", "at": at, "kind": kind}));
+        let (field, page) = find(&first);
+        assert_eq!((&page["editor"]["title"], &field["isEdited"]), (&json!("NEW_ONE"), &json!(true)));
+        let rows = field["rows"].as_array().unwrap().clone();
+        assert_eq!((&rows[0]["now"], &rows[1]["now"]), (&json!("NEW_ONE"), &json!(kind)));
+        assert!(rows.len() >= 5, "{kind} has {} rows", rows.len());
+        // what does nothing yet says so
+        let wrong = field["problem"].clone();
+        assert_eq!(wrong.is_null(), page["editor"]["words"] != "Does nothing yet", "{kind}: {wrong}");
+        for (number, row) in rows.iter().enumerate() {
+            assert!(row["clear"].is_null(), "a new one has nothing to clear: {row}");
+            let Some(value) = sample(&row["input"]) else { continue };
+            let set = |value: &Value| json!({"do": "set", "at": at, "path": row["path"], "now": value});
+            let changes = case.edit(first.clone(), set(&value));
+            let (field, page) = find(&changes);
+            let after = &field["rows"][number];
+            assert_eq!((&after["own"], &after["now"], &after["from"]), (&value, &value, &Value::Null), "{kind}");
+            assert!(!after["words"].as_str().unwrap().is_empty(), "{kind} {}", row["path"]);
+            let is_new = field["problem"].is_null() || field["problem"] == wrong;
+            // one that was turned into a tap / hold needs an action first
+            assert!(is_new || number == 1, "{kind} {}: {}", row["path"], field["problem"]);
+            assert_eq!(page["edits"][0]["title"], "Keycode NEW_ONE");
+            assert_eq!(page["edits"][0]["was"], "nothing");
+            assert!(page["edits"][0]["now"].as_str().is_some_and(|now| !now.is_empty()));
+            if !after["clear"].is_null() {
+                let (field, _) = find(&case.edit(changes.clone(), set(&Value::Null)));
+                assert!(field["rows"][number]["own"].is_null(), "{kind} {}", row["path"]);
+                assert_eq!(said(&field["rows"][number]), after["clear"], "{kind} {}", row["path"]);
+            }
+            // the steps have rows of their own
+            for (step, inner) in after["input"]["steps"].as_array().into_iter().flatten().enumerate() {
+                let value = sample(&inner["input"]).unwrap();
+                let set = json!({"do": "set", "at": at, "path": inner["path"], "now": value});
+                let (field, _) = find(&case.edit(changes.clone(), set));
+                assert_eq!(field["rows"][number]["input"]["steps"][step]["own"], value);
+                done += 1;
+            }
+            done += 1;
+        }
+        let remove = &page["editor"]["remove"];
+        assert_eq!(remove["title"], "Remove this keycode");
+        assert_eq!(case.edit(first.clone(), remove["edit"].clone()), [], "it was never there");
+        assert!(case.keycode("NEW_ONE", &[])["editor"].is_null());
+    }
+    assert!(done > 50, "only {done} rows");
+}
+
+#[test]
+fn the_keyboards_own_settings() {
+    let case = Case::new();
+    let rows = |changes: &[Change], open: &str| -> Vec<(Value, Value)> {
+        let page = case.page("_NAV", &json!(open), changes);
+        let rows = |field: &Value| field["rows"].as_array().unwrap().clone();
+        fields(&page["editor"])
+            .iter()
+            .flat_map(|field| rows(field).into_iter().map(|row| (field["at"].clone(), row)))
+            .collect()
+    };
+    let before = rows(&[], "keyboard");
+    let all: Vec<_> = before.iter().map(|(_, row)| said(row)).collect();
+    let expected = [
+        "after its time from the firmware",
+        "225 ms from the firmware",
+        "2000 ms from the firmware",
+        "500 CPI from the firmware",
+        "100 CPI from the firmware",
+        "100 CPI from the firmware",
+        "sharp click, 100% from the firmware",
+        "when it's pressed from the firmware",
+        "sharp click, 100% from the firmware",
+        "sharp click, 100% from the firmware",
+        "sharp click, 100% from the firmware",
+    ];
+    assert_eq!(all, expected);
+    for (number, (at, row)) in before.iter().enumerate() {
+        let value = sample(&row["input"]).unwrap();
+        let changes = case.edit(vec![], json!({"do": "set", "at": at, "path": row["path"], "now": value}));
+        let page = case.page("_NAV", &json!("keyboard"), &changes);
+        assert_eq!((&page["restarts"], page["edits"].as_array().unwrap().len()), (&json!(true), 1), "{at}");
+        assert_eq!((&page["edits"][0]["isThere"], &page["edits"][0]["was"]), (&json!(true), &json!("the firmware's")));
+        assert!(page["edits"][0]["title"].as_str().unwrap().starts_with("Keyboard, "), "{}", page["edits"][0]);
+        let (_, after) = &rows(&changes, "keyboard")[number];
+        assert_eq!((&after["own"], &after["from"]), (&value, &Value::Null));
+        assert_eq!(after["clear"], said(row), "{at}");
+        let clear = json!({"do": "set", "at": at, "path": row["path"]});
+        assert_eq!(case.edit(changes.clone(), clear), [], "{at}");
+        assert_eq!(case.edit(changes, page["editor"]["reset"].clone()), [], "{at}");
+    }
+    // the keyboard's own screen writes down what's built in too, and then there's nothing to reset
+    let same = case.edit(vec![], json!({"do": "set", "at": {"keyboard": "term"}, "now": 225}));
+    let page = case.page("_NAV", &json!("keyboard"), &same);
+    assert_eq!((&page["editor"]["reset"], page["edits"].as_array().unwrap().len()), (&Value::Null, 1));
+
+    let (at, address) = rows(&[], "wled").swap_remove(0);
+    assert_eq!((&at, &address["own"], said(&address)), (&json!({"keyboard": "wled"}), &Value::Null, "nothing".into()));
+    let changes = case.edit(vec![], json!({"do": "set", "at": at, "now": "http://192.0.2.7/json/state"}));
+    let page = case.page("_NAV", &json!("wled"), &changes);
+    assert_eq!((&page["restarts"], &page["edits"][0]["was"]), (&json!(false), &json!("nothing")));
+    assert_eq!(page["edits"][0]["title"], "WLED's address");
+    let (_, address) = rows(&changes, "wled").swap_remove(0);
+    assert_eq!((&address["own"], &address["clear"]), (&json!("192.0.2.7"), &json!("nothing")));
+}
+
+#[test]
+fn what_a_later_template_would_bring() {
+    let mut case = Case::new();
+    let made = |case: &Case, changes: &[Change]| case.page("_NAV", &json!("keyboard"), changes)["template"].take();
+    let led = |part: &str| json!({"layer": "_NAV", "part": part, "field": "led"});
+    let blue = PartValue::Led(Led::Colour(Colour::Named("BLUE".into())));
+    let template = model::Template { id: "made-up".into(), version: "1.9.0".into() };
+    (case.setup.template, case.template.template) = (Some(template.clone()), Some(template.clone()));
+    let name = "made up 1.9.0";
+    assert_eq!(made(&case, &[]), json!({"from": name, "note": null, "upgrade": null}));
+    assert!(case.page("_NAV", &json!("layer"), &[])["template"].is_null());
+
+    let mut newest = case.template.clone();
+    let nav = newest.layer_mut("_NAV").unwrap();
+    for part in ["L_R1_C1", "L_R1_C2"] {
+        nav.set(PartId::from_name(part).unwrap(), blue.clone()).unwrap();
+    }
+    newest.layers.push(Layer::new("_NEW", When::Key));
+    let later = model::Template { version: "1.10.0".into(), ..template.clone() };
+    newest.template = Some(later.clone());
+    case.newest = Some(newest);
+    case.setup.layers = case.template.layers.clone();
+
+    let mine = case.edit(vec![], json!({"do": "set", "at": led("L_R1_C1"), "now": "RED"}));
+    let upgrade = made(&case, &mine)["upgrade"].take();
+    assert_eq!((&upgrade["to"], &upgrade["count"]), (&json!("1.10.0"), &json!(1)));
+    let clash = &upgrade["clashes"][0];
+    assert_eq!((&clash["at"], &clash["ours"], &clash["theirs"]), (&led("L_R1_C1"), &json!("red"), &json!("blue")));
+    let notes = upgrade["notes"].as_array().unwrap();
+    assert!(notes.len() == 1 && notes[0].as_str().unwrap().contains("NEW"), "{notes:?}");
+
+    let done = case.edit(mine, json!({"do": "upgrade", "take": [led("L_R1_C1")]}));
+    let page = case.page("_NAV", &json!("keyboard"), &done);
+    assert_eq!(page["template"], json!({"from": "made up 1.10.0", "note": null, "upgrade": null}));
+    let edits = page["edits"].as_array().unwrap();
+    let version = edits.iter().find(|edit| edit["at"] == json!({"template": true})).unwrap();
+    assert_eq!((&version["title"], &version["was"], edits.len()), (&json!("Template"), &json!(name), 3));
+
+    // another one, or an earlier one, isn't an upgrade
+    for (id, version, says) in [("other", "1.10.0", "another one"), (&template.id, "1.8.0", "an earlier one")] {
+        case.newest.as_mut().unwrap().template = Some(model::Template { id: id.into(), version: version.into() });
+        let made = made(&case, &[]);
+        assert!(made["upgrade"].is_null() && made["note"].as_str().unwrap().contains(says), "{made}");
+    }
+    // without a version of its own everything that's different could be the user's
+    case.newest.as_mut().unwrap().template = Some(later);
+    case.setup.template = None;
+    let made = made(&case, &[]);
+    assert!(made["from"].is_null() && made["upgrade"]["notes"].as_array().unwrap().len() == 2, "{made}");
+}
+
+#[test]
+fn what_a_board_says_about_itself() {
+    use wire::firmware::{Build, Halves};
+    use wire::ident::{Ident, Product};
+    let ident = |product: Product, is_left: bool| {
+        let mut reply = wire::ident::ask(7);
+        reply[..2].copy_from_slice(&product.id().to_be_bytes());
+        reply[6..12].copy_from_slice(&[1, 5, 48, 0, 1 | u8::from(is_left) << 1, 20]);
+        reply[12] = 6;
+        Ident::read(&reply, 7).unwrap()
+    };
+    let build = |is_left, patch| Build {
+        version: [5, 48, patch],
+        is_left,
+        crc: Some(0xC0FFEE),
+        size: 2049,
+        qmk: "abc123".into(),
+    };
+    let halves = Halves { this: "RIGHT".into(), other: Some("LEFT".into()), this_is_left: false };
+    let facts = |product, patch, halves: Option<&Halves>| {
+        let (ident, builds) = (ident(product, false), [Some(build(false, 0)), halves.map(|_| build(true, patch))]);
+        let said = view::Said {
+            product,
+            serial: "RIGHT",
+            ident: Some(&ident),
+            halves,
+            builds: &builds,
+            storage: Some((12, 1024)),
+        };
+        let all = view::facts(&said).into_iter();
+        all.map(|fact| (fact.title, fact.words, fact.is_wrong)).collect::<Vec<_>>()
+    };
+    let fact = |title: &str, words: &str| (title.to_string(), words.to_string(), false);
+    let expected = [
+        fact("Firmware", "5.48.0"),
+        fact("Plugged in", "its right half"),
+        fact("Left half", "serial LEFT"),
+        fact("Firmware on it, left half", "crc 00c0ffee, 3 KB, QMK abc123"),
+        fact("Right half", "serial RIGHT"),
+        fact("Firmware on it, right half", "crc 00c0ffee, 3 KB, QMK abc123"),
+        fact("Storage", "12 of 1024 KB used"),
+        fact("Features, with their versions", "app layers 6"),
+    ];
+    assert_eq!(facts(Product::Keyboard, 0, Some(&halves)), expected);
+    let other = &facts(Product::Keyboard, 1, Some(&halves))[0];
+    assert_eq!((other.1.as_str(), other.2), ("5.48.0, but 5.48.1 on its left half", true));
+    let pedals = facts(Product::Pedals, 0, None);
+    assert_eq!((&pedals[1], &pedals[2]), (&fact("Plugged in", "its right foot"), &fact("Left foot", "not seen yet")));
+    let none = view::Said {
+        product: Product::Pedals,
+        serial: "X",
+        ident: None,
+        halves: None,
+        builds: &[None, None],
+        storage: None,
+    };
+    assert_eq!(view::facts(&none).len(), 1);
+}
+
+#[test]
+fn the_list_of_keycodes() {
+    let mut case = Case::new();
+    let named = |does| model::NamedKeycode { does, on: Default::default(), led: None, detail: None };
+    let both = model::TapHold {
+        tap: Some(Keycode("OURS".into())),
+        hold: Some(Keycode("KC_ESC".into())),
+        ..Default::default()
+    };
+    let layer = model::TapHold { hold: Some(Keycode("MO(_NAV)".into())), ..Default::default() };
+    let red = Some(Led::Colour(Colour::Named("RED".into())));
+    let text = |text: &str| named(model::Does::Text(text.into()));
+    let own = case.board.keycodes.keys().next().unwrap().clone();
+    case.setup.keycodes = [
+        ("BOTH".into(), named(model::Does::TapHold(both))),
+        ("LAYER".into(), named(model::Does::TapHold(layer))),
+        ("OURS".into(), text("Hello")),
+        ("SECRET".into(), text("Tr0ub4dor")),
+        ("KC_BSPC".into(), model::NamedKeycode { led: red.clone(), ..named(model::Does::Qmk) }),
+        (own.clone(), model::NamedKeycode { detail: Some("ours".into()), ..named(model::Does::Action) }),
+    ]
+    .into();
+    case.template.keycodes = [("OURS".into(), text("Hello")), ("THEIRS".into(), text("Bye"))].into();
+    let page = case.keycode(" OURS", &[]);
+    assert_eq!(page["keycode"], "OURS");
+    let groups = page["keycodes"]["groups"].as_array().unwrap();
+    let titles: Vec<_> = groups.iter().map(|group| group["title"].as_str().unwrap()).collect();
+    let last = ["The keyboard's own", "QMK's, with a led or words of yours", "In the template, not here"];
+    assert_eq!(titles, [&["Texts", "Taps and holds"], &last[..]].concat());
+    let find =
+        |name: &str| groups.iter().flat_map(|group| group["all"].as_array().unwrap()).find(|one| one["name"] == name);
+    let ours = find("OURS").unwrap();
+    assert_eq!(
+        (&ours["uses"], &ours["isChanged"], &ours["title"]),
+        (&json!(1), &json!(false), &json!("Types “Hello”"))
+    );
+    assert_eq!(
+        (&find("KC_BSPC").unwrap()["colour"], &find("KC_BSPC").unwrap()["isChanged"]),
+        (&json!("#ff0000"), &json!(true))
+    );
+    assert_eq!(groups[2]["all"].as_array().unwrap().len(), case.board.keycodes.len());
+
+    // it's part of another, so it stays
+    let editor = &page["editor"];
+    assert_eq!(editor["uses"], json!([{"at": {"keycode": "BOTH"}, "title": "BOTH"}]));
+    assert!(editor["remove"]["cannot"].as_str().unwrap().contains("BOTH"), "{}", editor["remove"]);
+    assert_eq!(editor["reset"], Value::Null);
+    // and one that's gone from here can come back
+    let theirs = case.keycode("THEIRS", &[])["editor"].take();
+    assert_eq!((&theirs["words"], &theirs["sections"]), (&json!("Types “Bye”"), &json!([])));
+    let back = case.edit(vec![], theirs["reset"].clone());
+    assert_eq!(case.keycode("THEIRS", &back)["editor"]["reset"], Value::Null);
+    // the board's and QMK's have two rows, and neither can go
+    for name in [own.as_str(), "KC_BSPC", "KC_BACKSPACE", "KC_A"] {
+        let editor = case.keycode(name, &[])["editor"].take();
+        let rows = fields(&editor)[0]["rows"].as_array().unwrap().clone();
+        let titles: Vec<_> = rows.iter().map(|row| row["title"].as_str().unwrap()).collect();
+        assert_eq!((titles, &editor["remove"]), (vec!["Led", "Described as"], &Value::Null), "{name}");
+    }
+    let none = case.keycode("LSFT(KC_A)", &[]);
+    assert_eq!((&none["editor"], &none["keycode"]), (&Value::Null, &Value::Null));
+    assert!(case.keycode("", &[])["editor"].is_null() && case.page("_NAV", &Value::Null, &[])["keycodes"].is_null());
+
+    let row = |name: &str, title: &str| {
+        let field = fields(&case.keycode(name, &[])["editor"]).swap_remove(0);
+        field["rows"].as_array().unwrap().iter().find(|row| row["title"] == title).unwrap().clone()
+    };
+    assert_eq!((&row("BOTH", "Tapped")["named"], &row("BOTH", "Held")["named"]), (&json!("OURS"), &Value::Null));
+    assert!(row("SECRET", "Types")["warning"].as_str().unwrap().starts_with("This looks like a password."));
+    assert!(row("OURS", "Types")["warning"].is_null() && row("OURS", "Types")["note"].is_string());
+    assert_eq!(row("OURS", "Described as")["words"], "Types “Hello”");
+    assert!(row("BOTH", "Held")["note"].as_str().unwrap().starts_with("It's tapped once."));
+    assert!(row("LAYER", "Held")["note"].is_null() && row("BOTH", "Tapped")["note"].is_null());
 }
 
 #[test]
@@ -278,6 +607,7 @@ fn an_animations_colours() {
         let mut case = Case {
             setup: case.setup.clone(),
             template: case.template.clone(),
+            newest: None,
             names: case.names.clone(),
             board: case.board.clone(),
         };
@@ -315,12 +645,15 @@ fn words_for_what_keys_do() {
         hold: Some(Keycode("MO(_NAV)".into())),
         ..Default::default()
     };
+    let shift = model::TapHold { hold: Some(Keycode("LSFT(KC_NO)".into())), ..Default::default() };
     let l = Keycode("KC_L".into());
     let circle = |name: &str| model::Does::Macro(vec![model::Step::Tap(Keycode(name.into()))]);
     case.setup.keycodes = [
         ("BOTH".into(), named(model::Does::TapHold(both))),
         ("HELLO".into(), named(model::Does::Text("Hello\n".into()))),
         ("ONE".into(), named(circle("TWO"))),
+        ("SEQ".into(), named(model::Does::Macro(vec![model::Step::Wait(5), model::Step::Tap(Keycode("KC_A".into()))]))),
+        ("SHIFT".into(), named(model::Does::TapHold(shift))),
         ("TWO".into(), named(circle("ONE"))),
         ("KC_BSPC".into(), named(model::Does::Qmk)),
         ("HOME_L".into(), named(model::Does::ModTap { mods: vec![Mod::Option], tap: l, hold_mode: None })),
@@ -345,6 +678,8 @@ fn words_for_what_keys_do() {
             ("BOTH", "BOTH", "Escape when tapped, NAV when held"),
             ("HELLO", "HELLO", "Types “Hello⏎”"),
             ("ONE", "ONE", "TWO"),
+            ("SEQ", "SEQ", "Waits 5 ms, then A"),
+            ("SHIFT", "SHIFT", "⇧ when held"),
             ("KC_BSPC", "⌫", "Backspace"),
             ("HOME_L", "HOME L", "L when tapped, ⌥ when held"),
             ("KC_NOTHING", "NOTHING", "NOTHING"),

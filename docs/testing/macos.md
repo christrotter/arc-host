@@ -38,17 +38,19 @@ Now do A1 and A2 on [the other page](any-os.md), so there's a copy of your setup
 - [ ] **M6. It shows how the keyboard is.** Unplug the keyboard: the icon changes. Plug it in: it changes back. Pointing at it says the same in words.
 - [ ] **M7. The keyboard doesn't need the window.** Quit Arc Host from the icon. Layers for apps still come and go on the keyboard.
 - [ ] **M8. The shortcuts.** In the window, ⌘S saves, ⌘Z undoes, ⇧⌘Z redoes, ⌘W closes the window and ⌘Q quits.
+- [ ] **M21. The pages' shortcuts.** ⌘1 to ⌘5 show the five pages, and ⌘, shows Settings. ⌥⌘← and ⌥⌘→ go to the page before and after. ⌘F goes to the search on Keycodes and on Logs.
+- [ ] **M22. Show the file.** On the Logs page, click "Show the file": Finder opens with that file picked.
 - [ ] **M9. Point at an app.** Click "Add an app", then "Point at it", then a window of another app. That app is picked, and its window doesn't react to the click. Do it again and press Esc: nothing is picked.
 
 ## Permissions
 
 macOS should ask for something only right after you do the step here.
 
-- [ ] **M10. Chrome's sites.** With Chrome open, run `arc allow site` and allow it. Run it again: "it's allowed".
+- [ ] **M10. Chrome's sites.** With Chrome open, go to the Settings page and click "Allow…" next to "Chrome". Allow it: the page says "Allowed". If you said no before, it opens System Settings instead, at the right list.
 - [ ] **M11. A site's layer.** Click "Add an app", type a site such as `github.com`, change a key's led on its layer and save. In Chrome, the led changes when you go to that site and when you switch to its tab, and changes back on any other site.
 - [ ] **M12. The local network.** Only with a WLED strip. macOS asks once whether Arc Host may find devices on your network. Allow it: the strip shows the layer within a few seconds.
-- [ ] **M13. The meeting keys.** Only if your keyboard has them. Run `arc allow control` and allow it in System Settings. Join a call in Zoom, Teams or Slack: the keys turn the microphone and the camera on and off, and their leds follow, also when you click in the app itself. On macOS 27.3 or later, write down each step that macOS shows you: that version hasn't been tried.
-- [ ] **M14. Google Meet.** Allow `arc allow site` first, and in Chrome turn on View > Developer > Allow JavaScript from Apple Events. The meeting keys work in a call there too.
+- [ ] **M13. The meeting keys.** Only if your keyboard has them. On the Settings page, click "Allow…" next to "Zoom, Teams and Slack", and allow it in System Settings. Back in the window it says "Allowed". Join a call in Zoom, Teams or Slack: the keys turn the microphone and the camera on and off, and their leds follow, also when you click in the app itself. On macOS 27.3 or later, write down each step that macOS shows you: that version hasn't been tried.
+- [ ] **M14. Google Meet.** Do M10 first, and in Chrome turn on View > Developer > Allow JavaScript from Apple Events. The meeting keys work in a call there too.
 
 ## Sleep, restarts and updates
 
@@ -56,6 +58,8 @@ macOS should ask for something only right after you do the step here.
 - [ ] **M16. The screensaver key.** Only if your keyboard has one. It starts the screensaver.
 - [ ] **M17. Restart the Mac.** If you have the old app, quit it after you log in, as it starts again by itself. Without opening Arc Host, layers for apps come and go. M10 and M13 still work, and macOS doesn't ask again.
 - [ ] **M18. Update it.** In the arc-host folder, run `git pull`, then `tools/bundle-macos.sh install`. Quit and open Arc Host. It works as before, and macOS doesn't ask for anything again.
+
+- [ ] **M23. Off and on.** On the Settings page, under "In the background", click "Turn it off". It says "It's off", and layers for apps no longer come. Click "Turn it on": within a few seconds it says "It runs, and starts when you log in".
 
 ## Going back
 

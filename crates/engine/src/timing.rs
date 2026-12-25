@@ -27,6 +27,8 @@ pub struct Timing {
     pub retry_at_most: Duration,
     /// how long a live edit can wait for its files to reach both halves before it counts as left behind
     pub left_behind: Duration,
+    /// how long a keyboard that starts again is waited for
+    pub restart: Duration,
 }
 
 impl Timing {
@@ -48,6 +50,7 @@ impl Timing {
             retry: real.retry / by,
             retry_at_most: real.retry_at_most / by,
             left_behind: real.left_behind / by,
+            restart: real.restart / for_answers,
         }
     }
 }
@@ -69,6 +72,7 @@ impl Default for Timing {
             retry: ms(1000),
             retry_at_most: ms(30_000),
             left_behind: ms(60_000),
+            restart: ms(15_000),
         }
     }
 }

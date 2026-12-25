@@ -13,6 +13,7 @@ use wire::ident::Product;
 use wire::signals::{Meeting, Signal};
 
 use crate::http::Address;
+use crate::lights::Health;
 use crate::old_host::HAS_THE_BOARDS;
 use crate::worker::lock;
 use crate::{Parts, as_json, lights};
@@ -26,8 +27,8 @@ pub enum Heard {
     Engine(Event),
     Front(Front),
     Meeting(Meeting),
-    /// why WLED can't be told what it should show, or that it can again
-    Lights(Option<String>),
+    /// how the WLED at this address is now
+    Lights(Address, Health),
     /// why the last copy to the user's folder didn't work, if it didn't
     Copies(Option<String>),
     Log(Level, String),
@@ -91,13 +92,24 @@ impl Parts {
                 );
                 self.tell("meeting", json!({"meeting": is}));
             }
-            Heard::Lights(trouble) => {
-                match &trouble {
-                    Some(why) => self.log.write(Level::Warning, None, &format!("WLED: {why}"), &[]),
-                    None => self.log.write(Level::Info, None, "WLED answers again", &[]),
+            Heard::Lights(at, health) => {
+                let before = {
+                    let mut now = lock(&self.now);
+                    // it can have moved since
+                    if now.wled.as_ref() != Some(&at) {
+                        return;
+                    }
+                    std::mem::replace(&mut now.wled_health, health.clone())
+                };
+                match (&before, &health) {
+                    (Health::Trouble(_), Health::Trouble(_)) => {}
+                    (_, Health::Trouble(why)) => {
+                        self.log.write(Level::Warning, None, &format!("WLED: {why}"), &[]);
+                    }
+                    (Health::Trouble(_), _) => self.log.write(Level::Info, None, "WLED answers again", &[]),
+                    _ => {}
                 }
-                lock(&self.now).wled_trouble = trouble;
-                self.tell("wled", self.wled());
+                self.tell("wled", json!({"wled": self.wled()}));
             }
             Heard::Copies(trouble) => {
                 let before = std::mem::replace(&mut lock(&self.now).copies_trouble, trouble.clone());
@@ -105,7 +117,7 @@ impl Parts {
                     self.log.write(Level::Warning, None, why, &[]);
                 }
                 if trouble != before {
-                    self.tell("copies", json!({"trouble": trouble}));
+                    self.tell("copies", json!({"copies": {"trouble": trouble}}));
                 }
             }
             Heard::Log(level, text) => self.log.write(level, None, &text, &[]),
@@ -117,6 +129,8 @@ impl Parts {
             Event::Log { level, board, text } => self.log.write(level, board.as_deref(), &text, &[]),
             Event::Boards => {
                 self.find_wled();
+                let there: Vec<_> = self.engine.boards().into_iter().filter_map(|board| board.id).collect();
+                lock(&self.now).demos.retain(|board| there.contains(board));
                 self.tell("boards", self.boards());
             }
             Event::Setup { board } => {
@@ -141,6 +155,19 @@ impl Parts {
     }
 
     fn hear_board(self: &Arc<Parts>, board: &str, is_active: bool, signal: Signal) {
+        if let Signal::Awake { .. } | Signal::Asleep(_) = signal {
+            let has_changed = {
+                let demos = &mut lock(&self.now).demos;
+                if signal == (Signal::Awake { is_demo: true }) {
+                    demos.insert(board.into())
+                } else {
+                    demos.remove(board)
+                }
+            };
+            if has_changed {
+                self.tell("boards", self.boards());
+            }
+        }
         match signal {
             Signal::Telemetry(second) => {
                 self.log.telemetry(board, &second);
@@ -173,16 +200,20 @@ impl Parts {
         }
     }
 
-    /// WLED is where the keyboard in use says that it is. It has that from the old host, among its settings.
+    /// WLED is where the keyboard in use says that it is.
     fn find_wled(&self) {
         let boards = self.engine.boards();
         let in_use = boards.iter().find(|board| board.is_active && board.product == Product::Keyboard);
         let setup = in_use.and_then(|board| self.engine.setup(board.id.as_deref()?));
-        let at = setup.and_then(|setup| Address::read(setup.old_settings["apiEndpoint"].as_str()?));
-        let before = std::mem::replace(&mut lock(&self.now).wled, at.clone());
-        if before != at {
-            self.lights.tell(lights::Tell::Wled(at));
-            self.tell("wled", self.wled());
+        let at = setup.and_then(|setup| Address::read(setup.setup.keyboard.wled.as_deref()?).ok());
+        {
+            let mut now = lock(&self.now);
+            if now.wled == at {
+                return;
+            }
+            (now.wled, now.wled_health) = (at.clone(), Health::Unknown);
         }
+        self.lights.tell(lights::Tell::Wled(at));
+        self.tell("wled", json!({"wled": self.wled()}));
     }
 }

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -16,7 +16,7 @@ use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
 use wire::ident::Product;
 use wire::packet::Packet;
-use wire::signals::{Half, Meeting, Signal, haptic, passes_to};
+use wire::signals::{Half, Meeting, Signal, demo, haptic, passes_to};
 
 use crate::Timing;
 use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status};
@@ -111,6 +111,10 @@ impl<U: Usb> Looker<U> {
             // that doesn't mean that there are none
             Err(why) => return self.failed(None, format!("couldn't look for boards: {why}")),
         };
+        if !self.shared.desk().restarting.is_empty() {
+            // one that doesn't come back isn't waited for any longer
+            self.shared.change(|_| {});
+        }
         let mut there = BTreeSet::new();
         for seat in &self.shared.desk().seats {
             if found.contains(&seat.found) {
@@ -165,6 +169,7 @@ impl<U: Usb> Looker<U> {
             jobs: (product == Product::Keyboard).then_some(jobs),
             ident: None,
             halves: None,
+            builds: [None, None],
             stage: Stage::default(),
             loaded: None,
             pedals: None,
@@ -311,21 +316,34 @@ impl Engine {
         let pedals = self.pedals();
         let setup = loaded.look(pedals.as_ref(), |look| apply(look, changes)).map_err(NotSaved::Refused)?;
         let new = loaded.with_setup(&setup).map_err(NotSaved::Failed)?;
-        Ok(Saved { problems: new.problems(pedals.as_ref()) })
+        let restarts = loaded.setup.keyboard.needs_restart(&new.setup.keyboard);
+        Ok(Saved { problems: new.problems(pedals.as_ref()), restarts })
     }
 
     /// Puts changes on a keyboard, and waits until they're there. If it fails, the keyboard has what it had before.
     pub fn save(&self, board: &str, changes: Vec<Change>) -> Result<Saved, NotSaved> {
-        self.ask_keeper(board, |reply| Job::Save(changes, reply))
+        let (reply, replies) = channel();
+        {
+            let desk = self.shared.desk();
+            if desk.is_closing {
+                return Err(NotSaved::Failed("the service is stopping".into()));
+            }
+            let seat = desk.keyboard(board).ok_or_else(not_there)?;
+            match &seat.stage {
+                Stage::Ready => {}
+                Stage::Starting | Stage::Loading | Stage::Restarting => {
+                    return Err(NotSaved::Failed("it's still starting".into()));
+                }
+                Stage::Trouble(why) => return Err(NotSaved::Failed(why.clone())),
+            }
+            let job = Job { changes, reply };
+            seat.jobs.as_ref().and_then(|jobs| jobs.send(job).ok()).ok_or_else(not_there)?;
+        }
+        replies.recv().unwrap_or_else(|_| Err(NotSaved::Failed("it was unplugged".into())))
     }
 
     pub fn backups(&self, board: &str) -> Vec<Backup> {
         self.shared.store.backups(board)
-    }
-
-    /// Puts files on a keyboard in place of the ones that it has: a backup's, or a folder copy's.
-    pub fn restore(&self, board: &str, files: BTreeMap<String, Vec<u8>>) -> Result<Saved, NotSaved> {
-        self.ask_keeper(board, |reply| Job::Restore(files, reply))
     }
 
     /// Plays a haptic effect once on a keyboard, if its haptics are on.
@@ -336,26 +354,11 @@ impl Engine {
         Ok(())
     }
 
-    fn ask_keeper(
-        &self,
-        board: &str,
-        job: impl FnOnce(Sender<Result<Saved, NotSaved>>) -> Job,
-    ) -> Result<Saved, NotSaved> {
-        let (reply, replies) = channel();
-        {
-            let desk = self.shared.desk();
-            if desk.is_closing {
-                return Err(NotSaved::Failed("the service is stopping".into()));
-            }
-            let seat = desk.keyboard(board).ok_or_else(not_there)?;
-            match &seat.stage {
-                Stage::Ready => {}
-                Stage::Starting | Stage::Loading => return Err(NotSaved::Failed("it's still starting".into())),
-                Stage::Trouble(why) => return Err(NotSaved::Failed(why.clone())),
-            }
-            seat.jobs.as_ref().and_then(|jobs| jobs.send(job(reply)).ok()).ok_or_else(not_there)?;
-        }
-        replies.recv().unwrap_or_else(|_| Err(NotSaved::Failed("it was unplugged".into())))
+    /// Lets a keyboard show off, or ends that. Any key ends it too.
+    pub fn demo(&self, board: &str, is_on: bool) -> Result<(), String> {
+        let line = self.shared.desk().keyboard(board).map(|seat| seat.line.clone());
+        line.ok_or("it isn't plugged in")?.pass_on(&demo(is_on));
+        Ok(())
     }
 }
 

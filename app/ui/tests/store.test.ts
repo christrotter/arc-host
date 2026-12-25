@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { Failed, type Heard, type Shell } from '../src/shell.ts';
 import { share } from '../src/share.ts';
-import { Store } from '../src/store.ts';
+import { Store, boardsOf, deviceOf } from '../src/store.ts';
 
 /** What the editor has a field for. */
 const HERE = { layer: 'first', part: 'A' };
@@ -33,14 +33,16 @@ class PretendService {
         return {};
       }
       await null;
+      if (request.do === 'settings' && (request.change as { folder?: string }).folder === '/nowhere') throw new Failed({ error: 'no such folder' });
       if (request.do !== 'look') return {};
       const saved = request.saved as unknown[];
       let changes = (request.changes as { letter: string }[]).slice(saved.length);
       const edit = request.edit as { letter: string; at?: string } | undefined;
       if (edit?.letter === '!') throw new Failed({ error: 'not that one' });
       if (edit) changes = [...changes.filter(({ letter }) => letter[0] !== edit.letter[0]), { letter: edit.letter }];
-      const layers = [{ name: 'first' }, { name: 'Draw' }];
-      return { layer: request.layer || 'first', layers, editor: request.open && editor, changes, text: changes.map((c) => c.letter).join('') };
+      const layers = [{ name: 'first' }, { name: 'Draw' }, { name: 'Notes', matches: [{ name: 'Write' }] }];
+      const { layer, open, keycode } = request;
+      return { layer: layer || 'first', layers, keycode: keycode || null, editor: open && editor, changes, text: changes.map((c) => c.letter).join('') };
     },
     listen: async (heard: (heard: Heard) => void) => {
       this.heard = heard;
@@ -50,7 +52,7 @@ class PretendService {
 
   status(...more: object[]) {
     const board = { product: 'keyboard', id: 'K1', isActive: true, stage: 'ready', appLayer: 'Draw' };
-    return { boards: [board, ...more], away: null, picked: null, settings: { app: {} } };
+    return { boards: [board, ...more], away: null, picked: null, settings: { app: {}, folder: null }, wled: { address: null }, copies: { trouble: null } };
   }
 }
 
@@ -157,7 +159,7 @@ test('a save or an edit that goes wrong says why, and nothing is lost', async ()
   // there's no field for it on show
   type('!');
   await settled();
-  assert.deepEqual([store.get().wrong, store.get().notice?.text], [null, 'not that one']);
+  assert.deepEqual([store.get().wrong, store.get().notice?.text], [null, 'Not that one']);
   store.save();
   await settled();
   assert.deepEqual([service.keyboard, text()], ['', 'a?']);
@@ -192,19 +194,136 @@ test('Undo and Redo show the layer that the edit was on', async () => {
 
 test('a new app layer gets a free name and is on show, and so is one with another name', async () => {
   const { service, store } = await begin();
+  const asked: Record<string, unknown>[] = [];
   service.shell.ask = ((ask) => async (request: Record<string, unknown>) => {
-    if (request.edit) request = { ...request, edit: { letter: (request.edit as { do: string }).do } };
+    if (request.edit) {
+      asked.push(request);
+      request = { ...request, edit: { letter: (request.edit as { do: string }).do } };
+    }
     return ask(request as never);
   })(service.shell.ask) as never;
-  store.add('Draw', [{ name: 'Draw' }]);
+  store.add('Draw', { name: 'Draw' });
   await settled();
   assert.equal(store.get().layer, 'Draw 2');
-  store.edit({ do: 'rename', name: 'Draw 2', to: 'Paint' });
+  assert.ok(!('like' in (asked.at(-1)!.edit as object)));
+  store.edit({ do: 'rename', at: { layer: 'Draw 2' }, to: 'Paint' });
   await settled();
   assert.equal(store.get().layer, 'Paint');
   store.undo();
   await settled();
   assert.equal(store.get().layer, 'Draw 2');
+  // one that starts as another one is
+  store.add('Mail', { name: 'Mail' }, 'Draw');
+  await settled();
+  assert.deepEqual(asked.at(-1)!.edit, { do: 'add', at: { layer: 'Mail' }, when: { match: [{ name: 'Mail' }] }, like: 'Draw' });
+  // an app that has a layer already shows that
+  store.add('Write', { name: 'Write' }, 'Draw');
+  assert.deepEqual([store.get().layer, store.get().notice], ['Notes', { text: 'Write has a layer already. This is it.', isBad: false }]);
+  assert.equal(asked.length, 3);
+});
+
+test('keycodes have a page of their own, and Undo goes back to it', async () => {
+  const { service, store, text, type } = await begin();
+  store.openTab('keycodes');
+  await settled();
+  assert.deepEqual([service.asked.at(-2)!.keycode, store.get().keycode], ['', null]);
+  store.showKeycode('ONE');
+  await settled();
+  assert.equal(store.get().page?.keycode, 'ONE');
+  const add = { do: 'add', at: { keycode: 'TWO' }, letter: 't' };
+  assert.equal(await store.tryEdit(add), null);
+  await settled();
+  assert.equal(store.get().keycode, 'TWO');
+  assert.equal(await store.tryEdit({ do: 'add', at: { keycode: 'BAD' }, letter: '!' }), 'not that one');
+  assert.deepEqual([store.get().keycode, store.get().notice], ['TWO', null]);
+  store.edit({ do: 'rename', at: { keycode: 'TWO' }, to: 'THREE', letter: 'r' });
+  await settled();
+  assert.equal(store.get().keycode, 'THREE');
+  // what's used on a key is one click away, and so is the key
+  store.goTo({ layer: 'Draw', part: 'A', field: 'key' });
+  await settled();
+  const { tab, layer, open } = store.get();
+  assert.deepEqual([tab, layer, open], ['keyboard', 'Draw', { part: 'A' }]);
+  assert.ok(!('keycode' in service.asked.at(-1)!));
+  store.undo();
+  await settled();
+  assert.deepEqual([text(), store.get().tab, store.get().keycode, store.get().open], ['t', 'keycodes', 'TWO', null]);
+  store.undo();
+  await settled();
+  assert.deepEqual([text(), store.get().keycode], ['', 'ONE']);
+  store.redo();
+  await settled();
+  assert.deepEqual([text(), store.get().keycode], ['t', 'TWO']);
+  // a change that's taken back over another page has nothing there to show
+  store.openTab('logs');
+  type('x');
+  await settled();
+  store.openTab('settings');
+  store.undo();
+  await settled();
+  assert.deepEqual([text(), store.get().tab], ['t', 'settings']);
+});
+
+test('each device has a page of its own, and Undo goes back to the one that the edit was on', async () => {
+  const { service, store, text, type } = await begin();
+  const pedals = { product: 'pedals', id: null, serial: 'P1', isActive: true, stage: 'starting', appLayer: null };
+  const asked = () => service.asked.filter((request) => request.do === 'look').at(-1)!;
+  service.heard({ event: 'boards', ...service.status(pedals) });
+  store.openEditor({ part: 'A' });
+  store.openTab('devices');
+  await settled();
+  // the keyboard's own, with what it's set to
+  assert.deepEqual([(deviceOf(store.get()) as { id: string }).id, asked().open, store.get().page?.editor], ['K1', 'keyboard', editor]);
+  type('a');
+  await settled();
+  store.showDevice('wled');
+  await settled();
+  assert.deepEqual([deviceOf(store.get()), asked().open], ['wled', 'wled']);
+  type('b');
+  await settled();
+  // the pedals have nothing to set, also once they've said who they are
+  store.showDevice('P1');
+  service.heard({ event: 'boards', ...service.status({ ...pedals, stage: 'ready', id: 'P9' }) });
+  store.showDevice('P9');
+  await settled();
+  assert.deepEqual([(deviceOf(store.get()) as { product: string }).product, asked().open, store.get().page?.editor], ['pedals', null, null]);
+  store.undo();
+  await settled();
+  assert.deepEqual([text(), store.get().device, asked().open], ['a', 'wled', 'wled']);
+  store.undo();
+  await settled();
+  assert.deepEqual([text(), store.get().device, asked().open], ['', null, 'keyboard']);
+  // from the list of changes
+  store.show('first');
+  store.goTo({ keyboard: 'wled' });
+  assert.deepEqual([store.get().tab, store.get().device], ['devices', 'wled']);
+  store.goTo({ keyboard: true });
+  assert.equal(store.get().device, null);
+  // one that's unplugged stays, and what was picked and has gone makes way for it
+  store.showDevice('P9');
+  service.heard({ event: 'boards', boards: [], away: null, picked: null });
+  assert.deepEqual(boardsOf(store.get()).map(({ id }) => id), ['K1']);
+  assert.equal((deviceOf(store.get()) as { id: string }).id, 'K1');
+});
+
+test('a setting that the service refuses is put back', async () => {
+  const { service, store } = await begin();
+  const folder = () => store.get().status!.settings.folder;
+  store.change({ folder: '/copies' });
+  assert.equal(folder(), '/copies');
+  await settled();
+  store.change({ folder: '/nowhere' });
+  assert.equal(folder(), '/nowhere');
+  await settled();
+  assert.deepEqual([folder(), store.get().notice?.text], ['/copies', 'No such folder']);
+  store.set({ theme: '8-bit' });
+  store.set({ appearance: 'dark' });
+  assert.deepEqual(service.asked.at(-1), { do: 'settings', change: { app: { theme: '8-bit', appearance: 'dark' } } });
+  service.heard({ event: 'settings', settings: { app: {}, folder: null } });
+  service.heard({ event: 'wled', wled: { address: 'desk', state: 'error', why: 'it is off' } });
+  service.heard({ event: 'copies', copies: { trouble: 'the disk is full' } });
+  const { settings, wled, copies } = store.get().status!;
+  assert.deepEqual([settings.app, wled.state, copies.trouble], [{}, 'error', 'the disk is full']);
 });
 
 test('edits stay with their keyboard while it is unplugged, and when the app is closed', async () => {

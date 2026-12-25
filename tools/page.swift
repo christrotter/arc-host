@@ -15,6 +15,8 @@ guard arguments.count == 5 else {
     exit(2)
 }
 let (socketPath, out) = (arguments[1], URL(fileURLWithPath: arguments[2]))
+// beside its data, as the pretend service has it
+let logs = URL(fileURLWithPath: socketPath).deletingLastPathComponent().appendingPathComponent("../logs").standardized
 let sides = arguments[3].split(separator: "x").compactMap { Double($0) }
 let script = try String(contentsOfFile: arguments[4], encoding: .utf8)
 let dist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../app/ui/dist").standardized
@@ -79,7 +81,9 @@ final class Connection {
 
 /// What the page finds in the real app, for as much as it needs.
 let standIn = """
+window.__answers = {};
 const invoke = async (command, more = {}) => {
+  if (command in window.__answers) return window.__answers[command];
   const answer = JSON.parse(await webkit.messageHandlers.shell.postMessage(JSON.stringify({ command, more })));
   if ('error' in answer) throw answer.error;
   return answer.ok;
@@ -210,6 +214,21 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
             answer(NSNull())
         case "ready", "state":
             answer(NSNull())
+        case "login":
+            answer("on")
+        case "logs":
+            let files = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
+            answer(files.map { file -> [String: Any] in
+                let about = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                let changed = Int(about?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+                return ["name": file.lastPathComponent, "size": about?.fileSize ?? 0, "changed": changed]
+            })
+        case "log":
+            let bytes = (try? Data(contentsOf: logs.appendingPathComponent(more["name"] as! String))) ?? Data()
+            let from = more["from"] as! Int > bytes.count ? 0 : more["from"] as! Int
+            let end = (bytes.lastIndex(of: 10) ?? from - 1) + 1
+            let text = String(decoding: bytes[from..<max(from, end)], as: UTF8.self)
+            answer(["text": text, "from": from, "to": max(from, end)])
         case let command:
             print("(\(command) \(json(more)))")
             answer(NSNull())

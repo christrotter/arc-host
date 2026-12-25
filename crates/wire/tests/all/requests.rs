@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use wire::ident::{self, Feature, Ident, Product};
 use wire::packet::{Packet, Status, crc32, read_keycode};
 use wire::storage::{self, PER_PACKET, Request};
-use wire::{layers, pedals, push};
+use wire::{firmware, layers, pedals, push};
 
 use crate::{bytes_of, hex, hexes};
 
@@ -124,6 +124,40 @@ fn every_request_is_the_old_hosts() {
         Value::Null
     });
 
+    theirs.same("firmware info", [false, true].map(|is_other| firmware::ask_build(is_other, ID)), |r| {
+        let read = |reply: &Packet| {
+            let firmware::Build { version, is_left, crc, size, qmk } = firmware::read_build(reply).unwrap();
+            let side = if is_left { "left" } else { "right" };
+            // it reads the crc whether it's ready or not
+            let theirs = u32::from_be_bytes(reply[15..19].try_into().unwrap());
+            assert_eq!(crc.unwrap_or(theirs), theirs);
+            json!([version.map(|part| part.to_string()).join("."), side, crc.is_some(), theirs, size, qmk])
+        };
+        r.iter().map(read).collect()
+    });
+    theirs.same("firmware fields", (0..2).map(|index| firmware::ask_field(index, ID)), |r| {
+        let read = |reply: &Packet| {
+            let (count, firmware::Field { name, at, size }) = firmware::read_field(reply);
+            assert_eq!(count, 2);
+            json!([name, at, size])
+        };
+        r.iter().map(read).collect()
+    });
+    let most = firmware::MOST_READ as u8;
+    let pieces = [(0, most), (most.into(), 30 - most)].map(|(at, size)| firmware::ask_memory(at, size, ID));
+    theirs.same("firmware settings", pieces, |r| {
+        r.iter().flat_map(|reply| firmware::read_memory(reply).unwrap()).collect()
+    });
+    let pieces = file[..20].chunks(firmware::MOST_WRITTEN).zip([0x0102, 0x0112]);
+    theirs.same("firmware settings write", pieces.map(|(bytes, at)| firmware::write_memory(at, bytes, ID)), |r| {
+        assert!(r.iter().all(firmware::is_written));
+        Value::Null
+    });
+    theirs.same("firmware restart", [firmware::restart(ID)], |r| {
+        assert!(firmware::restarts(&r[0]));
+        Value::Null
+    });
+
     assert!(theirs.0.is_empty(), "not looked at: {:?}", theirs.0.keys());
 }
 
@@ -145,6 +179,10 @@ fn answers_are_the_firmwares() {
         let all = [NotFound, Busy, BadRequest, IoError, NoStorage, Checksum, Size, OutOfOrder, NoSpace, Unknown(10)];
         assert_eq!(refused, [&[Option::None], &all.map(Some)[..]].concat());
     }
+    // out of range, and without its key
+    assert_eq!((firmware::read_memory(&reply(9, 1)), firmware::is_written(&reply(9, 2))), (Option::None, false));
+    assert!(!firmware::restarts(&reply(6, 2)));
+    assert_eq!(firmware::read_build(&reply(7, 0x0E)), Option::None, "it knows nothing about that half");
     {
         use layers::LiveTaken::*;
         let taken: Vec<_> = (0..6).map(|n| layers::read_live_taken(&reply(6, n))).collect();

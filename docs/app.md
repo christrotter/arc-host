@@ -1,6 +1,6 @@
 # The app
 
-`app/` is the window, and the icon in the menu bar. Phase 3 built it with the keyboard page (2026-12-25); phase 4 adds the rest. It holds no keyboard knowledge: names, words, checks and defaults come from the service (`service.md`).
+`app/` is the window, and the icon in the menu bar. Phase 3 built it with the keyboard page, and phase 4 the rest but flashing (both 2026-12-25). It holds no keyboard knowledge: names, words, checks and defaults come from the service (`service.md`).
 
 | Part | What's in it |
 |---|---|
@@ -10,6 +10,18 @@
 | `crates/client` | the way to the service, for the app and for `arc` |
 | `devices/`, `themes/` | where a board's parts are, and how everything looks |
 
+## Its pages
+
+| Page | What's on it |
+|---|---|
+| Keyboard | the layers and the boards. A click on a part opens its editor |
+| Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
+| Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo |
+| Logs | the service's logs, which go on as they're written |
+| Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, and whether the service runs |
+
+⌘1 to ⌘5 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
+
 ## How it works
 
 - **The service makes the page.** The page sends the layer, what's open, the unsaved changes and what the user just did. It gets back all there is to draw, and the new list of changes (`look` in `service.md`, 7-9 ms with 19 layers).
@@ -17,6 +29,10 @@
 - **They never block.** The user can go on while a save runs. What's changed meanwhile stays unsaved.
 - **What the keyboard has already isn't listed as unsaved,** even if the app never heard that the save was done. Values are compared as the keyboard's files have them, as a few are written in other words: `CORAL` as `[11, 176]`, until the old host is gone.
 - **The search for a keycode** takes its names, what's on the key, its words and its group: `KC_VOLU`, `vol`, "volume" and "sound" all find the same one. What fits equally well stays in the list's order, so what nobody wrote words for comes last. The key's own keycode is marked, also if the file has it under another name (`MO(4)` for `MO(_NAV)`).
+- **The keyboard's own settings, WLED's address, a backup that's brought back and a template's upgrade are changes like any other,** with the same Undo and Save. Some of them make the keyboard start again, and the button then says "Save and restart it".
+- **A layer can be copied for another app,** a base layer too. The copy has everything but the label. What an app layer can't have is then listed as a problem, as anywhere else.
+- **The logs are read by the app itself,** from their folder, so they're there when the service isn't. It reads what's new once a second, only while the window can be seen, and draws only the lines in sight: a full log of 5 MB opens in about 60 ms.
+- **To edit a setup as text,** let the service copy it to a folder (Settings), change a copy of those files, and bring that back with "From a folder…" (Devices).
 - **If another computer changed the same thing,** the list of changes asks: "Keep mine" or "Use theirs". Saving waits for that.
 - **Closing the window hides it,** and it goes on following the keyboard.
 - **Quitting hides the window at once, and ends a little later:** after a save that's still running, and 0.7 s for WebKit, which writes what a page keeps up to half a second late. Without that, the last change was lost in 4 of 14 tries. Opening the app again meanwhile brings it back.
@@ -80,7 +96,7 @@ Neither of these shows a window or takes the keyboard, so they can run while som
 | | |
 |---|---|
 | the page alone | `tools/page.sh SOCKET OUT SCRIPT.js [WIDTHxHEIGHT]` runs a script in the page and saves pictures of it. It builds the page first if it's old |
-| the whole app | `cargo run --release -p app --example check SCRIPT.js [OUT]`, with `ARC_HOST_SOCKET`. Its script can also press real keys, close and show the window, quit, and pick an app with the crosshair |
+| the whole app | `cargo run --release -p app --example check SCRIPT.js [OUT]`, with `ARC_HOST_SOCKET`. Its script can also press real keys, close and show the window, quit, pick an app with the crosshair, and open and cancel the dialog for a folder |
 
 A script is the body of an async function. `tools/page.js` has what it can use: `click`, `press`, `type`, `until`. This one opens a key and takes a picture:
 
@@ -98,7 +114,7 @@ In the whole app a picture is `native.shot('key')`. The top of `app/examples/che
 | What | How |
 |---|---|
 | every row of every editor, and every keycode, colour and haptic in the lists, on every kind of layer: it gets to the keyboard, and nothing's left to save | `cargo test -p view -p service` |
-| the page's state, drawing, search and arrow keys | `npm test` in `app/ui`, and `npx tsc` for its types |
+| the page's state, drawing, search, arrow keys, and how logs are read | `npm test` in `app/ui`, and `npx tsc` for its types |
 | everything else | by looking at it, with the two tools above |
 
 On the pretend keyboard, on an M3 Pro (2026-12-25):

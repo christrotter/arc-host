@@ -1,5 +1,5 @@
-//! The keyboard's files that hold a setup: `layers.json` (and the factory's copy of it), `profiles.json` and
-//! `layer-names.json`.
+//! The keyboard's files that hold a setup: `layers.json` (and the factory's copy of it), `profiles.json`,
+//! `layer-names.json`, and what counts in the old host's own.
 //!
 //! Reading one gives what the model has room for. The rest stays in the file's own document: fields from another
 //! version, `homeBase`, how a cell says "the layer below's". Writing goes over that document and changes only the
@@ -7,20 +7,25 @@
 
 mod apps;
 mod changes;
+mod compare;
 mod edits;
 mod json;
 mod layers;
 mod names;
+mod old_host;
 mod values;
 
 pub use apps::AppsFile;
 pub use changes::{
-    Change, Refused, apply, part_json, place_json, read_part, read_setting, setting_json, settle, setup_json, when_json,
+    Change, Refused, apply, keyboard_json, named_json, part_json, place_json, read_keyboard_json, read_named_keycode,
+    read_part, read_setting, setting_json, settle, setup_json, when_json,
 };
-pub use edits::{as_written, edit, not_there, rebase};
+pub use compare::{Upgrade, changes_to, upgrade};
+pub use edits::{Templates, as_written, edit, keycode_name, not_there, rebase, why_kept};
 pub use layers::LayersFile;
 pub(crate) use layers::cell_name;
 pub use names::{names_text, read_names};
+pub use old_host::{OldHostFile, wled_address};
 pub use values::{BASE, OFF, read_matches};
 
 use model::{LayerField, LayerValue, Place, Problem, Settings};

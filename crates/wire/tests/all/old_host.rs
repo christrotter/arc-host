@@ -17,7 +17,8 @@ use crate::{assert_same, assert_same_lines, bytes_of, hex, hex_bytes, hexes};
 
 /// A setup with a line for everything in it, to show where two differ.
 fn describe(setup: &Setup) -> String {
-    let Setup { template, layers, app_place, keycodes, animations, unread } = setup;
+    // the keyboard's own settings aren't in these files
+    let Setup { template, layers, app_place, keycodes, animations, unread, keyboard: _ } = setup;
     let mut out = vec![format!("{template:?}"), format!("{app_place:?}"), format!("{unread:?}")];
     for layer in layers {
         out.push(format!("{} {:?} {:?}", layer.name, layer.when, layer.settings));

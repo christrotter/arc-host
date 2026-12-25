@@ -2,12 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use model::{Layer, LayerField, Lookup, PartField, PartId, Place, Problem, Setup, When};
+use model::{Layer, LayerField, Lookup, PartField, PartId, Place, Problem, When};
 use serde::Serialize;
 use serde_json::{Value, json};
-use wire::files::{Change, Refused, place_json, when_json};
+use wire::files::{Change, Refused, Templates, keycode_name, place_json, when_json};
 
+use crate::device::Made;
 use crate::editor::{Editor, Open, View};
+use crate::keycodes::{self, Keycodes};
 use crate::stack::{LEDS, Led, Stack};
 use crate::words;
 
@@ -26,7 +28,15 @@ pub struct Look {
     /// the lights between the pedals
     pub posts: Led,
     pub editor: Option<Editor>,
+    /// the list of them, on their page
+    pub keycodes: Option<Keycodes>,
+    /// and the one that the editor is for
+    pub keycode: Option<String>,
+    /// what the setup was made from, next to the keyboard's settings
+    pub template: Option<Made>,
     pub edits: Vec<Edit>,
+    /// whether the keyboard starts again when they're saved
+    pub restarts: bool,
     pub problems: Vec<Trouble>,
 }
 
@@ -84,6 +94,7 @@ pub struct Ball {
 
 /// A change that isn't saved.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Edit {
     pub at: Value,
     pub title: String,
@@ -93,21 +104,26 @@ pub struct Edit {
     pub refused: Option<String>,
     /// what another computer has put there since, if that's why
     pub theirs: Option<String>,
+    /// whether its layer or its keycode is there to look at
+    pub is_there: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Trouble {
     pub at: Value,
     pub title: String,
     pub why: String,
+    pub is_there: bool,
 }
 
 /// What the page is made from.
 pub struct Now<'a> {
     /// the setup with the changes in it that can go in
     pub look: &'a Lookup<'a>,
-    /// what Reset puts back
-    pub template: &'a Setup,
+    pub templates: Templates<'a>,
+    /// whether the keyboard has said what it's set to
+    pub has_settings: bool,
     pub changes: &'a [Change],
     pub refused: &'a [(Place, Refused)],
     pub problems: &'a [Problem],
@@ -123,12 +139,26 @@ fn in_order<'a>(look: &Lookup<'a>) -> Vec<&'a Layer> {
     all
 }
 
+/// What's on show besides the layer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Page {
+    /// maybe with something open
+    Layer(Option<Open>),
+    /// the list of keycodes, maybe with one of them
+    Keycodes(Option<String>),
+}
+
 /// The page for a layer, or for the bottom one if that's gone.
-pub fn look(now: &Now, layer: &str, open: Option<Open>) -> Result<Look, String> {
-    let Now { look, template, changes, refused, problems } = *now;
+pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
+    let Now { look, templates, has_settings, changes, refused, problems } = *now;
     let layers = in_order(look);
     let shown = layers.iter().find(|one| one.name == layer).or(layers.first()).ok_or("the keyboard has no layers")?;
-    let view = View { stack: Stack::new(look, shown), template, changes, problems };
+    let view = View { stack: Stack::new(look, shown), templates, has_settings, changes, problems };
+    let is_there = |at: &Place| match at {
+        Place::Keycode(name) => look.setup.keycodes.contains_key(name),
+        Place::Keyboard(_) | Place::Template => true,
+        _ => at.layer().is_some_and(|name| look.setup.layer(name).is_some()),
+    };
     let has_problem = |on: &str| problems.iter().any(|problem| problem.at.layer() == Some(on));
     let row = |layer: &&Layer| Row {
         name: layer.name.clone(),
@@ -154,10 +184,23 @@ pub fn look(now: &Now, layer: &str, open: Option<Open>) -> Result<Look, String> 
                 Refused::Changed(there) => Some(view.said_at(at, there.as_ref())),
                 Refused::Wrong(_) => None,
             }),
+            is_there: is_there(at),
         }
     };
-    let trouble =
-        |Problem { at, why }: &Problem| Trouble { at: place_json(at), title: words::place(look, at), why: why.clone() };
+    let trouble = |Problem { at, why }: &Problem| Trouble {
+        at: place_json(at),
+        title: words::place(look, at),
+        why: why.clone(),
+        is_there: is_there(at),
+    };
+    let (editor, keycodes, keycode) = match page {
+        Page::Layer(open) => (open.map(|open| view.editor(open)), None, None),
+        Page::Keycodes(name) => {
+            let editor = name.as_ref().and_then(|name| keycodes::editor(&view, name));
+            let keycode = name.clone().filter(|_| editor.is_some());
+            (editor, Some(keycodes::list(&view)), keycode)
+        }
+    };
     Ok(Look {
         layer: shown.name.clone(),
         title: words::layer(shown),
@@ -166,7 +209,11 @@ pub fn look(now: &Now, layer: &str, open: Option<Open>) -> Result<Look, String> 
         balls: [true, false].map(|is_left| view.ball(is_left)),
         fins: view.fins(),
         posts: view.posts(),
-        editor: open.map(|open| view.editor(open)),
+        editor,
+        keycodes,
+        keycode,
+        template: (*page == Page::Layer(Some(Open::Keyboard))).then(|| view.made()),
+        restarts: changes.iter().any(|change| matches!(change.at, Place::Keyboard(field) if field.needs_restart())),
         edits: changes.iter().map(edit).collect(),
         problems: problems.iter().map(trouble).collect(),
     })
@@ -263,7 +310,8 @@ impl View<'_> {
     fn posts(&self) -> Led {
         let mut posts = self.stack.colour(false);
         if !self.layer().when.is_app() {
-            let theirs = self.template.layer(&self.layer().name).and_then(|layer| layer.settings.colour.clone());
+            let theirs =
+                self.templates.base().layer(&self.layer().name).and_then(|layer| layer.settings.colour.clone());
             let colour = theirs.and_then(|colour| self.stack.look.colour(&colour).ok());
             posts.colour = colour.map(words::hex).or(posts.colour);
         }
@@ -271,8 +319,16 @@ impl View<'_> {
     }
 }
 
-/// Reads what's open: a part, a trackball or the layer.
-pub fn read_open(value: &Value) -> Result<Option<Open>, String> {
+/// Reads what a request is about: `keycode`, which is empty for the list alone, or else what's `open`.
+pub fn read_page(request: &Value) -> Result<Page, String> {
+    match request["keycode"].as_str() {
+        Some(typed) => Ok(Page::Keycodes(Some(keycode_name(typed)).filter(|name| !name.is_empty()))),
+        None => read_open(&request["open"]).map(Page::Layer),
+    }
+}
+
+/// A part, a trackball, the layer, or what's the same on every layer.
+fn read_open(value: &Value) -> Result<Option<Open>, String> {
     if value.is_null() {
         return Ok(None);
     }
@@ -284,6 +340,8 @@ pub fn read_open(value: &Value) -> Result<Option<Open>, String> {
         Some("right") => Ok(Some(Open::Ball { is_left: false })),
         Some(other) => Err(format!("there's no {other} ball")),
         None if *value == json!("layer") => Ok(Some(Open::Layer)),
+        None if *value == json!("keyboard") => Ok(Some(Open::Keyboard)),
+        None if *value == json!("wled") => Ok(Some(Open::Wled)),
         None => Err(format!("{value} can't be opened")),
     }
 }

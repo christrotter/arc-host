@@ -3,6 +3,7 @@
 
 mod api;
 mod computer;
+mod devices;
 mod lights;
 mod page;
 mod wled;

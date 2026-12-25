@@ -1,6 +1,6 @@
 # Data model
 
-The model in `crates/model`, and what the service adds to it (`crates/engine`). Both are built, and the code wins over this page. Only the keyboard's global settings aren't handled yet. The file formats are the ones the keyboard has today (firmware 5.48.1) and stay as they are until phase 7. How files and packets are made from the model is in `core.md`.
+The model in `crates/model`, and what the service adds to it (`crates/engine`). Both are built, and the code wins over this page. The file formats are the ones the keyboard has today (firmware 5.48.1) and stay as they are until phase 7. How files and packets are made from the model is in `core.md`.
 
 ## The setup
 

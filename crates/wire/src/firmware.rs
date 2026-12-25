@@ -1,9 +1,15 @@
-//! `_FIRMWARE` (`0x11`): what a board's two halves are. In the firmware's `firmware.c` and `multiple-boards.md`.
+//! `_FIRMWARE` (`0x11`): what a board's two halves are and which firmware they have, the memory with a keyboard's own
+//! settings, and a restart, after which it uses them. In the firmware's `firmware.c` and `multiple-boards.md`.
 //!
-//! The requests that restart a board, wipe it or start its bootloader are left out on purpose.
+//! The requests that wipe a board or start its bootloader (`0x06` and `0x0A`) are left out on purpose.
 
-use crate::packet::{Kind, Packet, answers, packet};
+use crate::packet::{Kind, Packet, answers, packet, text, u16_at, u32_at};
 
+const BUILD: u8 = 0x01;
+const FIELD: u8 = 0x02;
+const READ: u8 = 0x03;
+const WRITE: u8 = 0x04;
+const RESTART: u8 = 0x05;
 const FLASH_OTHER: u8 = 0x08;
 const CHIPS: u8 = 0x0B;
 const CHIP: usize = 12;
@@ -42,6 +48,87 @@ impl Halves {
     pub fn board(&self) -> Option<&str> {
         if self.this_is_left { Some(&self.this) } else { self.other.as_deref() }
     }
+}
+
+/// The firmware that one of a board's halves has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Build {
+    pub version: [u8; 3],
+    pub is_left: bool,
+    /// zlib's crc-32 of all of it. `None` while the board is still at it, or if it can't
+    pub crc: Option<u32>,
+    /// in bytes; 0 if the board doesn't say
+    pub size: u32,
+    /// the start of the git hash of the QMK that it was built from
+    pub qmk: String,
+}
+
+/// Asks for the half with the cable, or for the other one.
+pub fn ask_build(is_other: bool, id: u16) -> Packet {
+    packet(Kind::Firmware, BUILD, id, &[u8::from(is_other)])
+}
+
+/// `None` if the board doesn't know, as with an other half that hasn't said anything lately.
+pub fn read_build(reply: &Packet) -> Option<Build> {
+    let flags = reply[7];
+    (flags & 1 != 0).then(|| Build {
+        version: [reply[8], reply[9], reply[10]],
+        is_left: flags & 8 != 0,
+        crc: (flags & 2 != 0).then(|| u32_at(reply, 15)),
+        size: u32_at(reply, 11),
+        qmk: text(&reply[23..29]),
+    })
+}
+
+/// Where something is in the memory with a keyboard's settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Field {
+    pub name: String,
+    pub at: u16,
+    pub size: u8,
+}
+
+pub fn ask_field(index: u8, id: u16) -> Packet {
+    packet(Kind::Firmware, FIELD, id, &[index])
+}
+
+/// How many there are, and this one.
+pub fn read_field(reply: &Packet) -> (u8, Field) {
+    (reply[7], Field { name: text(&reply[16..]), at: u16_at(reply, 8), size: reply[10] })
+}
+
+/// The most bytes in a request to read this memory, and in one to write it.
+pub const MOST_READ: usize = 22;
+pub const MOST_WRITTEN: usize = 16;
+
+pub fn ask_memory(at: u16, size: u8, id: u16) -> Packet {
+    let [high, low] = at.to_be_bytes();
+    packet(Kind::Firmware, READ, id, &[high, low, size])
+}
+
+/// `None` if there's no such place.
+pub fn read_memory(reply: &Packet) -> Option<Vec<u8>> {
+    let bytes = reply[10..].get(..reply[8].into())?;
+    (reply[9] == 0).then(|| bytes.into())
+}
+
+/// The keyboard goes by it once it starts again.
+pub fn write_memory(at: u16, bytes: &[u8], id: u16) -> Packet {
+    let [high, low] = at.to_be_bytes();
+    packet(Kind::Firmware, WRITE, id, &[&[high, low, bytes.len() as u8], b"SETW".as_slice(), bytes].concat())
+}
+
+pub fn is_written(reply: &Packet) -> bool {
+    reply[9] == 0
+}
+
+/// Lets the keyboard start again, a moment after its answer. It's off USB for a second or two then.
+pub fn restart(id: u16) -> Packet {
+    packet(Kind::Firmware, RESTART, id, b"RBOT")
+}
+
+pub fn restarts(reply: &Packet) -> bool {
+    reply[6] == 0
 }
 
 /// Whether the keyboard is writing its other half's firmware, if this packet is about that. It's started by hand, takes

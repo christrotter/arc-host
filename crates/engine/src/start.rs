@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use wire::firmware::{Halves, ask_halves, read_halves};
+use wire::firmware::{Halves, ask_build, ask_halves, read_build, read_halves};
 use wire::ident::{self, Ident};
 use wire::packet::{Packet, read_keycode};
 
@@ -155,6 +155,21 @@ pub fn halves(line: &Line, wait: Duration, serial: &str, is_left: bool) -> Resul
     let reply = need(line, wait, ask_halves(id))?;
     let unknown = || Halves { this: serial.into(), other: None, this_is_left: is_left };
     Ok(read_halves(&reply, id).unwrap_or_else(unknown))
+}
+
+/// Which firmware a board's halves have. The other one says so in its own time, and can be flashed by itself.
+pub fn ask_builds(shared: &Shared, key: u64, line: &Line) -> Result<(), Trouble> {
+    let ask = |is_other| need(line, shared.timing.answer, ask_build(is_other, line.number()));
+    let builds = [read_build(&ask(false)?), read_build(&ask(true)?)];
+    let is_new = shared.desk().seat(key).is_some_and(|seat| seat.builds != builds);
+    if is_new {
+        shared.change(|desk| {
+            if let Some(seat) = desk.seat(key) {
+                seat.builds = builds;
+            }
+        });
+    }
+    Ok(())
 }
 
 /// A board's own keycodes, by the request for one of them.

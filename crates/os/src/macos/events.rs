@@ -11,7 +11,8 @@ use objc2_foundation::{
     NSAppleEventDescriptor as Descriptor, NSAppleEventSendOptions, NSDictionary, NSNumber, NSString,
 };
 
-use crate::{Allowed, site_of};
+use super::apps::open;
+use crate::{Allowed, May, site_of};
 
 /// The browser whose site is read.
 pub const BROWSER: &str = "com.google.Chrome";
@@ -83,6 +84,15 @@ pub fn allow_control(ask: bool) -> Allowed {
         }
     });
     if is_allowed { Allowed::Yes } else { Allowed::No }
+}
+
+/// Shows the user where in macOS's settings they allow it, or take that back.
+pub fn show_privacy(what: May) -> Result<(), String> {
+    let list = match what {
+        May::ReadSite => "Automation",
+        May::Control => "Accessibility",
+    };
+    open(&[&format!("x-apple.systempreferences:com.apple.preference.security?Privacy_{list}")])
 }
 
 /// "This `want` of that `from`", as an Apple Event says it.

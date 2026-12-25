@@ -1,6 +1,6 @@
 //! What the API says, as JSON.
 
-use engine::{NotSaved, Stage, Status};
+use engine::{NotSaved, Saved, Stage, Status};
 use model::{Front, Problem};
 use serde_json::{Value, json};
 use wire::files::{Refused, place_json};
@@ -8,23 +8,35 @@ use wire::ident::Product;
 use wire::signals::{Copy, Meeting, OnOff, Palette, Telemetry};
 
 use crate::computer::Allowed;
+use crate::lights::Health;
 
 pub fn board(status: &Status) -> Value {
     let (stage, trouble) = match &status.stage {
         Stage::Starting => ("starting", None),
         Stage::Loading => ("loading", None),
         Stage::Ready => ("ready", None),
+        Stage::Restarting => ("restarting", None),
         Stage::Trouble(why) => ("trouble", Some(why)),
     };
     let product = match status.product {
         Product::Keyboard => "keyboard",
         Product::Pedals => "pedals",
     };
+    let version = status.ident.as_ref().map(|ident| ident.version);
+    let facts = view::facts(&view::Said {
+        product: status.product,
+        serial: &status.serial,
+        ident: status.ident.as_ref(),
+        halves: status.halves.as_ref(),
+        builds: &status.builds,
+        storage: status.storage,
+    });
     json!({
         "product": product,
         "id": status.id,
         "serial": status.serial,
-        "version": status.version.map(|[major, minor, patch]| format!("{major}.{minor}.{patch}")),
+        "version": version.map(|[major, minor, patch]| format!("{major}.{minor}.{patch}")),
+        "facts": facts,
         "isActive": status.is_active,
         "stage": stage,
         "trouble": trouble,
@@ -75,6 +87,17 @@ pub fn telemetry(second: &Telemetry) -> Value {
     json!({"second": second.second, "scans": second.scans, "longestUs": second.longest_us, "copy": copy})
 }
 
+/// How WLED is.
+pub fn wled(health: &Health) -> Value {
+    let (state, why) = match health {
+        Health::Unknown => (None, None),
+        Health::Fine => (Some("fine"), None),
+        Health::Warning(why) => (Some("warning"), Some(why)),
+        Health::Trouble(why) => (Some("trouble"), Some(why)),
+    };
+    json!({"state": state, "why": why})
+}
+
 pub fn allowed(allowed: Allowed) -> &'static str {
     match allowed {
         Allowed::Yes => "yes",
@@ -86,6 +109,11 @@ pub fn allowed(allowed: Allowed) -> &'static str {
 
 pub fn problems(problems: &[Problem]) -> Value {
     problems.iter().map(|Problem { at, why }| json!({"at": place_json(at), "why": why})).collect()
+}
+
+/// A save that worked, or that would.
+pub fn saved(Saved { problems, restarts }: &Saved) -> Value {
+    json!({"problems": self::problems(problems), "restarts": restarts})
 }
 
 /// Why a save didn't happen, and for the changes that can't go in what's there now.

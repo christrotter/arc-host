@@ -5,16 +5,19 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use model::Pedals;
+use wire::ident::Feature;
 use wire::packet::Packet;
 use wire::pedals::{Info, Taken, ask_info, ask_keycode, begin, commit, crc_of, piece, read_info, read_taken};
 
 use crate::desk::{Level, Shared, Stage};
 use crate::line::Line;
 use crate::loaded::Loaded;
-use crate::start::{Again, Trouble, need, own_keycodes, too_old, while_it};
+use crate::start::{Again, Trouble, ask_builds, halves, need, own_keycodes, too_old, while_it};
 
 /// How often a block is sent before it waits for the next look.
 const TRIES: u32 = 3;
+/// The version of [`Feature::FirmwareInfo`] that can say which feet belong together: from 1.8.0.
+const KNOWS_BOTH_FEET: u8 = 2;
 
 pub struct Keeper<'a> {
     pub shared: &'a Shared,
@@ -51,11 +54,23 @@ impl Keeper<'_> {
                 seat.stage = Stage::Ready;
             }
         });
+        if ident.feature(Feature::FirmwareInfo) >= KNOWS_BOTH_FEET {
+            let serial = self.shared.desk().seat(self.key).ok_or(Trouble::Gone)?.found.serial.clone();
+            let halves = halves(self.line, self.shared.timing.answer, &serial, ident.is_left)?;
+            self.shared.change(|desk| {
+                if let Some(seat) = desk.seat(self.key) {
+                    seat.halves = Some(halves);
+                }
+            });
+        }
         let mut has = None;
         loop {
-            let (loaded, next_check) = self.wait_for_setup(has.as_ref())?;
+            let (loaded, is_check) = self.wait_for_setup(has.as_ref())?;
             if let Some(loaded) = &loaded {
-                self.give(loaded, &pedals, next_check)?;
+                self.give(loaded, &pedals, is_check)?;
+            }
+            if is_check || has.is_none() {
+                ask_builds(self.shared, self.key, self.line)?;
             }
             has = Some((loaded, Instant::now() + self.shared.timing.check));
         }

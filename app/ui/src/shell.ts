@@ -18,6 +18,16 @@ export class Failed extends Error {
   }
 }
 
+/** `needs user` if they've turned it off in the computer's settings, `not found` if this app has no service in it. */
+export type Login = 'on' | 'off' | 'needs user' | 'not found';
+
+export interface Log {
+  name: string;
+  size: number;
+  /** when something was last written to it, in seconds since 1970 */
+  changed: number;
+}
+
 /** Something that the service said by itself, or the window. */
 export type Heard = { event: string } & Record<string, unknown>;
 
@@ -35,8 +45,22 @@ export interface Shell {
   app(of: { bundleId?: string; name?: string }): Promise<App | null>;
   /** Lets the user click on an app's window. Null if they don't. */
   point(): Promise<App | null>;
+  /** Lets the user pick a folder. Null if they don't. `what` says what it's for. */
+  folder(what: string): Promise<string | null>;
+  /** Shows where a file or a folder is on the computer. */
+  reveal(path: string): Promise<void>;
+  /** Whether the service runs, now and after each login. */
+  login(): Promise<Login>;
   /** Starts the service, if it doesn't run. */
   start(): Promise<void>;
+  /** Ends it, also for the next login. */
+  stop(): Promise<void>;
+  /** Shows where in the computer's settings the user allows something. */
+  privacy(what: 'site' | 'control'): Promise<void>;
+  /** The service's logs. */
+  logs(): Promise<Log[]>;
+  /** What has been written to one since then. If it has started again meanwhile, that's from 0. */
+  log(name: string, from: number): Promise<{ text: string; from: number; to: number }>;
   /** Shows an address in the browser. */
   browse(address: string): Promise<void>;
   /** Puts something in the service's log that only the page knows. */
@@ -62,7 +86,14 @@ export function tauriShell(): Shell {
     apps: () => call('apps'),
     app: (of) => call('app', of),
     point: () => call('point'),
+    folder: (what) => call('folder', { what }),
+    reveal: (path) => call('reveal', { path }),
+    login: () => call('login'),
     start: () => call('start'),
+    stop: () => call('stop'),
+    privacy: (what) => call('privacy', { what }),
+    logs: () => call('logs'),
+    log: (name, from) => call('log', { name, from }),
     browse: (address) => call('browse', { address }),
     note: (text) => call('note', { text }),
     ready: () => call('ready'),

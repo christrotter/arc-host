@@ -16,7 +16,7 @@ mod page;
 mod settings;
 mod worker;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -34,7 +34,7 @@ use wire::signals::{Meeting, Palette, Time};
 use crate::api::Api;
 use crate::http::Address;
 use crate::hub::Heard;
-use crate::lights::Lights;
+use crate::lights::{Health, Lights};
 use crate::log::Log;
 use crate::meetings::Meetings;
 use crate::settings::Settings;
@@ -91,9 +91,11 @@ struct Now {
     recent: Vec<Front>,
     /// the keyboards' own colours, by their ids
     palettes: BTreeMap<String, Palette>,
+    /// those whose demo runs
+    demos: BTreeSet<String>,
     meeting: Meeting,
     wled: Option<Address>,
-    wled_trouble: Option<String>,
+    wled_health: Health,
     copies_trouble: Option<String>,
 }
 
@@ -152,6 +154,7 @@ impl Parts {
         let board = |status| {
             let mut board = as_json::board(status);
             board["palette"] = json!(status.id.as_ref().and_then(|id| now.palettes.get(id)).map(as_json::palette));
+            board["isDemo"] = json!(status.id.as_ref().is_some_and(|id| now.demos.contains(id)));
             board
         };
         let boards: Vec<_> = statuses.iter().map(board).collect();
@@ -165,7 +168,9 @@ impl Parts {
 
     fn wled(&self) -> Value {
         let now = lock(&self.now);
-        json!({"address": now.wled.as_ref().map(Address::host), "trouble": now.wled_trouble})
+        let mut out = as_json::wled(&now.wled_health);
+        out["address"] = json!(now.wled.as_ref().map(Address::host));
+        out
     }
 
     fn status(&self) -> Value {

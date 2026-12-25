@@ -314,12 +314,13 @@ fn a_backup_can_be_put_back() {
     assert_ne!(texts(&bench, keyboard), before);
     let backups = machine.engine.backups(&id);
     assert_eq!(backups.len(), 2, "the one from the start, and this save's");
-    machine.engine.restore(&id, backups[0].files.clone()).unwrap();
+    let back = machine.setup(&id).changes_to(&backups[0].files).unwrap();
+    assert_eq!(back.len(), 2);
+    machine.engine.save(&id, back).unwrap();
     assert_eq!(texts(&bench, keyboard), before);
     wait_until_settled(&bench, keyboard);
     let broken = BTreeMap::from([("layers.json".to_string(), b"{".to_vec())]);
-    assert!(matches!(machine.engine.restore(&id, broken), Err(NotSaved::Failed(_))));
-    assert_eq!(texts(&bench, keyboard), before);
+    assert!(machine.setup(&id).changes_to(&broken).is_err());
 }
 
 /// Something else changed a file while the keyboard was plugged in, for example the old host.

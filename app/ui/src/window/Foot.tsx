@@ -1,7 +1,8 @@
+import { type ReactNode, useState } from 'react';
+
 import { useHere, useStore } from '../context.ts';
-import { Button, names } from '../controls.tsx';
+import { Button, Popover, names } from '../controls.tsx';
 import type { At, Look } from '../types.ts';
-import { Menu } from './Top.tsx';
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -13,7 +14,7 @@ function countEdits(all: number, refused: number) {
 }
 
 /** What isn't on the keyboard yet, and what to do with it. */
-export function Foot({ onGo }: { onGo(at: At): void }) {
+export function Foot() {
   const { store } = useHere();
   const state = useStore();
   const { page, canUndo, canRedo, isSaving, progress, notice, trouble } = state;
@@ -22,18 +23,19 @@ export function Foot({ onGo }: { onGo(at: At): void }) {
   const refused = edits.filter((edit) => edit.refused);
   const isThere = store.isThere();
   const why = !isThere ? 'The keyboard isn’t there' : refused.length > 0 ? 'Not before the decision' : undefined;
+  const restarts = !!page?.restarts;
   return (
     <footer className="foot">
       {edits.length > 0 ? (
         <Menu title="Not saved yet" label={countEdits(edits.length, refused.length)} className={names({ bad: refused.length > 0 })}>
-          {(close) => <Edits page={page!} onGo={(at) => (close(), onGo(at))} />}
+          {(close) => <Edits page={page!} onGo={(at) => (close(), store.goTo(at))} />}
         </Menu>
       ) : (
         <span className="notice">{page && 'Everything is on the keyboard'}</span>
       )}
       {problems.length > 0 && (
         <Menu title="What doesn’t work" label={count(problems.length, 'problem')} className="bad">
-          {(close) => <Problems page={page!} onGo={(at) => (close(), onGo(at))} />}
+          {(close) => <Problems page={page!} onGo={(at) => (close(), store.goTo(at))} />}
         </Menu>
       )}
       <span className={names({ notice: true, grow: true, bad: notice?.isBad || !!trouble })} role="status">
@@ -45,16 +47,48 @@ export function Foot({ onGo }: { onGo(at: At): void }) {
       <Button disabled={edits.length === 0} title="Takes back all that isn’t saved. Undo brings it back" onClick={store.discard}>
         Discard
       </Button>
-      <Button look="main-one" disabled={edits.length === 0 || isSaving || !!why} title={why ?? '⌘S'} onClick={store.save}>
-        {isSaving ? 'Saving…' : 'Save to the keyboard'}
+      <Button
+        look="main-one" disabled={edits.length === 0 || isSaving || !!why} onClick={store.save}
+        title={why ?? (restarts ? '⌘S. The keyboard can’t type for a few seconds then' : '⌘S')}
+      >
+        {isSaving ? 'Saving…' : restarts ? 'Save and restart it' : 'Save to the keyboard'}
       </Button>
     </footer>
   );
 }
 
-/** A place's name, which goes there if it's on a layer that's still there. */
-function Go({ page, at, title, onGo }: { page: Look; at: At; title: string; onGo(at: At): void }) {
-  if (!page.layers.some(({ name }) => name === at.layer)) return <b>{title}</b>;
+interface MenuProps {
+  title: string;
+  label: string;
+  className?: string;
+  children(close: () => void): ReactNode;
+}
+
+/** A button with a box under it. */
+function Menu({ title, label, className, children }: MenuProps) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const close = () => setAnchor(null);
+  return (
+    <>
+      <Button
+        look="plain" className={className} isOn={!!anchor} aria-expanded={!!anchor} data-menu={title}
+        onClick={({ currentTarget }) => setAnchor(anchor ? null : currentTarget.getBoundingClientRect())}
+      >
+        {label}
+      </Button>
+      {anchor && (
+        <Popover anchor={anchor} title={title} isUnder spares={`[data-menu="${title}"]`} onClose={close}>
+          <header><h1>{title}</h1></header>
+          <div className="body">{children(close)}</div>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/** A place's name, which goes there if there's still something. */
+function Go({ at, title, isThere, onGo }: { at: At; title: string; isThere: boolean; onGo(at: At): void }) {
+  if (!isThere) return <b>{title}</b>;
   return <button type="button" className="go" onClick={() => onGo(at)}>{title}</button>;
 }
 
@@ -62,10 +96,10 @@ function Edits({ page, onGo }: { page: Look; onGo(at: At): void }) {
   const { store } = useHere();
   return (
     <ul className="review">
-      {page.edits.map(({ at, title, was, now, refused, theirs }) => (
+      {page.edits.map(({ at, title, was, now, refused, theirs, isThere }) => (
         <li key={JSON.stringify(at)}>
           <span className="line-up">
-            <Go page={page} at={at} title={title} onGo={onGo} />
+            <Go at={at} title={title} isThere={isThere} onGo={onGo} />
             <span className="grow" />
             {theirs && <Button isSmall onClick={() => store.edit({ do: 'keep', at })}>Keep mine</Button>}
             <Button isSmall onClick={() => store.edit({ do: 'drop', at })}>{theirs ? 'Use theirs' : 'Take back'}</Button>
@@ -81,9 +115,9 @@ function Edits({ page, onGo }: { page: Look; onGo(at: At): void }) {
 function Problems({ page, onGo }: { page: Look; onGo(at: At): void }) {
   return (
     <ul className="review">
-      {page.problems.map(({ at, title, why }, i) => (
+      {page.problems.map(({ at, title, why, isThere }, i) => (
         <li key={i}>
-          <Go page={page} at={at} title={title} onGo={onGo} />
+          <Go at={at} title={title} isThere={isThere} onGo={onGo} />
           <span>{why}</span>
         </li>
       ))}

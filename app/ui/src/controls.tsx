@@ -44,27 +44,48 @@ export function Segments<T>({ options, on, below, isTabs, label, onPick }: Segme
   );
 }
 
+/** The same for more options than fit in a line. */
+export function Chips<T>({ options, on, below, label, onPick }: SegmentsProps<T>) {
+  return (
+    <div className="chips" role="radiogroup" aria-label={label}>
+      {options.map(({ value, title }) => (
+        <Button
+          key={title} role="radio" aria-checked={value === on} isOn={value === on}
+          className={names({ below: on === null && value === below })} onClick={() => onPick(value)}
+        >
+          {title}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 interface TextProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onSubmit'> {
   value: string;
   /** with each letter that's typed */
   onType?(text: string): void;
   /** once it's done: after Return, or when the field is left. Without this, letters are all there is */
   onDone?(text: string): void;
+  /** it can't be what was typed last, which stays there to be put right */
+  isWrong?: boolean;
   field?: RefObject<HTMLInputElement | null>;
 }
 
 /** A field that keeps what's typed while it's typed, whatever comes back meanwhile. */
-export function Text({ value, onType, onDone, field, ...more }: TextProps) {
+export function Text({ value, onType, onDone, isWrong, field, ...more }: TextProps) {
   const [typed, setTyped] = useState<string | null>(null);
+  const [last, setLast] = useState<string | null>(null);
   const own = useRef<HTMLInputElement>(null);
   const input = field ?? own;
   const done = () => {
     if (typed !== null && typed !== value) onDone?.(typed);
+    if (typed !== null) setLast(typed);
     setTyped(null);
   };
   return (
     <input
-      {...more} ref={input} className="field-text" type="text" value={typed ?? value} spellCheck={false} autoComplete="off"
+      {...more} ref={input} className="field-text" type="text" value={typed ?? (isWrong ? last : null) ?? value}
+      spellCheck={false} autoComplete="off" aria-invalid={isWrong}
       onChange={({ target }) => {
         setTyped(target.value);
         onType?.(target.value);
@@ -74,10 +95,40 @@ export function Text({ value, onType, onDone, field, ...more }: TextProps) {
         more.onKeyDown?.(event);
         if (event.defaultPrevented) return;
         if (event.key === 'Enter') done();
-        if (event.key === 'Escape' && typed !== null && onDone) {
+        if (event.key === 'Escape' && (typed ?? (isWrong ? last : null)) !== null && onDone) {
           setTyped(null);
+          setLast(null);
           event.stopPropagation();
         }
+      }}
+    />
+  );
+}
+
+interface LinesProps extends Omit<ComponentProps<'textarea'>, 'value' | 'onChange'> {
+  value: string;
+  onType(text: string): void;
+}
+
+/** The same for a text with lines. Tab goes on to what's after it, and ⌥Tab is a tab. */
+export function Lines({ value, onType, ...more }: LinesProps) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? value;
+  const type = (now: string) => {
+    setTyped(now);
+    onType(now);
+  };
+  return (
+    <textarea
+      {...more} className="field-text" value={text} rows={Math.max(3, Math.min(10, text.split('\n').length + 1))}
+      spellCheck={false} autoComplete="off" title="⌥⇥ types a tab" onChange={({ target }) => type(target.value)}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || !event.altKey) return;
+        event.preventDefault();
+        const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+        event.currentTarget.setRangeText('\t', start, end, 'end');
+        type(event.currentTarget.value);
       }}
     />
   );

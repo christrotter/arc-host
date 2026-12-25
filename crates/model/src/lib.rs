@@ -12,9 +12,11 @@ mod colour;
 mod haptic;
 #[rustfmt::skip]
 mod haptic_table;
+mod keyboard;
 mod keycode;
 #[rustfmt::skip]
 mod keycode_table;
+mod kind;
 mod layer;
 mod lookup;
 mod named;
@@ -27,7 +29,9 @@ mod trackball;
 pub use animation::*;
 pub use colour::*;
 pub use haptic::*;
+pub use keyboard::*;
 pub use keycode::*;
+pub use kind::*;
 pub use layer::*;
 pub use lookup::*;
 pub use named::*;

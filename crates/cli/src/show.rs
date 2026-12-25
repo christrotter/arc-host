@@ -43,7 +43,9 @@ fn table(lines: Vec<Vec<String>>) -> String {
 fn place(at: &Value) -> String {
     let named = |kind: &str| at[kind].as_str().map(|name| format!("{kind} {name}"));
     let of_layer = ["layer", "part", "field", "file"].iter().filter_map(|kind| at[kind].as_str());
-    named("keycode").or(named("animation")).unwrap_or_else(|| of_layer.collect::<Vec<_>>().join(" "))
+    let of_others = ["keycode", "animation", "keyboard"].into_iter().find_map(named);
+    let template = || (at["template"] == true).then(|| "template".into());
+    of_others.or_else(template).unwrap_or_else(|| of_layer.collect::<Vec<_>>().join(" "))
 }
 
 pub fn error(why: &Value) -> String {
@@ -60,8 +62,9 @@ fn problems(answer: &Value) -> Vec<String> {
 
 pub fn saved(answer: &Value) -> String {
     let problems = problems(answer);
-    let first = if problems.is_empty() { "saved" } else { "saved, but the boards can't use this:" };
-    [vec![first.into()], problems].concat().join("\n")
+    let restarts = if answer["restarts"] == true { ", and the keyboard starts again now" } else { "" };
+    let but = if problems.is_empty() { "" } else { ". The boards can't use this:" };
+    [vec![format!("saved{restarts}{but}")], problems].concat().join("\n")
 }
 
 pub fn checked(answer: &Value) -> String {
@@ -104,11 +107,12 @@ pub fn status(status: &Value) -> String {
     let in_meeting = |app: &str| format!("{app}, mic {}, camera {}", text(&meeting["mic"]), text(&meeting["camera"]));
     let wled = &status["wled"];
     let trouble = |of: &Value| of["trouble"].as_str().map_or(String::new(), |why| format!(": {why}"));
+    let why = |of: &Value| of["why"].as_str().map_or(String::new(), |why| format!(": {why}"));
     let allowed = &status["allowed"];
     let mut lines = [
         ["in front", &format!("{app}{site}")],
         ["meeting", &meeting["app"].as_str().map_or("none".into(), in_meeting)],
-        ["WLED", &format!("{}{}", or(&wled["address"], "none that the keyboard knows of"), trouble(wled))],
+        ["WLED", &format!("{}{}", or(&wled["address"], "none that the keyboard knows of"), why(wled))],
         ["allowed", &format!("site: {}, control: {}", text(&allowed["site"]), text(&allowed["control"]))],
     ]
     .map(|line| line.map(String::from).to_vec())
@@ -119,6 +123,16 @@ pub fn status(status: &Value) -> String {
     lines.push(vec!["logs".into(), text(&status["logs"])]);
     lines.push(vec!["service".into(), text(&status["version"])]);
     format!("{}\n{}", boards(status), table(lines))
+}
+
+/// What came of asking a WLED.
+pub fn wled(tested: &Value) -> String {
+    let how = [&tested["words"], &tested["why"]].into_iter().filter_map(Value::as_str).filter(|one| !one.is_empty());
+    format!("{}: {}", text(&tested["state"]), how.collect::<Vec<_>>().join(", but "))
+}
+
+pub fn done(_: &Value) -> String {
+    "done".into()
 }
 
 pub fn settings(settings: &Value) -> String {
@@ -142,7 +156,13 @@ pub fn backups(backups: &Value) -> String {
     };
     let line = |backup: &Value| {
         let files = list(&backup["files"]).map(text).collect::<Vec<_>>().join(", ");
-        vec![text(&backup["time"]), ago(backup["time"].as_u64().unwrap_or(0)), files]
+        let different = match backup["changes"].as_u64() {
+            Some(0) => "as it is now".into(),
+            Some(1) => "1 thing different".into(),
+            Some(many) => format!("{many} things different"),
+            None => "can't be read".into(),
+        };
+        vec![text(&backup["time"]), ago(backup["time"].as_u64().unwrap_or(0)), different, files]
     };
     let lines: Vec<_> = list(backups).map(line).collect();
     if lines.is_empty() { "none".into() } else { table(lines) }

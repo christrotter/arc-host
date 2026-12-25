@@ -17,7 +17,7 @@ const note = (why: unknown) => {
 window.addEventListener('error', ({ error, message }) => note(error ?? message));
 window.addEventListener('unhandledrejection', ({ reason }) => note(reason));
 // WebKit's own menu would be there with a right click, and has only Reload. A text field's is of use
-window.addEventListener('contextmenu', (event) => event.target instanceof HTMLInputElement || event.preventDefault());
+window.addEventListener('contextmenu', (event) => (event.target as Element).matches('input, textarea') || event.preventDefault());
 
 /** A mistake of the page's own would leave the window empty. The edits aren't lost with it. */
 class Safe extends Component<{ children: ReactNode }, { why: string | null }> {

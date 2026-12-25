@@ -39,6 +39,32 @@ pub enum Feature {
     Inactive,
 }
 
+impl Feature {
+    /// In the packet's order, each with what it's called.
+    pub const ALL: [(&str, Feature); 20] = [
+        ("app layers", Feature::Profiles),
+        ("list of its keycodes", Feature::Keycodes),
+        ("files", Feature::Files),
+        ("layers from a file", Feature::Layers),
+        ("firmware info", Feature::FirmwareInfo),
+        ("settings", Feature::FirmwareSettings),
+        ("restart", Feature::FirmwareBoot),
+        ("flashing its other half", Feature::FlashOther),
+        ("meeting keys", Feature::Meeting),
+        ("its colours", Feature::Palette),
+        ("clock", Feature::Clock),
+        ("WLED", Feature::Wled),
+        ("WLED asleep", Feature::WledSleep),
+        ("stripes while it's flashed", Feature::FlashRun),
+        ("the pedals' layers", Feature::PedalLayers),
+        ("the layer that's on", Feature::LayerState),
+        ("scan times", Feature::Telemetry),
+        ("demo", Feature::Demo),
+        ("trying a haptic", Feature::Haptic),
+        ("the look of one that isn't in use", Feature::Inactive),
+    ];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ident {
     pub product: Product,

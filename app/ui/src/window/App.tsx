@@ -1,43 +1,26 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
-import { Editor } from '../editor/Editor.tsx';
-import type { State } from '../store.ts';
-import type { At, LayerRow, Open } from '../types.ts';
-import { Boards } from './Boards.tsx';
+import { Logs } from '../logs/Logs.tsx';
+import type { State, TabName } from '../store.ts';
+import { stateOf } from './conditions.ts';
+import { DeviceList, DevicePage } from './Devices.tsx';
 import { Foot } from './Foot.tsx';
-import { Layers, useWhen } from './Layers.tsx';
-import { Top, stateOf } from './Top.tsx';
-import { useTheme } from './useTheme.ts';
+import { Keyboard } from './Keyboard.tsx';
+import { KeycodeList, KeycodePage } from './Keycodes.tsx';
+import { Layers } from './Layers.tsx';
+import { SettingsPage } from './Settings.tsx';
+import { TABS, Top } from './Top.tsx';
+import { type Worn, useTheme } from './useTheme.ts';
 
 export function App() {
-  const { store, shell } = useHere();
+  const { shell } = useHere();
   const state = useStore();
-  const { page, open } = state;
   const worn = useTheme();
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  /** the leds of an encoder that are on show */
-  const [turn, setTurn] = useState(0);
-  const layerButton = useRef<HTMLButtonElement>(null);
-  const layer = page?.layers.find(({ name }) => name === page.layer);
-
   useKeys();
-  useLayoutEffect(() => {
-    if (open === 'layer') setAnchor(layerButton.current?.getBoundingClientRect() ?? null);
-  }, [open]);
-  const show = useCallback((next: Open | null) => {
-    setTurn(0);
-    store.openEditor(next);
-  }, [store]);
-  const goTo = ({ layer: to, part, field }: At) => {
-    store.show(to!);
-    show(part ? { part } : field === 'trackball' ? { ball: 'left' } : 'layer');
-  };
-
-  const isEmpty = !page || !layer;
   // a page that's on the way comes at once
-  const isReady = !!worn && !(isEmpty && isOnTheWay(state));
+  const isReady = !!worn && !(!state.page && isOnTheWay(state));
   useEffect(() => {
     if (isReady) void shell.ready();
   }, [isReady, shell]);
@@ -46,37 +29,30 @@ export function App() {
   return (
     <div className="window">
       <Top />
-      <Layers />
-      {!isEmpty ? (
-        <main className="main">
-          <header>
-            <h1>{page.title}</h1>
-            <When layer={layer} />
-            <Button ref={layerButton} isOn={open === 'layer'} onClick={() => show(open === 'layer' ? null : 'layer')}>
-              The layer’s settings
-            </Button>
-          </header>
-          <Boards look={page} worn={worn} open={open} turn={turn} onOpen={show} onAnchor={setAnchor} />
-        </main>
-      ) : (
-        <main className="main"><Empty state={state} /></main>
-      )}
-      <Foot onGo={goTo} />
-      {open && page?.editor && anchor && (
-        <Editor
-          key={`${page.layer} ${JSON.stringify(open)}`} editor={page.editor} open={open} anchor={anchor}
-          words={open === 'layer' ? null : ('part' in open ? page.parts[open.part]?.words : page.balls[open.ball === 'left' ? 0 : 1].words) ?? null}
-          onTurn={setTurn} onClose={() => show(null)}
-        />
-      )}
+      <Shown tab={state.tab} state={state} worn={worn} />
+      <Foot />
     </div>
   );
 }
 
-const When = ({ layer }: { layer: LayerRow }) => {
-  const words = useWhen(layer);
-  return <span className="when">{layer.matches ? `While in front: ${words}` : words}</span>;
-};
+/** The list at the left, and what's picked in it. */
+function Shown({ tab, state, worn }: { tab: TabName; state: State; worn: Worn }) {
+  const { page } = state;
+  const layer = page?.layers.find(({ name }) => name === page.layer);
+  const empty = <main className="main"><Empty state={state} /></main>;
+  switch (tab) {
+    case 'keycodes':
+      return <><KeycodeList />{page ? <KeycodePage /> : empty}</>;
+    case 'devices':
+      return <><DeviceList /><DevicePage /></>;
+    case 'logs':
+      return <Logs />;
+    case 'settings':
+      return <SettingsPage />;
+    default:
+      return <><Layers />{page && layer ? <Keyboard page={page} layer={layer} worn={worn} /> : empty}</>;
+  }
+}
 
 /** The keyboard on show, or one that could be. */
 const keyboardOf = ({ status, board }: State) =>
@@ -111,11 +87,24 @@ function useKeys() {
   const { store } = useHere();
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      const typed = event.target instanceof HTMLInputElement && event.target.type === 'text' ? event.target.value : '';
-      if (event.key === 's' && !event.shiftKey) store.save();
+      if (!event.metaKey || event.ctrlKey || event.defaultPrevented) return;
+      const { target, key, shiftKey, altKey } = event;
+      if (altKey) {
+        // the tab before or after, round and round, as browsers have it
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
+        if (!step) return;
+        const at = TABS.findIndex(({ value }) => value === store.get().tab);
+        store.openTab(TABS.at((at + step) % TABS.length)!.value);
+        event.preventDefault();
+        return;
+      }
+      const isText = (target instanceof HTMLInputElement && target.type === 'text') || target instanceof HTMLTextAreaElement;
+      const tab = TABS.find((one, i) => !shiftKey && (key === String(i + 1) || (key === ',' && one.value === 'settings')));
+      if (tab) store.openTab(tab.value);
+      else if (key === 's' && !shiftKey) store.save();
+      else if (key === 'f' && !shiftKey) document.querySelector<HTMLElement>('[data-search]')?.focus();
       // what's in a field has an Undo of its own
-      else if (event.key === 'z' && !typed) event.shiftKey ? store.redo() : store.undo();
+      else if (key === 'z' && !(isText && target.value)) shiftKey ? store.redo() : store.undo();
       else return;
       event.preventDefault();
     };

@@ -15,6 +15,8 @@
 | files on the keyboard, `_IDENT`, a keyboard's two halves | `wire::storage`, `wire::ident`, `wire::firmware` |
 | a save's list of changes, and the setup as the API gives it | `wire::files`: `Change`, `apply`, `setup_json` |
 | what the user does in the app, as changes, and what's left of them after a save | `wire::files`: `edit`, `as_written`, `not_there`, `rebase` |
+| the keyboard's own settings, which are in its memory and not in a file | `wire::settings` |
+| what's different in a backup, and what a later template changes | `wire::files`: `changes_to`, `upgrade` |
 | a layer as the app draws it, and what there is to pick from | `view`: `look`, `about` |
 | the heartbeat, the clock, meetings, and what a board says by itself | `wire::signals` |
 

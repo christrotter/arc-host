@@ -1,6 +1,8 @@
 //! The apps on this computer, for the app to show and pick from. None of it needs a permission.
 #![allow(unsafe_code)]
 
+use std::ffi::OsStr;
+use std::path::Path;
 use std::process::Command;
 use std::ptr::null_mut;
 
@@ -121,8 +123,21 @@ pub fn open_address(address: &str) -> Result<(), String> {
     if !["https://", "http://"].iter().any(|kind| address.starts_with(kind)) {
         return Err(format!("{address} isn't an address on the web"));
     }
-    let opened = Command::new("/usr/bin/open").arg(address).status().map_err(|why| why.to_string())?;
-    if opened.success() { Ok(()) } else { Err(format!("{address} couldn't be opened")) }
+    open(&[address])
+}
+
+/// Shows where a file or a folder is, in the Finder.
+pub fn reveal(path: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!("{} could be anywhere", path.display()));
+    }
+    open(&[OsStr::new("-R"), path.as_os_str()])
+}
+
+/// As the command of that name does.
+pub fn open(what: &[impl AsRef<OsStr>]) -> Result<(), String> {
+    let opened = Command::new("/usr/bin/open").args(what).output().map_err(|why| why.to_string())?;
+    if opened.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&opened.stderr).trim().into()) }
 }
 
 #[cfg(test)]
@@ -145,6 +160,13 @@ mod tests {
     fn only_the_web_is_opened() {
         for other in ["file:///etc/hosts", "", "-a Calculator", "javascript:alert(1)"] {
             assert!(open_address(other).is_err(), "{other}");
+        }
+    }
+
+    #[test]
+    fn only_a_place_is_revealed() {
+        for other in ["-a Calculator", "", "https://example.com", "/there/is/no/such/folder"] {
+            assert!(reveal(Path::new(other)).is_err(), "{other}");
         }
     }
 }

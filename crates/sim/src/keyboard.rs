@@ -2,6 +2,7 @@
 //! it packets and the time.
 
 use std::collections::BTreeSet;
+use std::mem;
 use std::time::{Duration, Instant};
 
 use model::{Board, Lookup, Names, Os, Setup};
@@ -25,12 +26,53 @@ pub struct Firmware {
     /// `layers-factory.json` and `layer-names.json`
     pub factory: Vec<u8>,
     pub names: Vec<u8>,
+    /// zlib's crc of all of it
+    pub crc: u32,
+}
+
+/// Its settings' fields, in the order of `settings_schema.c`, with their places and sizes. The first are QMK's own.
+const FIELDS: [(&str, u16, u8); 26] = [
+    ("magic", 0, 2),
+    ("debug", 2, 1),
+    ("default_layer", 3, 1),
+    ("keymap", 4, 2),
+    ("backlight", 6, 1),
+    ("audio", 7, 1),
+    ("rgblight", 8, 4),
+    ("unicode", 12, 1),
+    ("steno", 13, 1),
+    ("handedness", 14, 1),
+    ("rgb_matrix", 23, 8),
+    ("haptic", 31, 4),
+    ("rgblight_ext", 35, 1),
+    ("connection", 36, 1),
+    ("cpi_right", 15, 1),
+    ("cpi_left", 16, 1),
+    ("cpi_dragscroll", 17, 1),
+    ("kb_unused", 18, 1),
+    ("user_version", 19, 4),
+    ("sparkle_palette", 37, 1),
+    ("haptic_effect", 38, 4),
+    ("hold_mode", 42, 1),
+    ("tapping_term", 43, 2),
+    ("oneshot_timeout", 45, 2),
+    ("haptic_when", 47, 1),
+    ("user_unused", 48, 1),
+];
+const MEMORY: usize = 49;
+type Settings = [u8; MEMORY];
+
+fn field<'m>(memory: &'m mut Settings, name: &str) -> &'m mut [u8] {
+    let (_, at, size) = FIELDS.into_iter().find(|(one, ..)| *one == name).expect("it has no such setting");
+    &mut memory[at as usize..][..size as usize]
 }
 
 pub struct Keyboard {
     pub firmware: Firmware,
     /// its scans in a second while it copies its files to the other half
     pub scans_while_copying: u16,
+    /// the version on the half without the cable. `None` while that hasn't said
+    pub other_version: Option<[u8; 3]>,
     times: Times,
     halves: [Half; 2],
     /// which half has the cable: 0 is the left one
@@ -45,6 +87,8 @@ struct Half {
     storage: Storage,
     /// the factory file that it last made `layers.json` from
     seeded: Option<u32>,
+    /// its settings
+    memory: Settings,
 }
 
 /// What a keyboard has only while it has power.
@@ -71,6 +115,11 @@ struct Running {
     played: Option<(u8, u8)>,
     meeting: Meeting,
     copy: OtherHalf,
+    /// its settings as they were when it started
+    uses: Settings,
+    is_demo: bool,
+    /// it has been asked to start again, and does it then
+    restarts: Option<Instant>,
 }
 
 /// The copy to the other half.
@@ -91,8 +140,9 @@ fn factory_setup(firmware: &Firmware) -> (LayersFile, Setup, Names) {
 impl Keyboard {
     /// `chips` are the two halves' ids, the left one's first.
     pub fn new(firmware: Firmware, chips: [[u8; 12]; 2], times: Times) -> Keyboard {
-        let halves = chips.map(|chip| Half { chip, storage: Storage::default(), seeded: None });
-        Keyboard { firmware, scans_while_copying: 1500, times, halves, cable: 0, on: None }
+        let halves = chips.map(|chip| Half { chip, storage: Storage::default(), seeded: None, memory: [0; MEMORY] });
+        let other_version = Some(firmware.version);
+        Keyboard { firmware, scans_while_copying: 1500, other_version, times, halves, cable: 0, on: None }
     }
 
     pub fn serial(&self) -> String {
@@ -154,6 +204,27 @@ impl Keyboard {
         self.running().meeting
     }
 
+    pub fn is_demo(&self) -> bool {
+        self.running().is_demo
+    }
+
+    /// One of its settings, by the firmware's name, as it goes by it now.
+    pub fn uses(&self, name: &str) -> Vec<u8> {
+        field(&mut self.running().uses.clone(), name).to_vec()
+    }
+
+    /// Changes a setting on its own screen, which counts at once.
+    pub fn set(&mut self, name: &str, bytes: &[u8]) {
+        field(&mut self.halves[self.cable].memory, name).copy_from_slice(bytes);
+        field(&mut self.on.as_mut().expect("it has power").uses, name).copy_from_slice(bytes);
+    }
+
+    /// How long it's off USB as it starts again, if it's time for that.
+    pub(crate) fn restarts(&self, now: Instant) -> Option<Duration> {
+        let is_due = self.on.as_ref()?.restarts.is_some_and(|at| now >= at);
+        is_due.then_some(self.times.restart)
+    }
+
     /// Whether it shows that a computer is there, and whether that one is using another keyboard.
     pub fn has_host(&self, now: Instant) -> (bool, bool) {
         let running = self.running();
@@ -201,6 +272,9 @@ impl Keyboard {
             played: None,
             meeting: Meeting::default(),
             copy: OtherHalf { state: Copy::Unknown, due: None, until: None, has: None },
+            uses: self.halves[self.cable].memory,
+            is_demo: false,
+            restarts: None,
         });
     }
 
@@ -209,8 +283,11 @@ impl Keyboard {
     }
 
     /// Holds a key down, or lets it go: new layers wait for that.
-    pub fn hold_a_key(&mut self, is_down: bool) {
-        self.on.as_mut().expect("it has power").is_key_down = is_down;
+    /// Presses a key or lets go of it, and gives what the keyboard says then.
+    pub fn hold_a_key(&mut self, is_down: bool) -> Vec<Packet> {
+        let running = self.on.as_mut().expect("it has power");
+        running.is_key_down = is_down;
+        if is_down && mem::take(&mut running.is_demo) { vec![self.layer_state()] } else { vec![] }
     }
 
     /// Turns a layer on or off, as a layer key does, and gives what the keyboard says then.
@@ -224,10 +301,11 @@ impl Keyboard {
 
     /// Goes to sleep in these colours, or wakes, and gives what it says then.
     pub fn sleep(&mut self, palette: Option<Palette>) -> Vec<Packet> {
-        self.on.as_mut().expect("it has power").asleep = palette;
+        let running = self.on.as_mut().expect("it has power");
+        (running.asleep, running.is_demo) = (palette, false);
         match palette {
             Some(palette) => vec![Signal::Asleep(palette).packet(), self.layer_state()],
-            None => vec![Signal::Awake.packet(), self.layer_look(), self.layer_state()],
+            None => vec![Signal::Awake { is_demo: false }.packet(), self.layer_look(), self.layer_state()],
         }
     }
 
@@ -235,7 +313,8 @@ impl Keyboard {
         let trackball = self.firmware.board.layer(model::TRACKBALL_LAYER);
         let on = self.running().layers.iter().filter(|layer| Some(**layer) != trackball);
         let state = on.fold(0u32, |state, layer| state | 1 << layer);
-        let mut rest = [&state.to_be_bytes()[..], &[0, 1, 0, 0, 0, 0]].concat();
+        let flags = 1 | u8::from(self.running().is_demo) << 1;
+        let mut rest = [&state.to_be_bytes()[..], &[0, flags, 0, 0, 0, 0]].concat();
         if let Some(Palette { is_rainbow, colours }) = self.running().asleep {
             rest[5] |= 4;
             rest.push(u8::from(is_rainbow));
@@ -373,6 +452,10 @@ impl Keyboard {
             0x06 => running.heartbeat = Some(now),
             0x18 => running.inactive = Some(now),
             0x17 if packet[3] == 1 => running.played = Some((packet[4], packet[5])),
+            0x16 => {
+                running.is_demo = packet[3] == 1;
+                return vec![self.layer_state()];
+            }
             0x09 => running.clock = Some(*packet),
             0x0E => {
                 let [mic, camera] = [packet[4], packet[5]].map(OnOff::read);
@@ -393,6 +476,7 @@ impl Keyboard {
                 put(19, &self.halves[1 - self.cable].chip);
                 return vec![reply];
             }
+            _ if kind(Kind::Firmware) => return self.firmware_packet(packet, reply, now),
             _ if kind(Kind::Profile) => return self.app_layer_packet(packet),
             _ if kind(Kind::Layers) => {
                 let board = &self.firmware.board;
@@ -423,6 +507,75 @@ impl Keyboard {
             _ => {}
         }
         vec![]
+    }
+
+    /// As its `firmware.c`.
+    fn firmware_packet(&mut self, packet: &Packet, mut reply: Packet, now: Instant) -> Vec<Packet> {
+        const OK: u8 = 0;
+        const BAD_RANGE: u8 = 1;
+        const BAD_KEY: u8 = 2;
+        let mut put = |at: usize, bytes: &[u8]| reply[at..at + bytes.len()].copy_from_slice(bytes);
+        let memory = &mut self.halves[self.cable].memory;
+        let (at, size) = (u16::from_be_bytes([packet[6], packet[7]]) as usize, packet[8] as usize);
+        match packet[3] {
+            1 => {
+                let is_other = packet[6] != 0;
+                let version = if is_other { self.other_version } else { Some(self.firmware.version) };
+                let is_left = (self.cable == 0) != is_other;
+                let (master, left) = (if is_other { 0 } else { 4 }, if is_left { 8 } else { 0 });
+                put(6, &[u8::from(is_other), master | left]);
+                if let Some(version) = version {
+                    let crc = self.firmware.crc ^ u32::from(version != self.firmware.version);
+                    put(7, &[1 | 2 | master | left]);
+                    put(8, &version);
+                    put(11, &301_234u32.to_be_bytes());
+                    put(15, &crc.to_be_bytes());
+                    put(23, b"1a2b3c");
+                }
+                if !is_other {
+                    put(29, &(MEMORY as u16).to_be_bytes());
+                    put(31, &[FIELDS.len() as u8]);
+                }
+            }
+            2 => {
+                put(6, &[packet[6], FIELDS.len() as u8]);
+                if let Some((name, at, size)) = FIELDS.get(packet[6] as usize) {
+                    put(8, &at.to_be_bytes());
+                    put(10, &[*size]);
+                    put(16, name.as_bytes());
+                }
+            }
+            3 => {
+                put(6, &packet[6..9]);
+                match memory.get(at..at + size).filter(|_| size <= 22) {
+                    Some(bytes) => put(9, &[&[OK], bytes].concat()),
+                    None => put(9, &[BAD_RANGE]),
+                }
+            }
+            4 => {
+                put(6, &packet[6..9]);
+                let place = memory.get_mut(at..at + size).filter(|_| size <= 16);
+                put(
+                    9,
+                    &[match place {
+                        _ if packet[9..13] != *b"SETW" => BAD_KEY,
+                        Some(place) => {
+                            place.copy_from_slice(&packet[13..13 + size]);
+                            OK
+                        }
+                        None => BAD_RANGE,
+                    }],
+                );
+            }
+            5 if packet[6..10] == *b"RBOT" => {
+                self.on.as_mut().expect("it has power").restarts = Some(now + self.times.before_restart);
+            }
+            5 => put(6, &[BAD_KEY]),
+            // a test that gets here would have wiped a real one, or put it in its bootloader
+            0x06 | 0x0A => panic!("nothing may ask for that"),
+            _ => return vec![],
+        }
+        vec![reply]
     }
 
     fn pedal_key(&mut self, is_pressed: bool, op: u8, layer: u8) -> Vec<Packet> {
@@ -531,12 +684,15 @@ impl Times {
             layer_state: s(2),
             second: s(1),
             follow: s(5),
+            before_restart: Duration::from_millis(50),
+            restart: s(1),
         }
     }
 
     /// The same, this many times as fast.
     pub fn faster(by: u32) -> Times {
-        let Times { mount, quiet, copy, heartbeat, layer_state, second, follow } = Times::real();
+        let Times { mount, quiet, copy, heartbeat, layer_state, second, follow, before_restart, restart } =
+            Times::real();
         Times {
             mount: mount / by,
             quiet: quiet / by,
@@ -545,6 +701,8 @@ impl Times {
             layer_state: layer_state / by,
             second: second / by,
             follow: follow / by,
+            before_restart: before_restart / by,
+            restart: restart / by,
         }
     }
 }

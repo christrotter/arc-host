@@ -7,12 +7,13 @@ use std::collections::BTreeMap;
 
 use model::{
     Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticWhen, HoldMode, Hs, KeyHaptic,
-    Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue, Led, Lookup, Match, Mod, NamedKeycode,
-    OneShot, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Preset, Step, TapHold, Target, Trackball,
-    Tuning, Turn, qmk_colour,
+    KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue, Led, Lookup,
+    Match, Mod, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Preset, Step,
+    TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
 };
 use serde_json::{Map, Value, json};
 
+use super::old_host::wled_address;
 use crate::gaps::takes_any_colour;
 
 /// A key that does what the layer below's does, and any other cell that is the layer below's.
@@ -283,6 +284,29 @@ pub fn read_setting(field: LayerField, value: &Value) -> Result<Option<LayerValu
     })
 }
 
+/// The keyboard has no room for one that isn't right, so there's none in a setup.
+pub fn read_keyboard(field: KeyboardField, value: &Value) -> Result<Option<KeyboardValue>> {
+    let in_range = |value: &Value| field.range().expect("it's a number").check(number(value)?);
+    Ok(match field {
+        KeyboardField::HoldMode => Some(KeyboardValue::HoldMode(by_name(&HoldMode::ALL, value)?)),
+        KeyboardField::Term => Some(KeyboardValue::Term(in_range(value)?)),
+        KeyboardField::OneShot => Some(KeyboardValue::OneShot(in_range(value)?)),
+        KeyboardField::RightCpi => Some(KeyboardValue::RightCpi(in_range(value)?)),
+        KeyboardField::LeftCpi => Some(KeyboardValue::LeftCpi(in_range(value)?)),
+        KeyboardField::DragCpi => Some(KeyboardValue::DragCpi(in_range(value)?)),
+        KeyboardField::Haptic => {
+            let haptic = layer_haptic(value)?;
+            haptic.numbers()?;
+            unless_empty(haptic).map(KeyboardValue::Haptic)
+        }
+        KeyboardField::Wled => {
+            let typed = text(value)?;
+            let address = (!typed.trim().is_empty()).then(|| wled_address(&typed)).transpose()?;
+            address.map(KeyboardValue::Wled)
+        }
+    })
+}
+
 pub fn read_preset(value: &Value) -> Entry<'_, Preset> {
     let mut fields = Object::new(value)?;
     let preset = Preset { effect: fields.need("effect", |v| by_name(EFFECTS, v))?, tuning: tuning(&mut fields)? };
@@ -483,16 +507,7 @@ impl Writer<'_> {
                 let automouse = object([("on", on.map(Value::from)), ("timeout", timeout.map(Value::from))]);
                 object([("right", ball(right)), ("left", ball(left)), ("automouse", some(automouse))])
             }
-            LayerValue::Haptic(LayerHaptic { ring, upper, lower, keys, when }) => {
-                let effect = |e: &Option<HapticEffect>| e.as_ref().map(|e| json!(e.0));
-                object([
-                    ("ring", effect(ring)),
-                    ("upper", effect(upper)),
-                    ("lower", effect(lower)),
-                    ("keys", effect(keys)),
-                    ("when", when.map(|w| name_of(&HapticWhen::ALL, &w))),
-                ])
-            }
+            LayerValue::Haptic(haptic) => write_haptic(haptic),
         }
     }
 
@@ -584,6 +599,31 @@ impl Writer<'_> {
         }
         fields.insert("preset".into(), json!(preset));
         fields.into()
+    }
+}
+
+fn write_haptic(LayerHaptic { ring, upper, lower, keys, when }: &LayerHaptic) -> Value {
+    let effect = |e: &Option<HapticEffect>| e.as_ref().map(|e| json!(e.0));
+    object([
+        ("ring", effect(ring)),
+        ("upper", effect(upper)),
+        ("lower", effect(lower)),
+        ("keys", effect(keys)),
+        ("when", when.map(|w| name_of(&HapticWhen::ALL, &w))),
+    ])
+}
+
+/// None of these depends on what the setup calls things.
+pub fn write_keyboard(value: &KeyboardValue) -> Value {
+    match value {
+        KeyboardValue::HoldMode(mode) => name_of(&HoldMode::ALL, mode),
+        KeyboardValue::Term(number)
+        | KeyboardValue::OneShot(number)
+        | KeyboardValue::RightCpi(number)
+        | KeyboardValue::LeftCpi(number)
+        | KeyboardValue::DragCpi(number) => json!(number),
+        KeyboardValue::Haptic(haptic) => write_haptic(haptic),
+        KeyboardValue::Wled(address) => json!(address),
     }
 }
 

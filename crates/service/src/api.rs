@@ -9,15 +9,14 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::{fs, mem};
 
-use engine::Level;
+use engine::{APPS, Backup, LAYERS, Level, SETTINGS};
 use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
 
 use crate::computer::May;
-use crate::copies::{APPS, LAYERS};
 use crate::worker::lock;
-use crate::{Parts, as_json};
+use crate::{Parts, as_json, lights};
 
 pub struct Api {
     path: PathBuf,
@@ -122,7 +121,7 @@ fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
     let engine = &parts.engine;
     let board = || text(request, "board");
     let saved = |result: Result<engine::Saved, engine::NotSaved>| match result {
-        Ok(saved) => Ok(json!({"problems": as_json::problems(&saved.problems)})),
+        Ok(saved) => Ok(as_json::saved(&saved)),
         Err(why) => Err(as_json::not_saved(&why)),
     };
     match text(request, "do")? {
@@ -139,6 +138,16 @@ fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
         "about" => parts.about(board()?, request).map_err(error),
         "keycode" => parts.keycode(board()?, request).map_err(error),
         "play" => parts.play(board()?, request).map_err(error),
+        "demo" => {
+            let is_on = request["on"].as_bool().ok_or_else(|| error("it doesn't say whether it's on"))?;
+            engine.demo(board()?, is_on).map(|()| Value::Null).map_err(error)
+        }
+        "wled" => {
+            let tested = lights::test(text(request, "address")?).map_err(error)?;
+            let mut out = as_json::wled(&tested.health);
+            out["words"] = json!(tested.words);
+            Ok(out)
+        }
         "recent" => Ok(parts.recent()),
         "note" => {
             parts.log.write(Level::Warning, None, &format!("the app: {}", text(request, "text")?), &[]);
@@ -149,12 +158,20 @@ fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
             Ok(parts.boards())
         }
         "backups" => {
-            let backups = engine.backups(board()?).into_iter();
-            Ok(backups
-                .map(|backup| json!({"time": backup.time, "files": backup.files.keys().collect::<Vec<_>>()}))
-                .collect())
+            let setup = engine.last_setup(board()?);
+            let one = |backup: Backup| {
+                // one that can't be read has no number
+                let changes = setup.as_ref().and_then(|setup| setup.changes_to(&backup.files).ok());
+                let files: Vec<_> = backup.files.keys().collect();
+                json!({"time": backup.time, "files": files, "changes": changes.map(|changes| changes.len())})
+            };
+            Ok(engine.backups(board()?).into_iter().map(one).collect())
         }
-        "restore" => saved(engine.restore(board()?, files_to_restore(parts, request)?)),
+        "restore" => {
+            let setup = engine.setup(board()?).ok_or_else(|| error("it isn't plugged in, or not read yet"))?;
+            let files = parts.files_to_restore(board()?, request).map_err(error)?;
+            saved(engine.save(board()?, setup.changes_to(&files).map_err(error)?))
+        }
         "settings" => {
             if let Some(changes) = request["change"].as_object() {
                 parts.settings.change(changes).map_err(error)?;
@@ -174,19 +191,28 @@ fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
     }
 }
 
-/// The files of a backup, by its time, or those in a folder.
-fn files_to_restore(parts: &Parts, request: &Value) -> Result<BTreeMap<String, Vec<u8>>, Value> {
-    if let Some(time) = request["time"].as_u64() {
-        let backups = parts.engine.backups(text(request, "board")?);
-        let backup = backups.into_iter().find(|backup| backup.time == time);
-        return backup.map(|backup| backup.files).ok_or_else(|| error("there's no such backup"));
+impl Parts {
+    /// The files of a backup, by its `time`, or those in a `folder`, which can also be the one that has a folder for each
+    /// board.
+    pub fn files_to_restore(&self, board: &str, what: &Value) -> Result<BTreeMap<String, Vec<u8>>, String> {
+        if let Some(time) = what["time"].as_u64() {
+            let backup = self.engine.backups(board).into_iter().find(|backup| backup.time == time);
+            return backup.map(|backup| backup.files).ok_or_else(|| "there's no such backup".into());
+        }
+        let folder = Path::new(what["folder"].as_str().ok_or("it says no time and no folder")?);
+        for folder in [folder.into(), folder.join(board)] {
+            let mut files = BTreeMap::new();
+            for name in [LAYERS, APPS, SETTINGS] {
+                match fs::read(folder.join(name)) {
+                    Ok(bytes) => _ = files.insert(name.to_string(), bytes),
+                    Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+                    Err(why) => return Err(format!("couldn't read {name}: {why}")),
+                }
+            }
+            if !files.is_empty() {
+                return Ok(files);
+            }
+        }
+        Err(format!("there's no {LAYERS}, {APPS} or {SETTINGS} in there"))
     }
-    let folder = Path::new(text(request, "folder")?);
-    let read = |name: &str| match fs::read(folder.join(name)) {
-        Ok(bytes) => Ok(Some((name.to_string(), bytes))),
-        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(why) => Err(error(format!("couldn't read {name}: {why}"))),
-    };
-    let files: BTreeMap<_, _> = [read(LAYERS)?, read(APPS)?].into_iter().flatten().collect();
-    if files.is_empty() { Err(error(format!("there's no {LAYERS} or {APPS} in there"))) } else { Ok(files) }
 }

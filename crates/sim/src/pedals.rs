@@ -132,6 +132,15 @@ impl Pedals {
                 put(12, &FEATURES);
                 return vec![reply];
             }
+            // only the foot with the cable, and no crc
+            _ if kind(Kind::Firmware) && packet[3] == 1 && is_from_host(packet) && running.is_asked => {
+                put(6, &[packet[6]]);
+                if packet[6] == 0 {
+                    put(7, &[1 | 4 | 8]);
+                    put(8, &self.version);
+                }
+                return vec![reply];
+            }
             _ if kind(Kind::Profile) => return self.app_layer_packet(packet),
             _ if kind(Kind::PedalLayers) && is_from_host(packet) && running.is_asked => {
                 return self.block_packet(packet, reply);

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Text, names } from '../controls.tsx';
 import { useHere, useStore } from '../context.ts';
 import type { Code, Row } from '../types.ts';
+import { useRecorder } from './record.ts';
 import { isCalled, search } from './search.ts';
 
 interface Typed extends Code {
@@ -13,7 +14,6 @@ interface Typed extends Code {
 
 /** Where another keycode still has to go in a name, as in "LT(_NAV, …)". */
 const HOLE = '…';
-const HELD = { Meta: 'command', Shift: 'shift', Alt: 'option', Control: 'control' } as const;
 
 export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boolean; onSet(value: string): void }) {
   const { store, shell } = useHere();
@@ -72,40 +72,13 @@ export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boo
     setAround(null);
   };
 
-  useEffect(() => {
-    if (!isRecording || !board?.id) return;
-    let last = '';
-    const record = (event: KeyboardEvent, key: string) => {
-      const held = [event.ctrlKey && 'control', event.altKey && 'option', event.shiftKey && 'shift', event.metaKey && 'command'];
-      setRecording(false);
-      shell.ask<Typed>({ do: 'keycode', board: board.id, key, held: held.filter(Boolean), pedals: isPedals }).then(
-        (code) => pick(code),
-        (why: Error) => store.tell(why.message),
-      );
-    };
-    // a modifier counts by itself once it's let go with nothing else pressed
-    const down = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (event.key in HELD) last = event.code;
-      else if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) setRecording(false);
-      else record(event, event.code);
-    };
-    const up = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (event.code === last) record(event, event.code);
-    };
-    const stop = () => setRecording(false);
-    window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
-    window.addEventListener('blur', stop);
-    return () => {
-      window.removeEventListener('keydown', down, true);
-      window.removeEventListener('keyup', up, true);
-      window.removeEventListener('blur', stop);
-    };
-  });
+  useRecorder(isRecording, (key, held) => {
+    setRecording(false);
+    shell.ask<Typed>({ do: 'keycode', board: board!.id, key, held, pedals: isPedals }).then(
+      (code) => pick(code),
+      (why: Error) => store.tell(why.message),
+    );
+  }, () => setRecording(false));
 
   return (
     <>

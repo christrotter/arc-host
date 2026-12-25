@@ -16,7 +16,7 @@ pub mod usb;
 
 pub use desk::{Event, Host, Level, Limits, Stage, Status};
 pub use engine::Engine;
-pub use keyboard::{NotSaved, Saved};
+pub use keyboard::{APPS, LAYERS, NotSaved, SETTINGS, Saved};
 pub use loaded::{LOCKS_OUT, Loaded, Texts};
 pub use store::{Backup, write_whole};
 pub use timing::Timing;

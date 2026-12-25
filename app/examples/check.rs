@@ -11,6 +11,7 @@
 //!     native.window()                   whether it's visible and has the keyboard, and its size
 //!     native.close(), native.show()     the window's close button, and the window again
 //!     native.pick(esc)                  a click on the crosshair where the pointer is, or Esc, before it's ever seen
+//!     native.folder()                   asks for a folder and cancels that before it's ever seen: what came of it
 //!     native.quit(words)                prints the words and quits with ⌘Q, as the user does
 //!
 //! Whatever it returns is printed, and the app ends as if the user had quit it.
@@ -28,7 +29,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventModifierFlags, NSEventType, NSImage,
-    NSScreenSaverWindowLevel, NSWindow, NSWindowButton,
+    NSOpenPanel, NSScreenSaverWindowLevel, NSWindow, NSWindowButton,
 };
 use objc2_foundation::{NSDictionary, NSError, NSNumber, NSObjectNSKeyValueCoding, NSPoint, NSString, ns_string};
 use objc2_web_kit::WKWebView;
@@ -144,6 +145,25 @@ fn pick(main: MainThreadMarker, is_esc: bool) -> Value {
     json!({"covers": shown.len(), "left": covers().len(), "picked": *picked.borrow()})
 }
 
+thread_local! {
+    /// what came of asking for a folder
+    static FOLDER: RefCell<Value> = const { RefCell::new(Value::Null) };
+}
+
+/// Asks for a folder and cancels it, all in one go, so it never comes on a screen.
+fn cancel_folder(main: MainThreadMarker) -> bool {
+    FOLDER.set(json!("nothing yet"));
+    os::pick_folder(app::TITLE, "Pick a folder", |folder| FOLDER.set(json!({"picked": folder})));
+    let windows = NSApplication::sharedApplication(main).windows();
+    let panel = windows.iter().find_map(|window| window.downcast::<NSOpenPanel>().ok());
+    if let Some(panel) = &panel {
+        panel.setAlphaValue(0.0);
+        // SAFETY: nobody has to be its sender
+        unsafe { panel.cancel(None) };
+    }
+    panel.is_some()
+}
+
 /// The page goes on drawing though nobody sees it. WebKit would stop that after a moment.
 fn keep_drawing(window: &WebviewWindow) {
     window
@@ -207,6 +227,17 @@ fn native(app: &AppHandle, window: &WebviewWindow, out: &std::path::Path, what: 
         "pick" => {
             let is_esc = more[0] == true;
             on_main(app, move |main| pick(main, is_esc))
+        }
+        "folder" => {
+            let is_there = on_main(app, cancel_folder);
+            let began = Instant::now();
+            loop {
+                let answer = on_main(app, |_| FOLDER.with_borrow(Value::clone));
+                if answer != "nothing yet" || began.elapsed() > Duration::from_secs(3) {
+                    return json!({"isThere": is_there, "answer": answer});
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
         }
         "quit" => {
             println!("{}", text(0));

@@ -44,7 +44,7 @@ Don't post the logs in public: they have your keyboard's serial and the names of
 
 - [ ] **A5. Your keyboard is there.** Open Arc Host. It says "Connected" at the top, and the picture shows your own keys and colours.
 - [ ] **A6. Every layer.** Click through the list on the left. Each layer's keys and leds match what the keyboard does on that layer.
-- [ ] **A7. How it looks.** Under "Look", try System, 8-bit and Keyboard palette, each with Light and Dark. All text can be read, and nothing is cut off or overlaps.
+- [ ] **A7. How it looks.** On the Settings page, next to "Theme", try System, 8-bit and Keyboard palette, each with Light and Dark. Look at every page. All text can be read, and nothing is cut off or overlaps.
 - [ ] **A8. The size.** Make the window as small and as big as it goes. The boards stay whole, or can be scrolled to.
 - [ ] **A9. Close and open.** Close the window and open it again. It's there at once, on the same layer.
 
@@ -68,20 +68,48 @@ Save after each one with "Save to the keyboard". It's done when the bottom left 
 - [ ] **A20. Add one.** Click "Add an app" and pick an app that runs, such as a text editor. Give one key another keycode and another colour, and save.
 - [ ] **A21. It comes and goes.** Switch to that app: the led changes at once, the key does the new thing, and the layer has an "on" sign in the list. Switch to another app: both are as before.
 - [ ] **A22. Switch quickly.** Go back and forth between the two apps ten times, fast. The keyboard ends on the right layer.
+- [ ] **A33. Copy a layer.** Open "The layer's settings" on any layer, click "Copy it for another app…" at the end and pick an app. The new layer has the same keys and colours. Save, and it's on while that app is in front.
 - [ ] **A23. Remove it.** Open "The layer's settings" on that layer, click "Remove this layer" and save. The app has no layer of its own any more.
+
+## Your own keycodes
+
+On the Keycodes page. Save after each one, as before.
+
+- [ ] **A34. Add a text.** Click "Add a keycode", give it a name, pick "Text" and type a few words. Put it on a key, on the Keyboard page. The key types the words.
+- [ ] **A35. A tap and a hold.** Add one of the kind "Tap / hold", with one thing for tapped and another for held. Put it on a key: both work.
+- [ ] **A36. Change it.** Change what your keycode types. Every key that has it types the new words. "Where it's used" lists those keys, and a click on one shows it.
+- [ ] **A37. Remove it.** Click the red "Remove it…" button. It's off the keys that had it.
+
+## The keyboard itself
+
+On the Devices page, with "Keyboard" picked.
+
+- [ ] **A38. A setting that restarts it.** Not tried on a real keyboard yet. Move "Held after", then click "Save and restart it". The keyboard says "Starting again…" and is back within about ten seconds, with the new value. All keys work as before.
+- [ ] **A39. Bring a backup back.** Under "Backups", click "Bring it back" at an older one. The bottom left lists what it changes, and nothing is saved yet. "Discard" takes that back. Do it again and save: the keyboard is as it was then.
+- [ ] **A40. Bring back a folder.** Click "From a folder…" and pick the one from A2. The bottom left lists what's different.
+- [ ] **A41. The demo.** Not tried on a real keyboard yet. Click "Start it": the leds go through the animations. Press a key: they stop, and the button says "Start it" again.
+- [ ] **A42. A later template.** Only if there's an "Upgrade to" button. Click it and look at the list at the bottom left. Your own changes aren't in it, unless you picked "The new one" for them.
+
+## Logs and settings
+
+- [ ] **A43. The logs.** On the Logs page, under "What happened", switch between two apps: new lines come in by themselves. Search for `layer`: it's marked, and Return goes from one to the next. Click a line: all of it is shown below.
+- [ ] **A44. Copies in a folder.** On the Settings page, click "Pick one…" and pick an empty folder. Your setup is written there within a few seconds, and again after each save. Click "Stop".
+- [ ] **A45. The meeting keys, off.** Turn "Meeting keys" off. The keys do nothing in a call. Turn them on again.
 
 ## Cables and computers
 
 - [ ] **A24. Change something while it's unplugged.** Unplug the keyboard and change a key. "Save to the keyboard" is grey. Plug it in: your change is still there and can be saved.
 - [ ] **A25. Quit with an unsaved change.** Change a key, quit Arc Host without saving and open it again. The change is still there as unsaved.
 - [ ] **A26. The other half.** Save a change and wait a minute. Move the cable to the keyboard's other half. The change is there too.
-- [ ] **A27. Two keyboards.** Plug in a second keyboard. Click "Connected" at the top: both are listed, one says "in use", and "Use this one" switches to the other.
+- [ ] **A27. Two keyboards.** Plug in a second keyboard. On the Devices page both are listed. One says "in use" and the other "not in use". Click that one, then "Use this one": they change places.
 - [ ] **A28. Two computers.** Save a change on one computer, then move the keyboard to a second one with Arc Host. The change is there.
 - [ ] **A29. The same key on two computers.** On the first, change a key and don't save. Move the keyboard to the second, set the same key to something else and save. Move it back and save on the first. The bottom left says "1 change needs a decision". Click it: "Keep mine" and "Use theirs" each do what they say.
 
 ## WLED
 
-Only with a strip that the keyboard already knows. `arc status` shows its address.
+Only with a WLED strip.
+
+- [ ] **A46. Its address.** On the Devices page, click "WLED". Type a wrong address and click "Test": it says why it doesn't work. Type the right one and click "Test": it says what it found. Save, and it says "It answers" at the top. "Open" shows the strip's own page in your browser.
 
 - [ ] **A30. It follows the keyboard.** Switch layers: the strip changes with the keyboard. When the keyboard goes to sleep and wakes up, so does the strip.
 - [ ] **A31. It comes back.** Unplug the strip's power for a minute and plug it in. Within a few seconds of starting, it shows the layer again.

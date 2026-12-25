@@ -21,12 +21,15 @@ const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
   watch [SECONDS]                     what happens, a JSON object on each line
   setup BOARD                         a keyboard's setup, as JSON
   set BOARD LAYER [PART] FIELD VALUE  change one thing and save it, as in: set … _NAV R_R1_C4 key KC_F9
+  set BOARD keyboard NAME VALUE       the same for one of the keyboard's own settings, as in: set … keyboard term 200
   save BOARD FILE                     save the changes in a file, or with - what comes in, as a JSON list
   check BOARD FILE                    what wouldn't work if they were saved
   savetest BOARD                      how fast the keyboard scans during a save, which takes about two minutes
   pick BOARD | none                   the keyboard to use when there are more
   backups BOARD                       the setups that this computer has kept
   restore BOARD TIME | FOLDER         put one of them back, or the files in a folder
+  demo BOARD [off]                    the keyboard shows off, until a key is pressed
+  wled ADDRESS                        how the WLED there is
   settings [NAME VALUE]               folder PATH | none, meetingKeys on | off
   allow site | control                have the OS ask you for a permission
   service [on | off]                  whether the service runs, from now on and after each login
@@ -154,9 +157,16 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
             None => of(board, json!({"do": "save", "changes": [change]})),
         }
     };
+    let set_keyboard = |board: &str, name: &str, now: &str| {
+        let was = of(board, json!({"do": "setup"}))?["setup"]["keyboard"][name].take();
+        // a number is one here
+        let now = serde_json::from_str(now).unwrap_or_else(|_| json!(now));
+        of(board, json!({"do": "save", "changes": [{"keyboard": name, "was": was, "now": now}]}))
+    };
     let (result, text): (_, Text) = match arguments {
         ["status"] => (ask(json!({"do": "status"})), show::status),
         ["setup", board] => (of(board, json!({"do": "setup"})), |setup| format!("{setup:#}")),
+        ["set", board, "keyboard", name, value] => (set_keyboard(board, name, value), show::saved),
         ["set", board, layer, field, value] => (set(board, layer, None, field, value), show::saved),
         ["set", board, layer, part, field, value] => (set(board, layer, Some(part), field, value), show::saved),
         ["save", board, file] => {
@@ -186,6 +196,9 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
             };
             (restore(), show::saved)
         }
+        ["demo", board] => (of(board, json!({"do": "demo", "on": true})), show::done),
+        ["demo", board, "off"] => (of(board, json!({"do": "demo", "on": false})), show::done),
+        ["wled", address] => (ask(json!({"do": "wled", "address": address})), show::wled),
         ["settings"] => (ask(json!({"do": "settings"})), show::settings),
         ["settings", name, value] => {
             let now = match *value {

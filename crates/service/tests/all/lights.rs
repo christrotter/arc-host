@@ -42,10 +42,9 @@ fn the_strip_shows_what_the_keyboard_does() {
     wait_until("the mouse and drag scroll", || wled.segment(2)["fx"] == 12 && wled.segment(5)["on"] == true);
     say(&bench, keyboard, &[Signal::Mouse(Mouse::Off(300)), Signal::DragScroll(false)]);
     wait_until("both go off", || wled.segment(2)["on"] == false && wled.segment(5)["on"] == false);
-    assert_eq!(
-        machine.status()["wled"],
-        json!({"address": wled.address()[7..].trim_end_matches("/json/state"), "trouble": null})
-    );
+    wait_until("the app can say that it's fine", || machine.status()["wled"]["state"] == "fine");
+    let address = wled.address()[7..].trim_end_matches("/json/state").to_string();
+    assert_eq!(machine.status()["wled"], json!({"address": address, "state": "fine", "why": null}));
 }
 
 #[test]
@@ -58,6 +57,7 @@ fn it_sleeps_with_the_keyboard() {
     sleep_in(&bench, keyboard, Some(PALETTE));
     wait_until("all of it sparkles", || wled.effects() == TWINKLES);
     assert_eq!(wled.segment(3)["col"], json!([[1, 2, 3], [0, 0, 0], [7, 8, 9]]));
+    wait_until("the app can say so", || machine.status()["wled"]["why"] == "it's asleep, as the keyboard is");
     // what comes meanwhile waits
     say(&bench, keyboard, &[look([10, 20, 30])]);
     sleep(Duration::from_millis(100));
@@ -143,6 +143,9 @@ fn a_strip_that_started_again_is_told_everything() {
     wled.restart();
     assert_eq!(wled.segment(2)["on"], false);
     wait_until("it shows them again", shows_it);
+    let state = || machine.status()["wled"]["state"].clone();
+    assert_eq!(state(), "warning");
+    wait_until("that's only worth a word for a while", || state() == "fine");
 
     // asleep, it sparkles again
     sleep_in(&bench, keyboard, Some(PALETTE));
@@ -165,7 +168,7 @@ fn a_strip_that_was_away_shows_the_newest() {
     for red in 2..100 {
         say(&bench, keyboard, &[look([red, 1, 1])]);
     }
-    wait_until("the app can say so", || !machine.status()["wled"]["trouble"].is_null());
+    wait_until("the app can say so", || machine.status()["wled"]["state"] == "trouble");
     let warnings = machine.log().iter().filter(|line| line["level"] == "warning").count();
     assert_eq!(warnings, 1, "it's logged once");
     wled.state().posts.clear();
@@ -173,7 +176,7 @@ fn a_strip_that_was_away_shows_the_newest() {
     wait_until("it shows the last one", || colour(&wled, 1) == json!([99, 1, 1]));
     let layers = wled.state().posts.iter().filter(|post| post["seg"][0]["id"] == 1).count();
     assert_eq!(layers, 1);
-    wait_until("the app can say that too", || machine.status()["wled"]["trouble"].is_null());
+    wait_until("the app can say that too", || machine.status()["wled"]["state"] != "trouble");
     assert_eq!(machine.has_logged("WLED answers again"), 1);
 }
 
@@ -198,5 +201,5 @@ fn a_keyboard_without_wled_has_none() {
     let machine = Machine::new(&bench);
     machine.plug(&bench, keyboard);
     say(&bench, keyboard, &[look([1, 1, 1])]);
-    assert_eq!(machine.status()["wled"], json!({"address": null, "trouble": null}));
+    assert_eq!(machine.status()["wled"], json!({"address": null, "state": null, "why": null}));
 }

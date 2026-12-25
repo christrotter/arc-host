@@ -1,8 +1,9 @@
 //! What the service keeps on this computer: copies of the files that keyboards have, so that they don't have to be read
-//! each time, the last versions of each keyboard's setup for Restore, and which keyboard was in use.
+//! each time, the last versions of each keyboard's setup for Restore, the templates that their firmware was built with,
+//! and which keyboard was in use.
 //!
-//! None of it is ever a source. A copy is used only when the keyboard says that it has exactly that file, and a backup
-//! only when the user restores it.
+//! None of it is ever a source. A copy is used only when the keyboard says that it has exactly that file, a backup only
+//! when the user restores it, and a template only to tell what's been changed since.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use model::Pedals;
+use model::{Pedals, Template};
 use serde_json::{Value, json};
 use wire::packet::crc32;
 use wire::storage::Meta;
@@ -123,6 +124,30 @@ impl Store {
         all.iter().take(too_many).try_for_each(fs::remove_file)
     }
 
+    /// Every version of a template that a keyboard's firmware has come with, apart from this one.
+    pub fn older_templates(&self, than: &Template) -> Vec<Vec<u8>> {
+        let is_one = |path: &PathBuf| {
+            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+            name.starts_with(&format!("{}-", than.id)) && *path != self.template(than)
+        };
+        let all = fs::read_dir(self.folder.join("templates")).into_iter().flatten().flatten().map(|entry| entry.path());
+        all.filter(is_one).filter_map(|path| fs::read(path).ok()).collect()
+    }
+
+    fn template(&self, Template { id, version }: &Template) -> PathBuf {
+        self.folder.join("templates").join(format!("{id}-{version}.json"))
+    }
+
+    /// The flash after this one takes it off the keyboard.
+    pub fn keep_template(&self, template: &Template, bytes: &[u8]) -> io::Result<()> {
+        let is_name = |text: &String| text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        let path = self.template(template);
+        match is_name(&template.id) && is_name(&template.version) && fs::read(&path).ok().as_deref() != Some(bytes) {
+            true => write_whole(&path, bytes),
+            false => Ok(()),
+        }
+    }
+
     /// A keyboard's last versions, the newest last.
     pub fn backups(&self, board: &str) -> Vec<Backup> {
         let read = |(time, folder): (u64, PathBuf)| {
@@ -199,6 +224,20 @@ mod tests {
             store.keep_copy("layers.json", &i.to_be_bytes()).unwrap();
         }
         assert_eq!(fs::read_dir(store.folder.join("copies")).unwrap().count(), COPIES);
+        fs::remove_dir_all(&store.folder).unwrap();
+    }
+
+    #[test]
+    fn earlier_templates_are_kept() {
+        let store = store("templates");
+        let version = |id: &str, version: &str| Template { id: id.into(), version: version.into() };
+        for (id, number, text) in [("a", "1.0.0", "one"), ("a", "1.1.0", "two"), ("ab", "1.0.0", "another's")] {
+            store.keep_template(&version(id, number), text.as_bytes()).unwrap();
+        }
+        store.keep_template(&version("../a", "1.0.0"), b"not a name").unwrap();
+        assert_eq!(store.older_templates(&version("a", "1.1.0")), [b"one"]);
+        assert_eq!(store.older_templates(&version("b", "1.1.0")), Vec::<Vec<u8>>::new());
+        assert_eq!(store.older_templates(&version("a", "2.0.0")).len(), 2);
         fs::remove_dir_all(&store.folder).unwrap();
     }
 

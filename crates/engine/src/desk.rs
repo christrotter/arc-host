@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
 
 use model::{Front, Os, Pedals};
-use wire::firmware::Halves;
+use wire::firmware::{Build, Halves};
 use wire::ident::{Ident, Product};
 use wire::signals::{Meeting, Signal, Time};
 
@@ -62,6 +62,8 @@ pub enum Stage {
     /// its files are being read
     Loading,
     Ready,
+    /// it goes by its new settings then
+    Restarting,
     /// something's wrong, which is tried again by itself
     Trouble(String),
 }
@@ -74,7 +76,11 @@ pub struct Status {
     pub id: Option<String>,
     /// of the half that's plugged in
     pub serial: String,
-    pub version: Option<[u8; 3]>,
+    /// what it says that it is and can do
+    pub ident: Option<Ident>,
+    pub halves: Option<Halves>,
+    /// the firmware on the half that's plugged in, and on the other one
+    pub builds: [Option<Build>; 2],
     /// for a keyboard, whether it's the one in use
     pub is_active: bool,
     pub stage: Stage,
@@ -104,6 +110,7 @@ pub struct Seat {
     pub jobs: Option<Sender<Job>>,
     pub ident: Option<Ident>,
     pub halves: Option<Halves>,
+    pub builds: [Option<Build>; 2],
     pub stage: Stage,
     pub loaded: Option<Arc<Loaded>>,
     pub pedals: Option<Arc<Pedals>>,
@@ -133,6 +140,8 @@ pub struct Desk {
     pub meeting: Meeting,
     pub is_closing: bool,
     pub limits: Limits,
+    /// the keyboards that are starting again, as they were, and how long each is waited for
+    pub restarting: Vec<(Status, Instant)>,
     /// as the app was last told
     told: Vec<Status>,
     /// the parts of the program outside the engine, and when each last showed a sign of life
@@ -195,7 +204,8 @@ impl Desk {
     /// The keyboard that's in use: the one the user picked, then the one that already is, then the only one, then the
     /// one that was last. With none of those the user has to pick.
     fn choose(&self, picked: Option<&str>, last: Option<&str>) -> Option<String> {
-        let is_there = |id: &&str| self.keyboards().any(|seat| seat.id() == Some(*id));
+        let is_restarting = |id: &str| self.restarting.iter().any(|(status, _)| status.id.as_deref() == Some(id));
+        let is_there = |id: &&str| self.keyboards().any(|seat| seat.id() == Some(*id)) || is_restarting(id);
         let only = match self.keyboards().collect::<Vec<_>>()[..] {
             [seat] => seat.id(),
             _ => None,
@@ -210,19 +220,36 @@ impl Desk {
         self.seats.iter().find_map(|seat| seat.pedals.as_deref().cloned())
     }
 
-    fn statuses(&self) -> Vec<Status> {
-        let status = |seat: &Seat| Status {
+    fn status(&self, seat: &Seat) -> Status {
+        Status {
             product: seat.found.product,
             id: seat.id().map(String::from),
             serial: seat.found.serial.clone(),
-            version: seat.ident.as_ref().map(|ident| ident.version),
+            ident: seat.ident.clone(),
+            halves: seat.halves.clone(),
+            builds: seat.builds.clone(),
             is_active: self.is_active(seat.key),
             stage: seat.stage.clone(),
             app_layer: seat.has.as_ref().and_then(|has| has.name.clone()),
             storage: seat.storage,
             warning: seat.warning.clone(),
-        };
-        self.seats.iter().map(status).collect()
+        }
+    }
+
+    /// One that's starting again is what it was until it's back.
+    fn statuses(&self) -> Vec<Status> {
+        let is_restarting = |seat: &&Seat| self.restarting.iter().any(|(status, _)| status.serial == seat.found.serial);
+        let others = self.seats.iter().filter(|seat| !is_restarting(seat)).map(|seat| self.status(seat));
+        others.chain(self.restarting.iter().map(|(status, _)| status.clone())).collect()
+    }
+
+    /// The keyboard is about to start again.
+    pub fn restarts(&mut self, key: u64, until: Instant) {
+        let Some(seat) = self.seat(key) else { return };
+        // it's ready again only once it's back
+        seat.stage = Stage::Restarting;
+        let seat = self.seats.iter().find(|seat| seat.key == key).expect("it was there just now");
+        self.restarting.push((self.status(seat), until));
     }
 
     /// As the app was last told.
@@ -256,6 +283,10 @@ impl Shared {
 
     fn settle(&self, desk: &mut Desk) {
         let remembered = self.store.remembered();
+        let is_back = |seat: &Seat| matches!(seat.stage, Stage::Ready | Stage::Trouble(_));
+        let back: Vec<_> =
+            desk.seats.iter().filter(|seat| is_back(seat)).map(|seat| seat.found.serial.clone()).collect();
+        desk.restarting.retain(|(status, until)| Instant::now() < *until && !back.contains(&status.serial));
         let active = desk.choose(remembered.picked.as_deref(), remembered.last.as_deref());
         if active != desk.active {
             // what the boards are given now isn't due to an app switch

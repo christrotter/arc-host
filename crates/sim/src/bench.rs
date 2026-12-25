@@ -45,6 +45,8 @@ struct Seat {
     /// the computer that it's plugged into, and which time it is that it's plugged in
     computer: Option<usize>,
     plugged: u64,
+    /// it's starting again: the computer that it's back at, and when
+    returns: Option<(usize, Instant)>,
     /// what it has said, for the computer to read
     said: VecDeque<Packet>,
 }
@@ -76,9 +78,26 @@ struct Cable {
 
 impl Seat {
     fn tick(&mut self, now: Instant) {
-        if let Board::Keyboard(keyboard) = &mut self.board {
-            let said = keyboard.tick(now);
-            self.say(said);
+        if let Some((computer, _)) = self.returns.take_if(|(_, at)| now >= *at) {
+            self.plug(computer);
+        }
+        let Board::Keyboard(keyboard) = &mut self.board else { return };
+        let said = keyboard.tick(now);
+        let restarts = keyboard.restarts(now);
+        self.say(said);
+        if let Some(wait) = restarts {
+            let computer = self.computer;
+            self.unplug(Power::Goes);
+            self.returns = computer.map(|computer| (computer, now + wait));
+        }
+    }
+
+    fn plug(&mut self, computer: usize) {
+        self.computer = Some(computer);
+        self.plugged += 1;
+        match &mut self.board {
+            Board::Keyboard(keyboard) => keyboard.power_on(Instant::now()),
+            Board::Pedals(pedals) => pedals.power_on(),
         }
     }
 
@@ -90,7 +109,7 @@ impl Seat {
     }
 
     fn unplug(&mut self, power: Power) {
-        self.computer = None;
+        (self.computer, self.returns) = (None, None);
         self.said.clear();
         match &mut self.board {
             Board::Keyboard(keyboard) if power == Power::Goes => keyboard.power_off(),
@@ -114,7 +133,7 @@ impl Bench {
 
     fn add(&self, board: Board) -> Place {
         let mut state = self.state();
-        state.seats.push(Seat { board, computer: None, plugged: 0, said: VecDeque::new() });
+        state.seats.push(Seat { board, computer: None, plugged: 0, returns: None, said: VecDeque::new() });
         Place(state.seats.len() - 1)
     }
 
@@ -136,13 +155,8 @@ impl Bench {
     pub fn plug(&self, place: Place, computer: usize) {
         let mut state = self.state();
         let seat = &mut state.seats[place.0];
-        assert!(seat.computer.is_none(), "it's plugged in already");
-        seat.computer = Some(computer);
-        seat.plugged += 1;
-        match &mut seat.board {
-            Board::Keyboard(keyboard) => keyboard.power_on(Instant::now()),
-            Board::Pedals(pedals) => pedals.power_on(),
-        }
+        assert!(seat.computer.is_none() && seat.returns.is_none(), "it's plugged in already");
+        seat.plug(computer);
         self.0.1.notify_all();
     }
 
@@ -194,7 +208,9 @@ impl Computer {
 
 impl Usb for Computer {
     fn boards(&mut self) -> Result<Vec<Found>, String> {
-        let state = self.bench.state();
+        let mut state = self.bench.state();
+        // nobody reads what one says that's starting again
+        state.seats.iter_mut().for_each(|seat| seat.tick(Instant::now()));
         Ok(state.seats.iter().filter(|seat| seat.computer == Some(self.number)).map(Seat::found).collect())
     }
 

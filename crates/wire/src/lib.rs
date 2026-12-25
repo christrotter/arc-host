@@ -12,5 +12,6 @@ pub mod numbers;
 pub mod packet;
 pub mod pedals;
 pub mod push;
+pub mod settings;
 pub mod signals;
 pub mod storage;

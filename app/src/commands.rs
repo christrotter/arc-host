@@ -1,18 +1,20 @@
 //! What the page can have the app do. `app/ui/src/shell.ts` has the page's side.
 
+use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use client::error;
-use os::Known;
+use os::{Known, Login, May};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State};
 
+use crate::logs::{Listed, Part};
 use crate::service::Follower;
-use crate::{is_ready, menu_bar, service, window};
+use crate::{TITLE, is_ready, logs, menu_bar, service, window};
 
 /// An app on this computer.
 #[derive(Serialize)]
@@ -76,9 +78,57 @@ pub async fn point(app: AppHandle) -> Result<Option<Shown>, String> {
     picked.map(|picked| picked.map(shown))
 }
 
+/// Lets the user pick a folder. `what` says what it's for.
+#[tauri::command]
+pub async fn folder(app: AppHandle, what: String) -> Result<Option<PathBuf>, String> {
+    let (tell, picked) = channel();
+    let run = move || os::pick_folder(TITLE, &what, move |folder| _ = tell.send(folder));
+    app.run_on_main_thread(run).map_err(|why| why.to_string())?;
+    aside(move || picked.recv().ok().flatten()).await
+}
+
+#[tauri::command]
+pub async fn reveal(path: PathBuf) -> Result<(), String> {
+    aside(move || os::reveal(&path)).await?
+}
+
+/// Whether the service runs, now and after each login.
+#[tauri::command]
+pub async fn login() -> Result<&'static str, String> {
+    let words = |login| match login {
+        Login::On => "on",
+        Login::Off => "off",
+        Login::NeedsUser => "needs user",
+        Login::NotFound => "not found",
+    };
+    aside(move || words(os::login::status())).await
+}
+
 #[tauri::command]
 pub async fn start() -> Result<(), String> {
     aside(os::login::start).await?
+}
+
+#[tauri::command]
+pub async fn stop() -> Result<(), String> {
+    aside(os::login::stop).await?
+}
+
+/// Shows where the user allows `site` or `control`.
+#[tauri::command]
+pub async fn privacy(what: String) -> Result<(), String> {
+    let what = if what == "site" { May::ReadSite } else { May::Control };
+    aside(move || os::show_privacy(what)).await?
+}
+
+#[tauri::command]
+pub async fn logs() -> Result<Vec<Listed>, String> {
+    aside(logs::list).await
+}
+
+#[tauri::command]
+pub async fn log(name: String, from: u64) -> Result<Part, String> {
+    aside(move || logs::read(&name, from)).await?.map_err(|why| why.to_string())
 }
 
 #[tauri::command]

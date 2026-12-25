@@ -1,12 +1,10 @@
-//! What the app's Keyboard page asks for: a layer as it looks with the changes that aren't saved yet, and what there is to
-//! choose from.
-
-use std::sync::Arc;
+//! What the app's pages for a keyboard ask for: how all of it looks with the changes that aren't saved yet, and what there
+//! is to choose from.
 
 use engine::{LOCKS_OUT, Loaded};
 use model::{Device, HapticEffect, Pedals, Place, Problem};
 use serde_json::{Value, json};
-use wire::files::{Change, Refused, as_written, edit, not_there, rebase, settle};
+use wire::files::{Change, Refused, Templates, as_written, edit, not_there, rebase, settle};
 use wire::signals::Half;
 
 use crate::Parts;
@@ -15,7 +13,6 @@ type Result<T> = std::result::Result<T, String>;
 
 /// A keyboard's setup with some changes in it.
 struct Draft {
-    saved: Arc<Loaded>,
     now: Loaded,
     pedals: Option<Pedals>,
     changes: Vec<Change>,
@@ -33,13 +30,24 @@ impl Draft {
         let saved = parts.engine.last_setup(board).ok_or("it isn't plugged in, or not read yet")?;
         let pedals = parts.engine.pedals();
         let (mut changes, since) = (read_changes(&request["changes"])?, read_changes(&request["saved"])?);
+        let what = &request["edit"];
+        let restored = match what["do"] == "restore" {
+            true => Some(saved.changes_to(&parts.files_to_restore(board, what)?)?),
+            false => None,
+        };
         let (changes, setup, refused) = saved.look(pedals.as_ref(), |look| {
             if !since.is_empty() {
                 changes = rebase(look, &changes, &since);
             }
-            let changes = match &request["edit"] {
-                Value::Null => changes,
-                what => edit(look, saved.template(), changes, what)?,
+            let changes = match restored {
+                Some(restored) => restored,
+                None if what.is_null() => changes,
+                None => {
+                    // an upgrade among the changes counts already
+                    let (now, _) = settle(look, &changes);
+                    let templates = Templates { ours: saved.template_of(&now), newest: saved.factory() };
+                    edit(look, templates, changes, what)?
+                }
             };
             let (setup, refused) = settle(look, &changes);
             Ok::<_, String>((changes, setup, refused))
@@ -50,26 +58,27 @@ impl Draft {
         if request["isSaving"] != true {
             changes = saved.look(pedals.as_ref(), |look| not_there(look, changes));
         }
-        Ok(Draft { now, saved, pedals, changes, refused })
+        Ok(Draft { now, pedals, changes, refused })
     }
 
-    fn look(&self, layer: &str, open: Option<view::Open>) -> Result<Value> {
+    fn look(&self, layer: &str, page: &view::Page) -> Result<Value> {
         let pedals = self.pedals.as_ref();
         let mut problems = self.now.problems(pedals);
         if self.now.locks_out() {
             problems.insert(0, Problem::new(Place::File("the whole setup".into()), LOCKS_OUT));
         }
-        let page = self.now.look(pedals, |look| {
+        let shown = self.now.look(pedals, |look| {
             let now = view::Now {
                 look,
-                template: self.saved.template(),
+                templates: Templates { ours: self.now.template_of(&self.now.setup), newest: self.now.factory() },
+                has_settings: self.now.has_settings,
                 changes: &self.changes,
                 refused: &self.refused,
                 problems: &problems,
             };
-            view::look(&now, layer, open)
+            view::look(&now, layer, page)
         })?;
-        let mut page = json!(page);
+        let mut page = json!(shown);
         page["changes"] = self.changes.iter().map(Change::json).collect();
         Ok(page)
     }
@@ -81,11 +90,12 @@ fn device(request: &Value) -> Device {
 }
 
 impl Parts {
-    /// A layer with the unsaved `changes`, after an `edit` to them if the request has one. `saved` is what has been saved
-    /// since the app got the list.
+    /// A page with the unsaved `changes`, after an `edit` to them if the request has one. `saved` is what has been saved
+    /// since the app got the list. An edit can also be `restore`, with a `time` or a `folder`: then what turns the setup
+    /// into that backup's are all the changes there are.
     pub fn look(&self, board: &str, request: &Value) -> Result<Value> {
-        let open = view::read_open(&request["open"])?;
-        Draft::new(self, board, request)?.look(request["layer"].as_str().unwrap_or_default(), open)
+        let page = view::read_page(request)?;
+        Draft::new(self, board, request)?.look(request["layer"].as_str().unwrap_or_default(), &page)
     }
 
     /// What there is to choose from.

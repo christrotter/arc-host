@@ -34,6 +34,9 @@ pub struct Times {
     pub second: Duration,
     /// from the last layer state until the pedals are on their own
     pub follow: Duration,
+    /// from the request to start again until it does, and how long it's off USB then
+    pub before_restart: Duration,
+    pub restart: Duration,
 }
 
 /// A chip's id as QMK makes a USB serial from it.

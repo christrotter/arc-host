@@ -18,8 +18,9 @@ const DRAG_SCROLL: u8 = 0x0D;
 const MEETING: u8 = 0x0E;
 const PALETTE: u8 = 0x0F;
 const LAYER_STATE: u8 = 0x14;
-const HAPTIC: u8 = 0x17;
 const TELEMETRY: u8 = 0x15;
+const DEMO: u8 = 0x16;
+const HAPTIC: u8 = 0x17;
 const INACTIVE: u8 = 0x18;
 
 pub type Rgb = [u8; 3];
@@ -34,7 +35,10 @@ pub enum Signal {
     /// it sleeps, with the colours that it sparkles in. It says this and [`Signal::Awake`] on a change, and every 2 s with
     /// its layers
     Asleep(Palette),
-    Awake,
+    /// it doesn't, and whether its demo runs: sleep ends that
+    Awake {
+        is_demo: bool,
+    },
     /// its sleep key was pressed, so the computer's screensaver should start
     Screensaver,
     MeetingKey(MeetingKey),
@@ -213,6 +217,11 @@ pub fn haptic(effect: u8, half: Half) -> Packet {
     from_host(HAPTIC, 1, &[effect, half as u8])
 }
 
+/// Starts the keyboard's demo, which shows every one of its animations in turn, or ends it. So does any key.
+pub fn demo(is_on: bool) -> Packet {
+    from_host(DEMO, u8::from(is_on), &[])
+}
+
 fn read_palette(bytes: &[u8]) -> Palette {
     let rgb = |at: usize| [bytes[at], bytes[at + 1], bytes[at + 2]];
     Palette { is_rainbow: bytes[0] == 1, colours: [rgb(1), rgb(4), rgb(7)] }
@@ -227,7 +236,8 @@ impl Palette {
 // a layer's animation, in its flags
 const STAGGER: u8 = 1;
 const HAS_COLOUR2: u8 = 4;
-/// Among the flags that go with its layers.
+// among the flags that go with its layers
+const IS_DEMO: u8 = 2;
 const IS_ASLEEP: u8 = 4;
 
 impl Signal {
@@ -254,7 +264,8 @@ impl Signal {
             DRAG_SCROLL => Signal::DragScroll(sub == 1),
             SLEEP if sub == 1 => Signal::Asleep(read_palette(&packet[4..])),
             LAYER_STATE if packet[9] & IS_ASLEEP != 0 => Signal::Asleep(read_palette(&packet[14..])),
-            SLEEP | LAYER_STATE => Signal::Awake,
+            LAYER_STATE => Signal::Awake { is_demo: packet[9] & IS_DEMO != 0 },
+            SLEEP => Signal::Awake { is_demo: false },
             SCREENSAVER => Signal::Screensaver,
             MEETING if sub == 1 => Signal::MeetingKey(MeetingKey::Mic),
             MEETING if sub == 2 => Signal::MeetingKey(MeetingKey::Camera),
@@ -282,7 +293,8 @@ impl Signal {
             Signal::Mouse(Mouse::Off(ms)) => (MOUSE, 0, ms.to_be_bytes().to_vec()),
             Signal::DragScroll(on) => (DRAG_SCROLL, u8::from(*on), vec![]),
             Signal::Asleep(palette) => (SLEEP, 1, palette.bytes()),
-            Signal::Awake => (SLEEP, 0, vec![]),
+            Signal::Awake { is_demo: false } => (SLEEP, 0, vec![]),
+            Signal::Awake { is_demo: true } => (LAYER_STATE, 0, vec![0, 0, 0, 0, 0, IS_DEMO]),
             Signal::Screensaver => (SCREENSAVER, 0, vec![]),
             Signal::MeetingKey(MeetingKey::Mic) => (MEETING, 1, vec![]),
             Signal::MeetingKey(MeetingKey::Camera) => (MEETING, 2, vec![]),
@@ -378,7 +390,8 @@ mod tests {
             Signal::DragScroll(true),
             Signal::DragScroll(false),
             Signal::Asleep(palette),
-            Signal::Awake,
+            Signal::Awake { is_demo: false },
+            Signal::Awake { is_demo: true },
             Signal::Screensaver,
             Signal::MeetingKey(MeetingKey::Mic),
             Signal::MeetingKey(MeetingKey::Camera),
@@ -418,7 +431,7 @@ mod tests {
         assert_eq!(Signal::read(&asleep), Some(Signal::Asleep(palette)));
         // in a demo, with its animation in the same place
         let awake = packet(&[0xF0, 0x22, 0x14, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-        assert_eq!(Signal::read(&awake), Some(Signal::Awake));
+        assert_eq!(Signal::read(&awake), Some(Signal::Awake { is_demo: true }));
         let off = packet(&[0xF0, 0x22, 7, 0, 0x02, 0x8A]);
         assert_eq!(Signal::read(&off), Some(Signal::Mouse(Mouse::Off(650))));
 

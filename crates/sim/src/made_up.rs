@@ -62,6 +62,7 @@ pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
         },
         factory: case("layers-factory.json"),
         names: case("layer-names.json"),
+        crc: 0xC0FF_EE01,
     };
     let mut keyboard = Keyboard::new(firmware, [chip(2 * number), chip(2 * number + 1)], times);
     for name in ["layers.json", "profiles.json"] {

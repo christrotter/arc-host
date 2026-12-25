@@ -4,7 +4,7 @@
 //!
 //! It keeps its files in FOLDER, and knows what's in front on this computer. The keyboard is made up, or it's what a folder
 //! like one of `crates/wire/tests/cases` has. It takes commands, a line each: `plug` and `unplug`, with `keyboard`,
-//! `pedals` or `second` (another keyboard). Ctrl-C ends it.
+//! `pedals` or `second` (another keyboard), and `press keyboard` for a key on it. Ctrl-C ends it.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -74,6 +74,12 @@ fn main() {
             match (what, bench.is_plugged_in(board)) {
                 ("plug", false) => bench.plug(board, number),
                 ("unplug", true) => bench.unplug(board, Power::Goes),
+                ("press", true) if which != "pedals" => {
+                    for is_down in [true, false] {
+                        let said = bench.keyboard(board, |keyboard| keyboard.hold_a_key(is_down));
+                        bench.say(board, said);
+                    }
+                }
                 _ => eprintln!("can't {line} now"),
             }
         }

@@ -6,8 +6,8 @@
 //! base effect, on any kind of layer.
 
 use model::{
-    App, AppPlace, Layer, LayerField, LayerValue, Lookup, PartField, PartId, PartValue, Place, Problem, Settings,
-    Setup, When, is_keycode_name,
+    App, AppPlace, KeyboardField, KeyboardSettings, KeyboardValue, Layer, LayerField, LayerValue, Lookup, NamedKeycode,
+    PartField, PartId, PartValue, Place, Problem, Settings, Setup, Template, When, is_keycode_name,
 };
 use serde_json::{Map, Value, json};
 
@@ -16,7 +16,7 @@ use super::values::{self, File, Object, Writer};
 pub(super) type Result<T, E = String> = std::result::Result<T, E>;
 
 /// One thing that a save changes: a field of a part, a layer's own field, when an app layer is on, a whole app layer, a
-/// named keycode or an animation.
+/// named keycode, an animation, one of the keyboard's own settings, or which template it's all made from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     pub at: Place,
@@ -34,7 +34,8 @@ pub enum Refused {
 }
 
 /// A place as `{"layer": "_NAV", "part": "R_R1_C4", "field": "key"}`. Without a part it's the layer's own field, and
-/// without a field the whole layer.
+/// without a field the whole layer. The others are `{"keycode": …}`, `{"animation": …}`, `{"keyboard": "term"}` and
+/// `{"template": true}`.
 pub fn place_json(place: &Place) -> Value {
     match place {
         Place::Keycode(name) => json!({"keycode": name}),
@@ -43,6 +44,8 @@ pub fn place_json(place: &Place) -> Value {
         Place::When(name) => json!({"layer": name, "field": WHEN}),
         Place::Setting(name, field) => json!({"layer": name, "field": field.name()}),
         Place::Part(name, part, field) => json!({"layer": name, "part": part.name(), "field": field.name()}),
+        Place::Keyboard(field) => json!({"keyboard": field.name()}),
+        Place::Template => json!({"template": true}),
         Place::File(what) => json!({"file": what}),
     }
 }
@@ -50,6 +53,14 @@ pub fn place_json(place: &Place) -> Value {
 const WHEN: &str = "when";
 
 pub(super) fn read_place(fields: &mut Object) -> Result<Place> {
+    if let Some(field) = fields.take("keyboard") {
+        let field = values::text(field)?;
+        let known = KeyboardField::from_name(&field).ok_or_else(|| format!("the keyboard has no setting {field}"));
+        return known.map(Place::Keyboard);
+    }
+    if fields.take("template").is_some() {
+        return Ok(Place::Template);
+    }
     let mut text = |name: &str| fields.take(name).map(values::text).transpose();
     let (keycode, animation, layer, part, field) =
         (text("keycode")?, text("animation")?, text("layer")?, text("part")?, text("field")?);
@@ -117,7 +128,33 @@ fn settings_json(writer: &Writer, settings: &Settings) -> Value {
         .into()
 }
 
-fn layer_json(writer: &Writer, layer: &Layer) -> Value {
+/// Everything that a keyboard's own settings say, as [`setup_json`] has it.
+pub fn keyboard_json(settings: &KeyboardSettings) -> Value {
+    let one = |value: KeyboardValue| (value.field().name().to_string(), values::write_keyboard(&value));
+    settings.values().map(one).collect::<Map<_, _>>().into()
+}
+
+/// The other way. What can't be read is left out.
+pub fn read_keyboard_json(settings: &Value) -> KeyboardSettings {
+    let mut out = KeyboardSettings::default();
+    for field in KeyboardField::ALL {
+        let value = settings.get(field.name()).and_then(|value| values::read_keyboard(*field, value).ok().flatten());
+        value.into_iter().for_each(|value| out.set(value));
+    }
+    out
+}
+
+pub(super) fn template_json(Template { id, version }: &Template) -> Value {
+    json!({"id": id, "version": version})
+}
+
+fn read_template(value: &Value) -> Result<Template> {
+    let mut fields = Object::new(value)?;
+    let mut need = |name: &str| values::text(fields.take(name).ok_or_else(|| format!("it has no {name}"))?);
+    Ok(Template { id: need("id")?, version: need("version")? })
+}
+
+pub(super) fn layer_json(writer: &Writer, layer: &Layer) -> Value {
     let mut parts = Map::new();
     for (id, part) in layer.parts() {
         let fields = part.values().map(|value| {
@@ -175,7 +212,8 @@ pub fn setup_json(look: &Lookup) -> Value {
         "appPlace": app_place,
         "keycodes": keycodes,
         "animations": animations,
-        "template": setup.template.as_ref().map(|of| json!({"id": of.id, "version": of.version})),
+        "keyboard": keyboard_json(&setup.keyboard),
+        "template": setup.template.as_ref().map(template_json),
     })
 }
 
@@ -209,6 +247,8 @@ pub(super) fn value_at(writer: &Writer, setup: &Setup, at: &Place) -> Result<Opt
             settings.get(*field).map(|value| writer.setting(&value))
         }
         Place::Part(name, part, field) => layer(name)?.get(*part, *field).and_then(|value| writer.part(*part, &value)),
+        Place::Keyboard(field) => setup.keyboard.get(*field).as_ref().map(values::write_keyboard),
+        Place::Template => setup.template.as_ref().map(template_json),
         Place::File(what) => return Err(format!("{what} can't be changed by itself")),
     })
 }
@@ -269,6 +309,13 @@ pub(super) fn put(setup: &mut Setup, at: &Place, now: Option<&Value>) -> Result<
                 None => layer.clear(*part, *field),
             }
         }
+        Place::Keyboard(field) => match now.map(|value| values::read_keyboard(*field, value)).transpose()?.flatten() {
+            Some(value) => setup.keyboard.set(value),
+            None => setup.keyboard.clear(*field),
+        },
+        Place::Template => {
+            setup.template = Some(read_template(now.ok_or("a setup needs a template")?)?);
+        }
         Place::File(what) => return Err(format!("{what} can't be changed by itself")),
     }
     Ok(())
@@ -312,6 +359,15 @@ pub fn part_json(look: &Lookup, part: PartId, value: &PartValue) -> Value {
 /// A layer's own value as [`setup_json`] has it.
 pub fn setting_json(look: &Lookup, value: &LayerValue) -> Value {
     Writer { look, file: File::Api }.setting(value)
+}
+
+/// A named keycode as [`setup_json`] has it.
+pub fn named_json(look: &Lookup, named: &NamedKeycode) -> Value {
+    Writer { look, file: File::Api }.named(named)
+}
+
+pub fn read_named_keycode(value: &Value) -> Result<NamedKeycode> {
+    values::read_named(value).map(|(named, _)| named)
 }
 
 /// A value as [`setup_json`] has it, or the layer below's.

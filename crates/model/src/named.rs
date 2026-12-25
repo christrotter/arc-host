@@ -82,6 +82,22 @@ pub enum Step {
     Wait(u32),
 }
 
+impl Step {
+    fn keycode(&self) -> Option<&Keycode> {
+        match self {
+            Step::Tap(keycode) | Step::Down(keycode) | Step::Up(keycode) => Some(keycode),
+            Step::Text(_) | Step::Wait(_) => None,
+        }
+    }
+
+    fn keycode_mut(&mut self) -> Option<&mut Keycode> {
+        match self {
+            Step::Tap(keycode) | Step::Down(keycode) | Step::Up(keycode) => Some(keycode),
+            Step::Text(_) | Step::Wait(_) => None,
+        }
+    }
+}
+
 /// How a key that's one thing tapped and another held decides which it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoldMode {
@@ -150,7 +166,7 @@ impl Mod {
         ["LGUI", "LSFT", "LCTL", "LALT", "RGUI", "RSFT", "RCTL", "RALT"][self as usize]
     }
 
-    fn is_right(self) -> bool {
+    pub(crate) fn is_right(self) -> bool {
         self as usize >= Mod::RCmd as usize
     }
 }
@@ -187,6 +203,15 @@ impl NamedKeycode {
     pub fn does_on(&self, os: Os) -> &Does {
         self.on.get(&os).unwrap_or(&self.does)
     }
+
+    /// Every keycode that's in it, on any OS.
+    pub fn keycodes(&self) -> impl Iterator<Item = &Keycode> {
+        [&self.does].into_iter().chain(self.on.values()).flat_map(Does::keycodes)
+    }
+
+    pub fn keycodes_mut(&mut self) -> impl Iterator<Item = &mut Keycode> {
+        [&mut self.does].into_iter().chain(self.on.values_mut()).flat_map(Does::keycodes_mut)
+    }
 }
 
 impl Does {
@@ -204,6 +229,30 @@ impl Does {
             Does::Alias(keycode) => keycode.0.clone(),
             Does::Text(_) | Does::Macro(_) | Does::TapHold(_) | Does::Action | Does::Qmk => return Ok(None),
         }))
+    }
+
+    fn keycodes(&self) -> Vec<&Keycode> {
+        match self {
+            Does::Combo { key: k, .. } | Does::ModTap { tap: k, .. } | Does::LayerTap { tap: k, .. } => vec![k],
+            Does::Alias(keycode) => vec![keycode],
+            Does::Macro(steps) => steps.iter().filter_map(Step::keycode).collect(),
+            Does::TapHold(TapHold { tap, hold, double_tap, tap_then_hold, .. }) => {
+                [tap, hold, double_tap, tap_then_hold].into_iter().flatten().collect()
+            }
+            Does::LayerKey { .. } | Does::OneShot(_) | Does::Text(_) | Does::Action | Does::Qmk => vec![],
+        }
+    }
+
+    fn keycodes_mut(&mut self) -> Vec<&mut Keycode> {
+        match self {
+            Does::Combo { key: k, .. } | Does::ModTap { tap: k, .. } | Does::LayerTap { tap: k, .. } => vec![k],
+            Does::Alias(keycode) => vec![keycode],
+            Does::Macro(steps) => steps.iter_mut().filter_map(Step::keycode_mut).collect(),
+            Does::TapHold(TapHold { tap, hold, double_tap, tap_then_hold, .. }) => {
+                [tap, hold, double_tap, tap_then_hold].into_iter().flatten().collect()
+            }
+            Does::LayerKey { .. } | Does::OneShot(_) | Does::Text(_) | Does::Action | Does::Qmk => vec![],
+        }
     }
 
     /// Whether the keyboard runs it, from a table of its own.

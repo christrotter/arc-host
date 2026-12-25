@@ -48,6 +48,11 @@ impl HapticEffect {
         std::iter::once(Self::OFF).chain(EFFECTS.into_iter().skip(1))
     }
 
+    /// By its number to the haptic chip.
+    pub fn from_number(number: u8) -> Option<HapticEffect> {
+        Self::names().nth(number.into()).map(|name| HapticEffect(name.into()))
+    }
+
     /// Its number to the haptic chip; 0 is off.
     pub fn number(&self) -> Result<u8, String> {
         Self::names()
@@ -75,6 +80,8 @@ mod tests {
         let number = |name: &str| HapticEffect(name.into()).number();
         assert_eq!(number("OFF"), Ok(0));
         assert_eq!(number("STRONG_CLICK_100"), Ok(1));
+        assert_eq!(HapticEffect::from_number(1), Some(HapticEffect("STRONG_CLICK_100".into())));
+        assert_eq!(HapticEffect::from_number(EFFECTS.len() as u8), None);
         assert_eq!(HapticEffect::names().count(), EFFECTS.len());
         // it has one name, OFF
         assert!(number("CLEAR_SEQUENCE").is_err());

@@ -61,7 +61,15 @@ impl<'a> Lookup<'a> {
         };
         let own = |name: &str| own?.get(name).copied();
         let number = |known: &dyn Fn(&str) -> bool| keycode_number(&self.expand(&keycode.0, known), &own);
-        number(&|_| false).or_else(|why| number(&|name| own(name).is_some()).map_err(|_| why))
+        let found = number(&|_| false).or_else(|why| number(&|name| own(name).is_some()).map_err(|_| why));
+        found.map_err(|why| self.wrong_within(keycode).unwrap_or(why))
+    }
+
+    /// A keycode of the setup's that's there, and has no number because of something that's wrong with it.
+    fn wrong_within(&self, keycode: &Keycode) -> Option<String> {
+        let is_wrong =
+            |name: &&str| self.problems.iter().any(|one| matches!(&one.at, Place::Keycode(at) if at == name));
+        names_in(&keycode.0).find(is_wrong).map(|name| format!("{name} has a problem of its own"))
     }
 
     /// The name in a keycode of something only the keyboard can do: one of its own keycodes, or a text, a macro or a
@@ -164,7 +172,7 @@ mod tests {
             assert_eq!(on(text, Device::Keyboard), Ok(n), "{text}");
         }
         assert_eq!(on("LOOP", Device::Keyboard), Err("there's no keycode LOOP".into()));
-        assert_eq!(on("BAD", Device::Keyboard), Err("there's no keycode BAD".into()));
+        assert_eq!(on("LSFT(BAD)", Device::Keyboard), Err("BAD has a problem of its own".into()));
         assert_eq!(on("DRAG_MODE_TOGGLE", Device::Keyboard), Err("there's no keycode DRAG_MODE_TOGGLE".into()));
         assert_eq!(look.problems.len(), 1);
 

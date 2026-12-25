@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day, and everything but flashing is built. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -20,7 +20,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 1. Core | done 2026-12-24 |
 | 2. Service | done 2026-12-25: `arc savetest` passes on the user's keyboard, and the user says it all works. It has been their daily one since |
 | 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works |
-| 4. Rest of the app | started 2026-12-25 |
+| 4. Rest of the app | built 2026-12-25 and tested on pretend boards. The user's full pass is next |
 | 5. Flashing | |
 | 6. Package, move both Macs, retire the old app | |
 | 7. Firmware cleanup | |
@@ -168,7 +168,7 @@ Decided on the way:
 - **The keyboard's sleep comes from its layer state packet too,** every 2 s. The old host only knew it from one packet, which could get lost.
 - **WLED needs macOS's Local Network permission,** which nothing can ask about or check (`docs/macos-permissions.md`).
 
-Left for later phases, as only the app needs them: the demo (`_DEMO`) in phase 4, and the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED in phase 5.
+Left for phase 5, as only the app needs them: the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED.
 
 **Done when** it can replace the old host for a day on macOS, `arc savetest` passes on a real keyboard (it did on 2026-12-25), and the saving tests above pass (they do). **The user** runs it for a day: `docs/service.md`, "In place of the old app".
 
@@ -194,14 +194,22 @@ Decided on the way:
 
 Keycodes, settings, devices, logs, backups and restore, the optional folder copy, board templates and their upgrades, the demo.
 
-**Done when** nothing needs the old app except flashing. **The user** does one full pass.
+Decided on the way:
+
+- **Everything that ends up on the keyboard is an ordinary change:** its own settings, WLED's address, a backup that's brought back, a template's upgrade. They can be undone, and nothing is written until Save.
+- **The keyboard only reads its own settings when it starts,** so saving one restarts it. The app says so before.
+- **An upgrade asks only about what the user has changed too.** For that the service keeps each version of a template that a keyboard came with.
+- **Making and releasing a template stays with the firmware folder,** so it's in phase 5's Build panel.
+- **The app reads the logs itself,** so they're there when the service isn't.
+
+**Done when** nothing needs the old app except flashing: checked against the old host's list of features. **The user** does one full pass, with the new checks in `docs/testing/`.
 
 ### 5. Flashing
 
 Installing a build and making a build become separate things.
 
 - **Install:** pick a released build and press Flash. The service does the checks, the settings backup, the first half, the other half over the split link, and the pedals, all in Rust. No Python, Swift or QMK.
-- **Build:** a panel that appears when a firmware folder is set. It runs the firmware's own `build.sh`.
+- **Build:** a panel that appears when a firmware folder is set. It runs the firmware's own `build.sh`. Making the keyboard's layers a new version of its template goes here too, as that's a file in the same folder.
 - **Bare board:** a factory-new half through the ROM bootloader, as the old Bootloader tab does.
 
 **Done when** both halves and the pedals have been flashed from the app. **The user** does every flash.

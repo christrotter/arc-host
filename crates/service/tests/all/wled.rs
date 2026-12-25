@@ -103,7 +103,10 @@ impl State {
     fn answer(&mut self, request: &str, body: &[u8]) -> Value {
         match request.strip_suffix(" HTTP/1.0").expect("that's what the service speaks") {
             "GET /json/state" => json!({"on": true, "seg": self.segments}),
-            "GET /json/si" => json!({"state": {"on": true, "seg": self.segments}, "info": {"uptime": self.uptime}}),
+            "GET /json/si" => {
+                let info = json!({"uptime": self.uptime, "ver": "0.15.0", "name": "Desk"});
+                json!({"state": {"on": true, "seg": self.segments}, "info": info})
+            }
             "GET /json/cfg" => json!({"def": {"ps": 2}}),
             "POST /json/state" => {
                 self.post(serde_json::from_slice(body).unwrap());

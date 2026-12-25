@@ -3,19 +3,10 @@
 use std::io;
 
 use model::Os;
-pub use os::{Allowed, App};
+pub use os::{Allowed, App, May};
 use wire::signals::Time;
 
 use crate::old_host;
-
-/// Something that the user has to allow first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum May {
-    /// read the browser's site
-    ReadSite,
-    /// control other apps, for the meeting keys in Zoom, Teams and Slack
-    Control,
-}
 
 pub trait Computer: Send + Sync {
     fn os(&self) -> Os;

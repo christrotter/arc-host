@@ -5,8 +5,18 @@ import type { Moves } from './board/moves.ts';
 
 /** A value of the core's. */
 export type Value = unknown;
-/** A place of the core's: a layer, a part on it, a field of that. */
-export type At = Record<string, string>;
+/** A place of the core's: a layer, a part on it, a field of that, a keycode, or something of the keyboard's own. */
+export interface At {
+  layer?: string;
+  part?: string;
+  field?: string;
+  keycode?: string;
+  animation?: string;
+  /** one of its settings, or all of them */
+  keyboard?: string | true;
+  /** what it was made from */
+  template?: true;
+}
 /** A change that isn't saved, or that was: the page only passes them on. */
 export type Change = { at?: never } & Record<string, unknown>;
 
@@ -16,11 +26,32 @@ export interface Board {
   serial: string;
   version: string | null;
   isActive: boolean;
-  stage: 'starting' | 'loading' | 'ready' | 'trouble';
+  stage: 'starting' | 'loading' | 'ready' | 'restarting' | 'trouble';
   trouble: string | null;
   warning: string | null;
   appLayer: string | null;
   palette: { colours: string[]; isRainbow: boolean } | null;
+  /** whether its demo runs */
+  isDemo: boolean;
+  /** what there is to know about it */
+  facts: { title: string; words: string; isWrong: boolean }[];
+}
+
+/** How WLED is, or null before anything's known. */
+export interface Health {
+  state: 'fine' | 'warning' | 'trouble' | null;
+  why: string | null;
+}
+
+/** Whether macOS lets the service do something. */
+export type Allowed = 'yes' | 'no' | 'not asked' | 'not running';
+
+/** A setup from before. */
+export interface Backup {
+  /** in seconds since 1970 */
+  time: number;
+  /** how many things are another way on the keyboard now, or null if it can't be read */
+  changes: number | null;
 }
 
 export interface Front {
@@ -47,6 +78,11 @@ export interface Status {
   front: Front;
   browser: string;
   settings: { app: AppSettings; folder: string | null; meetingKeys: boolean };
+  wled: Health & { address: string | null };
+  allowed: { site: Allowed; control: Allowed };
+  copies: { trouble: string | null };
+  /** the folder that they're in */
+  logs: string;
   version: string;
 }
 
@@ -105,10 +141,20 @@ export interface Choice<T = Value> {
 export type Input =
   | { type: 'keycode'; pedals: boolean }
   | { type: 'led'; cannot: Choice[] }
-  | { type: 'colour' | 'animation' | 'text' | 'matches' | 'address' | 'name' | 'fixed' }
+  | { type: 'colour' | 'animation' | 'text' | 'lines' | 'matches' | 'address' | 'wled' | 'name' | 'fixed' }
+  | { type: 'mods'; left: Choice<string>[]; right: Choice<string>[] }
+  | { type: 'steps'; ways: Way[]; steps: Row[] }
   | { type: 'haptic'; half: string | null }
   | { type: 'choice' | 'choices'; options: Choice[] }
   | { type: 'number'; least: number; most: number; step: number; unit: string };
+
+/** What a step can be. */
+export interface Way {
+  name: string;
+  title: string;
+  /** what a new one has */
+  now: Value;
+}
 
 /** A value that can be set, or something in one. */
 export interface Row {
@@ -124,9 +170,15 @@ export interface Row {
   colour: string | null;
   /** which keycode the layer itself has, to find it in the list if its name isn't there */
   number: number | null;
+  /** the user's own keycode that it is */
+  named: string | null;
   /** where it's from, if the layer doesn't say it */
   from: string | null;
+  /** what it would be without a value here. Null if it needs one, or has none */
+  clear: string | null;
   note: string | null;
+  /** what the user has to see */
+  warning: string | null;
   instead: Choice | null;
 }
 
@@ -147,9 +199,49 @@ export interface Tab {
 
 export interface Editor {
   title: string;
+  /** what it does, if that isn't on the page already */
+  words: string | null;
   sections: { title: string; tabs: Tab[] }[];
   /** the edit that puts all of it back as it was made, or null if that changes nothing */
   reset: Edit | null;
+  /** for what can go as a whole. `cannot` is why it can't right now */
+  remove: { title: string; edit: Edit; cannot: string | null } | null;
+  /** where a keycode is used */
+  uses: { at: At; title: string }[];
+}
+
+/** A keycode under a name of its own. */
+export interface Named {
+  name: string;
+  cap: string;
+  title: string;
+  colour: string | null;
+  uses: number;
+  isChanged: boolean;
+  isEdited: boolean;
+  hasProblem: boolean;
+}
+
+export interface Keycodes {
+  groups: { title: string; all: Named[] }[];
+  /** what a new one can be */
+  kinds: { kind: string; title: string; words: string }[];
+}
+
+/** What a keyboard's setup was made from. */
+export interface Template {
+  /** its name and version, if the setup says so */
+  from: string | null;
+  note: string | null;
+  /** what the later version that its firmware has would bring */
+  upgrade: {
+    to: string;
+    /** how many things the user has left as they were, so they come along */
+    count: number;
+    /** what the user has changed as well */
+    clashes: { at: At; title: string; ours: string; theirs: string }[];
+    notes: string[];
+  } | null;
 }
 
 /** A layer as it looks with the changes that aren't saved. */
@@ -162,8 +254,25 @@ export interface Look {
   fins: (Led | null)[];
   posts: Led;
   editor: Editor | null;
-  edits: { at: At; title: string; was: string; now: string; refused: string | null; theirs: string | null }[];
-  problems: { at: At; title: string; why: string }[];
+  /** only on their page */
+  keycodes: Keycodes | null;
+  /** the one that the editor is for */
+  keycode: string | null;
+  /** only with the keyboard's own settings */
+  template: Template | null;
+  /** whether a save makes the keyboard start again */
+  restarts: boolean;
+  edits: {
+    at: At;
+    title: string;
+    was: string;
+    now: string;
+    refused: string | null;
+    theirs: string | null;
+    /** whether there's something to go to */
+    isThere: boolean;
+  }[];
+  problems: { at: At; title: string; why: string; isThere: boolean }[];
   changes: Change[];
 }
 
@@ -174,7 +283,7 @@ export interface Code {
   /** what it is, as a layer's file can have it under a name that isn't here. Not there while something has still to go in it */
   number?: number;
   also?: string[];
-  colour?: string;
+  colour?: string | null;
 }
 
 /** What there is to choose from. */
@@ -186,7 +295,7 @@ export interface About {
   haptics: { title: string; effects: Choice<string>[] }[];
 }
 
-/** What's open in the editor. */
+/** What's open on the boards. */
 export type Open = 'layer' | { part: string } | { ball: 'left' | 'right' };
 
 /** One of the core's edits: `do` says which, and the rest goes with it. */

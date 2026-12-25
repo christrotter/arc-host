@@ -49,12 +49,29 @@ const QUICK: Duration = Duration::from_millis(400);
 const PAUSE: Duration = Duration::from_secs(1);
 /// Failing for less than that isn't worth a word.
 const HICCUP: Duration = Duration::from_secs(3);
+/// An answer that takes longer is a slow one.
+const SLOW: Duration = Duration::from_millis(200);
+/// How long a slow answer, or that it has started again, is worth a word.
+const LATELY: Duration = Duration::from_secs(30);
 
 pub enum Tell {
     /// where WLED is, or `None` if there's no keyboard whose lights it shows
     Wled(Option<Address>),
     Said(Signal),
     Meeting(Meeting),
+}
+
+/// How WLED is, for the user.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Health {
+    /// there's none, or it hasn't answered yet
+    #[default]
+    Unknown,
+    Fine,
+    /// it answers, and there's something to know about it
+    Warning(String),
+    /// it doesn't
+    Trouble(String),
 }
 
 /// One thing that the strip shows.
@@ -99,8 +116,13 @@ pub struct Lights {
     is_wrong: bool,
     next_look: Instant,
     not_before: Instant,
-    /// since when it fails, and whether the hub knows
-    failing: Option<(Instant, bool)>,
+    /// since when it fails
+    failing: Option<Instant>,
+    /// when it last took long to answer, and when it was last found started again
+    slow: Option<Instant>,
+    started: Option<Instant>,
+    /// what the hub knows
+    told: Health,
 }
 
 type Result<T> = std::result::Result<T, String>;
@@ -242,6 +264,9 @@ impl Lights {
             next_look: now,
             not_before: now,
             failing: None,
+            slow: None,
+            started: None,
+            told: Health::Unknown,
         }
     }
 
@@ -281,6 +306,8 @@ impl Lights {
                 (self.sleep, self.layer) = (Part::default(), Part::default());
                 (self.mouse, self.drag_scroll) = (Part::default(), Part::default());
                 (self.at, self.uptime) = (at, None);
+                (self.failing, self.slow, self.started) = (None, None, None);
+                self.told = Health::Unknown;
                 (self.next_look, self.not_before) = (Instant::now(), Instant::now());
                 self.steps = self.show_meeting_now();
             }
@@ -288,7 +315,7 @@ impl Lights {
             Tell::Said(Signal::Mouse(mouse)) => self.mouse.set(mouse),
             Tell::Said(Signal::DragScroll(is_on)) => self.drag_scroll.set(is_on),
             Tell::Said(Signal::Asleep(palette)) => self.sleep.set(Some(palette)),
-            Tell::Said(Signal::Awake) => self.sleep.set(None),
+            Tell::Said(Signal::Awake { .. }) => self.sleep.set(None),
             Tell::Said(_) => {}
             Tell::Meeting(Meeting { mic, camera, .. }) => {
                 let was = std::mem::replace(&mut self.meeting, [mic, camera]);
@@ -406,6 +433,9 @@ impl Lights {
         let now = Instant::now();
         self.next_look = now + PAUSE / self.faster;
         let seen = at.get("/si", QUICK)?;
+        if now.elapsed() > SLOW {
+            self.slow = Some(now);
+        }
         let (state, uptime) = (&seen["state"], seen["info"]["uptime"].as_u64().ok_or("it doesn't say its uptime")?);
         let Some((before, then)) = self.uptime else {
             if !self.is_asleep && SEGMENTS.into_iter().all(|id| sparkles(state, id)) {
@@ -418,6 +448,7 @@ impl Lights {
         // both count whole seconds
         if uptime + 2 < before + now.duration_since(then).as_secs() {
             self.log("WLED has started again, so it's told everything again");
+            self.started = Some(now);
             self.tell_again();
             self.next_look = now;
         } else if !self.is_asleep && self.steps.is_empty() {
@@ -454,23 +485,73 @@ impl Lights {
     }
 
     fn went(&mut self, result: Result<()>) {
+        let Some(at) = self.at.clone() else { return };
         let now = Instant::now();
-        match result {
+        let is_known = matches!(self.told, Health::Trouble(_));
+        let health = match result {
             Ok(()) => {
-                if let Some((_, true)) = self.failing.take() {
-                    self.hub.tell(Heard::Lights(None));
-                }
+                self.failing = None;
+                self.health()
             }
             Err(why) => {
                 self.not_before = now + PAUSE / self.faster;
-                let (since, is_told) = self.failing.get_or_insert((now, false));
-                if !*is_told && now - *since >= HICCUP / self.faster {
-                    *is_told = true;
-                    self.hub.tell(Heard::Lights(Some(why)));
+                let since = *self.failing.get_or_insert(now);
+                if is_known || now - since < HICCUP / self.faster {
+                    return;
                 }
+                Health::Trouble(why)
             }
+        };
+        if health != self.told {
+            self.told = health.clone();
+            self.hub.tell(Heard::Lights(at, health));
         }
     }
+
+    /// How it is while it answers.
+    fn health(&self) -> Health {
+        let is_lately = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < LATELY / self.faster);
+        let warning = match () {
+            _ if self.uptime.is_none() => return Health::Unknown,
+            _ if is_lately(self.started) => "it has just started again",
+            _ if self.is_asleep => "it's asleep, as the keyboard is",
+            _ if is_lately(self.slow) => "it takes long to answer",
+            _ => return Health::Fine,
+        };
+        Health::Warning(warning.into())
+    }
+}
+
+/// Asks a WLED how it is, at an address that somebody typed.
+pub fn test(typed: &str) -> Result<Tested> {
+    let at = Address::read(typed)?;
+    let asked = Instant::now();
+    let seen = match at.get("/si", ANSWER) {
+        Ok(seen) => seen,
+        Err(why) => return Ok(Tested { health: Health::Trouble(why), words: String::new() }),
+    };
+    let (ms, info) = (asked.elapsed().as_millis(), &seen["info"]);
+    let Some(version) = info["ver"].as_str() else {
+        return Ok(Tested { health: Health::Trouble("something else than WLED answers".into()), words: String::new() });
+    };
+    let there = SEGMENTS.iter().filter(|id| segment(&seen["state"], **id).is_some()).count();
+    let health = match () {
+        _ if there < SEGMENTS.len() => Health::Warning(format!(
+            "it has {there} of the {} segments of the keyboard's strip, so it won't show everything",
+            SEGMENTS.len()
+        )),
+        _ if ms > SLOW.as_millis() => Health::Warning("it takes long to answer".into()),
+        _ => Health::Fine,
+    };
+    let name = info["name"].as_str().map_or(String::new(), |name| format!("“{name}”, "));
+    Ok(Tested { health, words: format!("{name}WLED {version}, in {ms} ms") })
+}
+
+/// What came of asking a WLED.
+pub struct Tested {
+    pub health: Health,
+    /// what it said about itself
+    pub words: String,
 }
 
 #[cfg(test)]

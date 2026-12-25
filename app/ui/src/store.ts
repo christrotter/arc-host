@@ -3,7 +3,8 @@
 
 import { share } from './share.ts';
 import { Failed, type Heard, type Shell } from './shell.ts';
-import type { About, AppSettings, Board, Change, Edit, Look, Match, Open, Status } from './types.ts';
+import type { About, AppSettings, At, Board, Change, Edit, Look, Match, Open, Status } from './types.ts';
+import { alone } from './words.ts';
 
 /** Unsaved changes, and what has been saved since the list was made. */
 interface Edits {
@@ -11,12 +12,23 @@ interface Edits {
   saved: Change[];
 }
 
-/** What Undo takes back and Redo does again, and the layer that was on show before and after it. */
+/** The window's pages. */
+export type TabName = 'keyboard' | 'keycodes' | 'devices' | 'logs' | 'settings';
+
+/** What's on show. */
+interface Where {
+  tab: TabName;
+  layer: string;
+  keycode: string | null;
+  device: string | null;
+}
+
+/** What Undo takes back and Redo does again, and what was on show before and after it. */
 interface Step {
   before: Edits;
   after: Edits;
-  from: string;
-  to: string;
+  from: Where;
+  to: Where;
 }
 
 /** A keyboard's edits: they stay with it while it's unplugged. */
@@ -31,14 +43,22 @@ export interface State {
   service: 'unknown' | 'here' | 'gone';
   status: Status | null;
   board: Board | null;
+  tab: TabName;
   layer: string;
+  /** what's open on the layer */
   open: Open | null;
+  /** the one on show on the page of keycodes */
+  keycode: string | null;
+  /** the one on the page of devices, by [`keyOf`], or `wled`. The keyboard if it's null */
+  device: string | null;
   page: Look | null;
   /** why there's no page, or no newer one */
   trouble: string | null;
   /** what the last edit did wrong, by the place that it was for */
   wrong: { at: string; why: string } | null;
   about: About | null;
+  /** goes up each time that the service says something about the boards, for what's asked about them */
+  told: number;
   canUndo: boolean;
   canRedo: boolean;
   isSaving: boolean;
@@ -52,14 +72,44 @@ export interface State {
  * What's waiting its turn: an edit, or something else that's done to the lists. Edits with the same stroke are one step
  * for Undo: a slider's, or a word's that's typed.
  */
-type Job = { edit: Edit; stroke: string | null } | { act: () => void };
+type Job = Wanted | { act: () => void };
+
+interface Wanted {
+  edit: Edit;
+  stroke: string | null;
+  /** hears why it can't be done, or null once it is */
+  done?: (why: string | null) => void;
+}
 
 const MOST_STEPS = 200;
 
+/** The pages with something on them that can be edited. */
+const EDITED: TabName[] = ['keyboard', 'keycodes', 'devices'];
+
+/** What a board is known by, also while it hasn't said who it is. */
+export const keyOf = ({ id, serial }: Board) => id ?? serial;
+
+/** The boards that there are, with the keyboard on show also while it's unplugged. Each one keeps its place in the list. */
+export function boardsOf({ status, board }: State): Board[] {
+  const all = status?.boards ?? [];
+  const isMissing = !!board && !all.some(({ id }) => id === board.id);
+  const placeOf = (one: Board) => `${one.product === 'keyboard' ? 0 : 1} ${one.serial}`;
+  return [...(isMissing ? [board] : []), ...all].sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
+}
+
+/** What the page of devices is about: what's picked, as long as it's there. */
+export function deviceOf(state: State): Board | 'wled' {
+  const { board, device } = state;
+  const all = boardsOf(state);
+  if (device === 'wled') return 'wled';
+  return all.find((one) => keyOf(one) === device) ?? all.find(({ id }) => id === board?.id) ?? all[0] ?? 'wled';
+}
+
 export class Store {
   #state: State = {
-    service: 'unknown', status: null, board: null, layer: '', open: null, page: null, trouble: null, wrong: null,
-    about: null, canUndo: false, canRedo: false, isSaving: false, progress: 0, notice: null,
+    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, keycode: null, device: null,
+    page: null, trouble: null, wrong: null, about: null, told: 0, canUndo: false, canRedo: false, isSaving: false,
+    progress: 0, notice: null,
   };
   #listeners = new Set<() => void>();
   #desks = new Map<string, Desk>();
@@ -112,14 +162,21 @@ export class Store {
     switch (heard.event) {
       case 'boards': {
         const { boards, away, picked } = heard as unknown as Status;
+        this.#set({ told: this.#state.told + 1 });
         this.#useStatus({ ...status, boards, away, picked });
         return;
       }
       case 'front':
       case 'settings':
+      case 'wled':
+      case 'copies':
         this.#set({ status: { ...status, [heard.event]: heard[heard.event] } });
         return;
+      case 'saved':
+        this.#set({ told: this.#state.told + 1 });
+        return;
       case 'setup':
+        this.#set({ told: this.#state.told + 1 });
         if (this.#about) this.#about.isStale = true;
         // a save's own comes just before its answer, which says more
         if (heard.board === this.#state.board?.id && !this.#state.isSaving) this.#refresh();
@@ -145,10 +202,12 @@ export class Store {
       return;
     }
     const isOther = board.id !== before?.id;
+    const opened = this.#opened();
     this.#set({ status, board, ...(isOther && { page: null, open: null, about: null }) });
     if (isOther) this.#showSteps();
-    // it's read by now, or another one, or the pedals have come, which know other keycodes
-    if (isOther || (board.stage === 'ready' && before?.stage !== 'ready') || !this.#state.page) this.#refresh();
+    // it's read by now, or another one, or the pedals have come, which know other keycodes, or gone while they were on show
+    const isRead = board.stage === 'ready' && before?.stage !== 'ready';
+    if (isOther || isRead || !this.#state.page || this.#opened() !== opened) this.#refresh();
     if (this.#about) this.#about.isStale = true;
   }
 
@@ -188,10 +247,42 @@ export class Store {
 
   // ---- what's on show
 
-  show = (layer: string) => {
-    if (layer === this.#state.layer && !this.#state.open) return;
-    this.#set({ layer, open: null, wrong: null });
+  #where = (): Where => {
+    const { tab, layer, keycode, device } = this.#state;
+    return { tab, layer, keycode, device };
+  };
+
+  /** What the editor is for: what the user has opened on the boards, or the device on show if it has settings. */
+  #opened(): Open | 'keyboard' | 'wled' | null {
+    if (this.#state.tab !== 'devices') return this.#state.open;
+    const on = deviceOf(this.#state);
+    return on === 'wled' ? 'wled' : on.id === this.#state.board?.id ? 'keyboard' : null;
+  }
+
+  /** Shows something else, with nothing open on it. */
+  #go(some: Partial<Where>) {
+    const before = this.#where();
+    const next = { ...before, ...some };
+    if (JSON.stringify(next) === JSON.stringify(before) && !this.#state.open) return;
+    this.#stroke = null;
+    const { page } = this.#state;
+    const isOther = next.tab !== before.tab || next.device !== before.device;
+    this.#set({ ...next, open: null, wrong: null, ...(isOther && page && { page: { ...page, editor: null } }) });
     this.#refresh();
+  }
+
+  openTab = (tab: TabName) => this.#go({ tab });
+  show = (layer: string) => this.#go({ tab: 'keyboard', layer });
+  showKeycode = (keycode: string | null) => this.#go({ tab: 'keycodes', keycode });
+  /** The keyboard's page if it's null. */
+  showDevice = (device: string | null) => this.#go({ tab: 'devices', device });
+
+  /** Goes to what's at a place. */
+  goTo = ({ layer, part, field, keycode, keyboard, template }: At) => {
+    if (keycode) return this.showKeycode(keycode);
+    if (keyboard || template) return this.showDevice(keyboard === 'wled' ? 'wled' : null);
+    this.show(layer!);
+    this.openEditor(part ? { part } : field === 'trackball' ? { ball: 'left' } : 'layer');
   };
 
   openEditor = (open: Open | null) => {
@@ -203,7 +294,7 @@ export class Store {
   /** The layer of the app that was in front, for a window that's just been opened. */
   #showFront() {
     const layer = this.#state.board && this.#state.status?.boards.find((one) => one.id === this.#state.board?.id)?.appLayer;
-    if (layer && !this.#state.open) this.show(layer);
+    if (layer && this.#state.tab === 'keyboard' && !this.#state.open) this.show(layer);
   }
 
   // ---- edits
@@ -217,6 +308,13 @@ export class Store {
     void this.#run();
   };
 
+  /** Does an edit, and says why it can't be done, or null once it is. */
+  tryEdit = (edit: Edit) =>
+    new Promise<string | null>((done) => {
+      this.#jobs.push({ edit, stroke: null, done });
+      void this.#run();
+    });
+
   /** Ends the step that Undo takes back at once. */
   endStroke = () => this.#then(() => (this.#stroke = null));
 
@@ -229,14 +327,15 @@ export class Store {
   undo = () => this.#then(() => this.#step('undo', 'redo'));
   redo = () => this.#then(() => this.#step('redo', 'undo'));
 
-  /** It shows the layer that the step was on, or nobody would see what it did. */
+  /** It shows what the step was made on, or nobody would see what it did. */
   #step(from: 'undo' | 'redo', to: 'undo' | 'redo') {
     const desk = this.#desk();
     const step = desk[from].pop();
     if (!step) return;
     desk[to].push(step);
-    const layer = from === 'undo' ? step.from : step.to;
-    if (layer !== this.#state.layer) this.#set({ layer, open: null, wrong: null });
+    const where = from === 'undo' ? step.from : step.to;
+    // one that was made in the list of changes, over some other page, has nothing there to look at
+    if (EDITED.includes(where.tab)) this.#go(where);
     this.#use(desk, from === 'undo' ? step.before : step.after);
   }
 
@@ -245,7 +344,7 @@ export class Store {
       const desk = this.#desk();
       if (desk.now.changes.length === 0) return;
       const none = { changes: [], saved: [] };
-      this.#keepStep(desk, none, this.#state.layer);
+      this.#keepStep(desk, none, this.#where());
       this.#use(desk, none);
     });
 
@@ -256,18 +355,27 @@ export class Store {
     this.#showSteps();
   }
 
-  #keepStep(desk: Desk, after: Edits, to: string) {
-    desk.undo.push({ before: desk.now, after, from: this.#state.layer, to });
+  #keepStep(desk: Desk, after: Edits, to: Where) {
+    desk.undo.push({ before: desk.now, after, from: this.#where(), to });
     if (desk.undo.length > MOST_STEPS) desk.undo.shift();
     desk.redo = [];
   }
 
-  /** A new app layer. An app's name may be another layer's already. */
-  add = (name: string, match: Match[]) => {
-    const taken = new Set(this.#state.page?.layers.map((layer) => layer.name));
+  /**
+   * A new layer for an app, or the one that it has already. It starts empty, or as the layer `like` is. An app's name may
+   * be another layer's.
+   */
+  add = (name: string, match: Match, like?: string) => {
+    const layers = this.#state.page?.layers ?? [];
+    const there = layers.find(({ matches }) => matches?.some((one) => JSON.stringify(one) === JSON.stringify(match)));
+    if (there) {
+      this.show(there.name);
+      if (like) this.tell(`${name} has a layer already. This is it.`, false);
+      return;
+    }
     let free = name;
-    for (let i = 2; taken.has(free); i++) free = `${name} ${i}`;
-    this.edit({ do: 'add', name: free, when: { match } });
+    for (let i = 2; layers.some((layer) => layer.name === free); i++) free = `${name} ${i}`;
+    this.edit({ do: 'add', at: { layer: free }, when: { match: [match] }, ...(like && { like }) });
   };
 
   /** Puts the edits on the keyboard. More can be made meanwhile. */
@@ -297,7 +405,7 @@ export class Store {
     });
   }
 
-  tell = (text: string) => this.#set({ notice: { text, isBad: true } });
+  tell = (text: string, isBad = true) => this.#set({ notice: { text: alone(text), isBad } });
   dismiss = () => this.#set({ notice: null });
 
   // ---- asking
@@ -323,41 +431,54 @@ export class Store {
     this.#isBusy = false;
   }
 
-  async #look(wanted: { edit: Edit; stroke: string | null } | null) {
-    const { board, layer, open, service, isSaving } = this.#state;
+  async #look(wanted: Wanted | null) {
+    const { board, service, isSaving } = this.#state;
+    const open = this.#opened();
     if (!board?.id || service !== 'here') {
-      if (wanted) this.tell('Nothing can be changed while the service isn’t running.');
+      const why = 'Nothing can be changed while the service isn’t running.';
+      if (wanted?.done) wanted.done(why);
+      else if (wanted) this.tell(why);
       return;
     }
+    const where = this.#where();
     const desk = this.#desk();
     const { changes, saved } = desk.now;
     const { edit, stroke = null } = wanted ?? {};
-    // a layer that gets a name is the one to show from then on
-    const next = edit?.do === 'add' ? edit.name : edit?.do === 'rename' ? edit.to : layer;
+    // a layer or a keycode that gets a name is the one to show from then on
+    const at = edit?.at as At | undefined;
+    const name = edit?.do === 'add' ? (at!.layer ?? at!.keycode) : edit?.do === 'rename' ? String(edit.to) : null;
+    const layer = name && at!.layer ? name : where.layer;
+    const keycode = name && at!.keycode ? name : (where.keycode ?? '');
     try {
-      const page = await this.#shell.ask<Look>({ do: 'look', board: board.id, layer: next, open, changes, saved, isSaving, ...(edit && { edit }) });
+      const page = await this.#shell.ask<Look>({
+        do: 'look', board: board.id, layer, ...(where.tab === 'keycodes' ? { keycode } : { open }), changes, saved, isSaving,
+        ...(edit && { edit }),
+      });
+      const there = { ...where, layer: page.layer, ...(where.tab === 'keycodes' && { keycode: page.keycode }) };
       const now = { changes: page.changes, saved: [] };
       if (edit && JSON.stringify(page.changes) !== JSON.stringify(changes)) {
         const last = desk.undo.at(-1);
-        if (last && stroke !== null && stroke === this.#stroke) Object.assign(last, { after: now, to: page.layer });
-        else this.#keepStep(desk, now, page.layer);
+        if (last && stroke !== null && stroke === this.#stroke) Object.assign(last, { after: now, to: there });
+        else this.#keepStep(desk, now, there);
         this.#stroke = stroke;
       }
       desk.now = now;
-      if (this.#state.board?.id !== board.id || this.#state.layer !== layer || this.#state.open !== open) {
+      const isSame = JSON.stringify(this.#where()) === JSON.stringify(where);
+      if (this.#state.board?.id !== board.id || !isSame || this.#opened() !== open) {
         // the user has gone on to something else
         this.#isStale = true;
       } else {
-        const shared = share(this.#state.page, page);
-        this.#set({ page: shared, trouble: null, layer: page.layer, ...(edit && { wrong: null }) });
+        this.#set({ page: share(this.#state.page, page), trouble: null, ...there, ...(edit && { wrong: null }) });
       }
       this.#showSteps();
-      if (open) void this.#askAbout();
+      wanted?.done?.(null);
+      if (open || where.tab === 'keycodes') void this.#askAbout();
     } catch (why) {
       const text = why instanceof Failed ? why.message : String(why);
       if (!edit) return this.#set({ trouble: text });
+      if (wanted?.done) return wanted.done(text);
       // next to what it was for, if that's on show
-      const at = JSON.stringify(edit.do === 'rename' ? { layer: edit.name } : edit.at);
+      const at = JSON.stringify(edit.at);
       const fields = this.#state.page?.editor?.sections.flatMap(({ tabs }) => tabs).flatMap((tab) => tab.fields);
       if (fields?.some((field) => JSON.stringify(field.at) === at)) this.#set({ wrong: { at, why: text } });
       else this.tell(text);
@@ -378,17 +499,22 @@ export class Store {
     this.#isAskingAbout = false;
   }
 
-  // ---- the app's own settings
+  // ---- what's set for this computer
 
   settings = (): AppSettings => this.#state.status?.settings.app ?? {};
 
-  set = (some: Partial<AppSettings>) => {
+  set = (some: Partial<AppSettings>) => this.change({ app: { ...this.settings(), ...some } });
+
+  /** The service's, for this computer. */
+  change = (change: Partial<Status['settings']>) => {
     const { status } = this.#state;
     if (!status) return;
-    const app = { ...status.settings.app, ...some };
-    this.#set({ status: { ...status, settings: { ...status.settings, app } } });
-    this.#shell.ask({ do: 'settings', change: { app } }).catch((why: Error) => {
-      this.#set({ notice: { text: why.message, isBad: true } });
+    const { settings } = status;
+    const use = (now: Status['settings']) => this.#set({ status: { ...this.#state.status!, settings: now } });
+    use({ ...settings, ...change });
+    this.#shell.ask({ do: 'settings', change }).catch((why: Error) => {
+      use(settings);
+      this.tell(why.message);
     });
   };
 }

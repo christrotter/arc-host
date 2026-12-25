@@ -2,6 +2,7 @@
 
 mod boards;
 mod saves;
+mod settings;
 mod talk;
 
 use std::collections::BTreeMap;

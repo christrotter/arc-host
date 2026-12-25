@@ -13,7 +13,8 @@ use macos as this;
 pub use socket::{Connection, Listener, SOCKET};
 pub use this::{
     BROWSER, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, computer_name, folders,
-    is_running, keep_frame, login, open_address, pick_app, running_apps, site, start_screensaver, time, watch_front,
+    is_running, keep_frame, login, open_address, pick_app, pick_folder, reveal, running_apps, show_privacy, site,
+    start_screensaver, time, watch_front,
 };
 pub use usb::Hid;
 
@@ -31,6 +32,15 @@ pub struct Known {
     pub name: String,
     /// a PNG
     pub picture: Option<Vec<u8>>,
+}
+
+/// Something that the user has to allow first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum May {
+    /// read the browser's site
+    ReadSite,
+    /// control other apps, for the meeting keys in Zoom, Teams and Slack
+    Control,
 }
 
 /// Whether the user lets this program do something.

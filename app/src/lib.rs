@@ -2,6 +2,7 @@
 //! the service, and this passes that on and does what only a program on the computer can. `docs/app.md` describes it.
 
 mod commands;
+mod logs;
 mod menu_bar;
 mod service;
 
@@ -151,7 +152,14 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::apps,
             commands::app,
             commands::point,
+            commands::folder,
+            commands::reveal,
+            commands::login,
             commands::start,
+            commands::stop,
+            commands::privacy,
+            commands::logs,
+            commands::log,
             commands::browse,
             commands::note,
             commands::ready,

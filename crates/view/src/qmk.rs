@@ -227,6 +227,18 @@ const GROUPS: &[(&str, &[(&str, &str, &str, &str)])] = &[
     ]),
 ];
 
+/// Whether a tap / hold's hold keeps this down for as long as its key is. The firmware taps anything else once.
+pub fn stays_down(number: u16, first_behaviour: u16) -> bool {
+    match number {
+        // a modifier, one or some with a layer or a key, a layer while it's held
+        0xE0..=0xE7 | 0x2000..=0x51FF | 0x5220..=0x523F => true,
+        // some without a key
+        0x0100..=0x1FFF => number & 0xFF == 0,
+        // the keyboard's own
+        _ => (0x7E00..first_behaviour).contains(&number),
+    }
+}
+
 /// What the user should know before a key gets one of these.
 pub fn warning(number: u16) -> Option<&'static str> {
     match number {

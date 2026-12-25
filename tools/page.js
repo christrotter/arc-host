@@ -28,7 +28,9 @@ const press = async (key, more = {}) => {
 const type = async (what, text) => {
   const element = await until(what);
   element.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, text);
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, text);
   element.dispatchEvent(new InputEvent('input', { bubbles: true }));
   await wait(120);
 };
+// what the shell answers from now on, for what tools/page.sh can't do: answer('folder', '/some/where')
+const answer = (command, value) => void ((window.__answers ??= {})[command] = value);

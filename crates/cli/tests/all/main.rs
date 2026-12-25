@@ -201,6 +201,30 @@ fn one_change() {
 }
 
 #[test]
+fn the_keyboards_own_settings() {
+    let machine = Machine::new();
+    let board = &machine.board;
+    let saved = machine.arc(&["set", board, "keyboard", "term", "180"]);
+    assert_eq!((saved.out.as_str(), saved.code), ("saved, and the keyboard starts again now\n", 0), "{saved:?}");
+    let term =
+        || machine.bench.keyboard(machine.keyboard, |board| board.has_power().then(|| board.uses("tapping_term")));
+    wait_until("it goes by that", || term() == Some(vec![181, 0]));
+    wait_until("it's back", || machine.json(&["status"])["boards"][0]["stage"] == "ready");
+    assert_eq!(machine.json(&["setup", board])["setup"]["keyboard"], json!({"term": 180}));
+    let wrong = machine.arc(&["set", board, "keyboard", "term", "5"]);
+    assert_eq!((wrong.err.as_str(), wrong.code), ("a change is wrong\n  keyboard term: 5 isn't 50 to 1000\n", 1));
+    let backups = machine.arc(&["backups", board]).out;
+    assert!(backups.contains("1 thing different") && backups.contains("as it is now"), "{backups}");
+
+    assert_eq!(machine.arc(&["demo", board]).out, "done\n");
+    wait_until("it shows off", || machine.bench.keyboard(machine.keyboard, |keyboard| keyboard.is_demo()));
+    assert_eq!(machine.arc(&["demo", board, "off"]).out, "done\n");
+    assert!(machine.arc(&["wled", "my strip"]).err.starts_with("WLED's address is one like"));
+    // nothing's there
+    assert!(machine.arc(&["wled", "127.0.0.1:9"]).out.starts_with("trouble: "));
+}
+
+#[test]
 fn a_list_of_changes() {
     let machine = Machine::new();
     let board = &machine.board;
@@ -217,7 +241,7 @@ fn a_list_of_changes() {
     let expected = "it was changed on another computer too\n  _NAV R_R1_C4 key: it's KC_F9 there now\n";
     assert_eq!((late.err.as_str(), late.code), (expected, 1));
     let unknown = machine.feed(&["save", board, "-"], &change(json!("KC_F9"), "KC_F99"));
-    assert_eq!(unknown.out, "saved, but the boards can't use this:\n  _NAV R_R1_C4 key: there's no keycode KC_F99\n");
+    assert_eq!(unknown.out, "saved. The boards can't use this:\n  _NAV R_R1_C4 key: there's no keycode KC_F99\n");
     // and back to how it was at the start
     let backups = machine.json(&["backups", board]);
     assert_eq!(backups.as_array().unwrap().len(), 3);

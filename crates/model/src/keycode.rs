@@ -7,6 +7,18 @@ use crate::keycode_table::{FUNCTIONS, KEYCODES, MODS};
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Keycode(pub String);
 
+impl Keycode {
+    /// Does nothing, and nothing else is done instead.
+    pub fn nothing() -> Keycode {
+        Keycode("KC_NO".into())
+    }
+
+    /// Whether this name is in it.
+    pub fn has(&self, name: &str) -> bool {
+        names_in(&self.0).any(|one| one == name)
+    }
+}
+
 /// `KC_TRNS`: do what the layer below does.
 pub const TRANSPARENT: u16 = 0x0001;
 
@@ -66,6 +78,12 @@ pub fn keycode_number(text: &str, own: &dyn Fn(&str) -> Option<u16>) -> Result<u
 /// QMK's names for keycodes, with their numbers. Some have several.
 pub fn keycode_names() -> impl Iterator<Item = (&'static str, u16)> {
     KEYCODES.iter().copied()
+}
+
+/// Whether QMK has something by this name: a keycode, a function or a modifier.
+pub fn is_qmks_name(name: &str) -> bool {
+    let is_function = FUNCTIONS.binary_search_by_key(&name, |function| function.name).is_ok();
+    is_function || find(KEYCODES, name).or(find(MODS, name)).is_some()
 }
 
 /// `text` with each name that `with` knows replaced by what it gives.

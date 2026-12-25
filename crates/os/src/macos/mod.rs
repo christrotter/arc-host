@@ -12,12 +12,12 @@ use std::io;
 use std::path::PathBuf;
 use std::process::Command;
 
-pub use apps::{app_at, app_with_id, app_with_name, open_address, running_apps};
+pub use apps::{app_at, app_with_id, app_with_name, open_address, reveal, running_apps};
 pub use crosshair::pick_app;
-pub use events::{BROWSER, allow_control, allow_site, site};
+pub use events::{BROWSER, allow_control, allow_site, show_privacy, site};
 pub use front::watch_front;
 pub use process::{Stop, is_running, time};
-pub use window::keep_frame;
+pub use window::{keep_frame, pick_folder};
 
 use crate::{Folders, short_name};
 

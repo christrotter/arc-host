@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::{LayerField, PartField, PartId};
+use crate::{KeyboardField, LayerField, PartField, PartId};
 
 /// Something in a setup that can't be used, and where it is. Everything else in the setup still works.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +23,10 @@ pub enum Place {
     Setting(String, LayerField),
     /// a field of a part on a layer
     Part(String, PartId, PartField),
+    /// one of the keyboard's own settings
+    Keyboard(KeyboardField),
+    /// the template that it's all made from
+    Template,
     /// something else in a file
     File(String),
 }
@@ -32,7 +36,7 @@ impl Place {
     pub fn layer(&self) -> Option<&str> {
         match self {
             Place::Layer(layer) | Place::When(layer) | Place::Setting(layer, _) | Place::Part(layer, ..) => Some(layer),
-            Place::Keycode(_) | Place::Animation(_) | Place::File(_) => None,
+            Place::Keycode(_) | Place::Animation(_) | Place::Keyboard(_) | Place::Template | Place::File(_) => None,
         }
     }
 }
@@ -52,6 +56,8 @@ impl fmt::Display for Place {
             Place::When(layer) => write!(f, "layer {layer}, when"),
             Place::Setting(layer, field) => write!(f, "layer {layer}, {}", field.name()),
             Place::Part(layer, part, field) => write!(f, "layer {layer}, {part} {}", field.name()),
+            Place::Keyboard(field) => write!(f, "the keyboard's {}", field.name()),
+            Place::Template => f.write_str("the template"),
             Place::File(what) => f.write_str(what),
         }
     }

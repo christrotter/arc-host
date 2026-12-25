@@ -4,7 +4,7 @@ use sim::Power;
 
 use crate::*;
 
-fn look(machine: &Machine, id: &str, more: Value) -> Value {
+pub fn look(machine: &Machine, id: &str, more: Value) -> Value {
     let mut request = json!({"do": "look", "board": id, "layer": "_NAV"});
     request.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     machine.ok(request)
@@ -64,7 +64,7 @@ fn what_the_keyboard_has_already_is_not_a_change() {
     let changes = [
         // a colour that the old host has no name for
         set("_NAV", "led", "CORAL"),
-        json!({"do": "add", "name": "Mail", "when": {"match": [{"bundleId": "com.example.mail"}]}}),
+        json!({"do": "add", "at": {"layer": "Mail"}, "when": {"match": [{"bundleId": "com.example.mail"}]}}),
         set("Mail", "led", "CORAL"),
         set("Mail", "key", "KC_A"),
     ];
@@ -103,6 +103,10 @@ fn save_all(machine: &Machine, id: &str, changes: &Value) {
     assert_eq!(look(machine, id, json!({"changes": changes}))["changes"], json!([]));
     let after = setup(machine, id);
     for change in changes.as_array().unwrap() {
+        if let Some(name) = change["keycode"].as_str() {
+            assert_eq!(after["keycodes"][name], change["now"], "{change}");
+            continue;
+        }
         let layer = layer_of(&after, change["layer"].as_str().unwrap());
         let field = change["field"].as_str().unwrap();
         let there = match change["part"].as_str() {
@@ -114,19 +118,18 @@ fn save_all(machine: &Machine, id: &str, changes: &Value) {
     }
 }
 
-#[test]
-fn every_row_of_every_editor_gets_to_the_keyboard_on_every_kind_of_layer() {
-    let (bench, keyboard) = bench();
-    let machine = Machine::new(&bench);
-    let id = machine.plug(&bench, keyboard);
-    let slow = json!({"animation": "SLOW", "was": null, "now": {"effect": "breathe", "period": 3000}});
-    machine.ok(json!({"do": "save", "board": id, "changes": [slow]}));
-    let all = |of: &Value, what: &str| of[what].as_array().unwrap().clone();
-    let fields = |page: &Value| -> Vec<Value> {
-        let tabs = all(&page["editor"], "sections").into_iter().flat_map(|section| all(&section, "tabs"));
-        tabs.flat_map(|tab| all(&tab, "fields")).collect()
-    };
-    let sample = |input: &Value| match input["type"].as_str().unwrap() {
+fn all(of: &Value, what: &str) -> Vec<Value> {
+    of[what].as_array().unwrap().clone()
+}
+
+pub fn fields(page: &Value) -> Vec<Value> {
+    let tabs = all(&page["editor"], "sections").into_iter().flat_map(|section| all(&section, "tabs"));
+    tabs.flat_map(|tab| all(&tab, "fields")).collect()
+}
+
+/// A value that fits a row, or null if it has none that can be set.
+pub fn sample(input: &Value) -> Value {
+    match input["type"].as_str().unwrap() {
         "keycode" => json!("KC_F9"),
         "led" => json!("GOLD"),
         "colour" => json!([12, 200]),
@@ -136,11 +139,70 @@ fn every_row_of_every_editor_gets_to_the_keyboard_on_every_kind_of_layer() {
         "choices" => json!([input["options"][1]["value"]]),
         "number" => json!(input["least"].as_u64().unwrap() + input["step"].as_u64().unwrap()),
         "text" => json!("abc"),
+        "lines" => json!("Dear all,\n\tthis is \"it\"~"),
+        "mods" => json!([input["right"][0]["value"], input["right"][2]["value"]]),
+        "steps" => json!([{"down": "KC_LSFT"}, {"tap": "KC_A"}, {"wait": 50}, {"text": "abc"}, {"up": "KC_LSFT"}]),
         "matches" => json!([{"domain": "example.com"}]),
         "address" => json!("https://example.com/keys"),
         "name" | "fixed" => Value::Null,
         other => panic!("there's no value for {other}"),
-    };
+    }
+}
+
+#[test]
+fn every_kind_of_keycode_gets_to_the_keyboard_with_all_its_rows() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let kinds = look(&machine, &id, json!({"keycode": ""}))["keycodes"]["kinds"].take();
+    let kinds: Vec<_> = kinds.as_array().unwrap().iter().map(|kind| kind["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds.len(), 9);
+    let name_of = |kind: &str| format!("NEW_{}", kind.to_uppercase());
+    let edit =
+        |changes: &Value, edit: Value| look(&machine, &id, json!({"changes": changes, "edit": edit}))["changes"].take();
+    let mut changes = json!([]);
+    for (number, kind) in kinds.iter().enumerate() {
+        let at = json!({"keycode": name_of(kind)});
+        changes = edit(&changes, json!({"do": "add", "at": at, "kind": kind}));
+        let field = fields(&look(&machine, &id, json!({"keycode": name_of(kind), "changes": changes}))).swap_remove(0);
+        assert_eq!(field["at"], at);
+        let rows = all(&field, "rows");
+        assert_eq!(rows[1]["now"], *kind);
+        for row in rows.iter().filter(|row| row["title"] != "Kind" && !sample(&row["input"]).is_null()) {
+            changes = edit(&changes, json!({"do": "set", "at": at, "path": row["path"], "now": sample(&row["input"])}));
+        }
+        // and on a key of every kind of layer
+        for layer in KINDS {
+            let key = json!({"layer": layer, "part": format!("R_R{}_C2", 1 + number % 4), "field": "key"});
+            changes = edit(&changes, json!({"do": "set", "at": key, "now": name_of(kind)}));
+        }
+    }
+    let page = look(&machine, &id, json!({"changes": changes}));
+    assert_eq!(page["problems"], json!([]));
+    save_all(&machine, &id, &changes);
+
+    // the same keyboard after a restart of its own
+    let on_it = |name: &str| look(&machine, &id, json!({"keycode": name}))["editor"].take();
+    assert_eq!(on_it("NEW_TEXT")["words"], "abc");
+    let one = json!({"do": "rename", "at": {"keycode": "NEW_COMBO"}, "to": "HYPER_F9"});
+    let changes = edit(&json!([]), one);
+    save_all(&machine, &id, &changes);
+    assert!(on_it("NEW_COMBO").is_null());
+    let uses = on_it("HYPER_F9")["uses"].clone();
+    let remove = on_it("HYPER_F9")["remove"]["edit"].take();
+    let changes = edit(&json!([]), remove);
+    save_all(&machine, &id, &changes);
+    assert!(on_it("HYPER_F9").is_null());
+    assert!(!setup(&machine, &id).to_string().contains("HYPER_F9"), "{uses}");
+}
+
+#[test]
+fn every_row_of_every_editor_gets_to_the_keyboard_on_every_kind_of_layer() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let slow = json!({"animation": "SLOW", "was": null, "now": {"effect": "breathe", "period": 3000}});
+    machine.ok(json!({"do": "save", "board": id, "changes": [slow]}));
     let parts = ["L_R2_C2", "R_THUMB_1", "L_PADDLE_1", "R_DPAD_UP", "L_DPAD_PRESS", "L_TOP_LOWER", "R_RING"];
     let parts = parts.into_iter().chain(["L_PANEL_LOGO", "R_PANEL_SURROUND", "PEDAL_L_TOE", "PEDAL_R_RIGHT"]);
     let parts = parts.map(|part| json!({"part": part}));

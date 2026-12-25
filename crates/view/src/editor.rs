@@ -3,30 +3,59 @@
 
 use model::{
     Animation, BallMode, Device, HapticEffect, HapticWhen, Hs, Keycode, Layer, LayerField, LayerHaptic, LayerValue,
-    Led, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Setup, Target, Turn, When,
+    Led, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Target, Tuning, Turn, When,
+    screen_label,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use wire::files::{BASE, Change, OFF, part_json, place_json, read_matches, setting_json, when_json};
+use wire::files::{BASE, Change, OFF, Templates, part_json, place_json, read_matches, setting_json, when_json};
 use wire::gaps::{Gap, ITS_OWN_LAYERS, Of, gap as gap_of};
 
+use crate::keycodes::said_mods;
 use crate::stack::{LEDS, Stack};
-use crate::{qmk, words};
+use crate::{device, qmk, settings, words};
 
-/// What's open in the app: a part or a trackball on the layer, or the layer itself.
+/// What's open in the app: a part or a trackball on the layer, or the layer itself. The others are the same on every
+/// layer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Open {
     Part(PartId),
-    Ball { is_left: bool },
+    Ball {
+        is_left: bool,
+    },
     Layer,
+    /// the keyboard's own settings
+    Keyboard,
+    /// where WLED is
+    Wled,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Editor {
     pub title: String,
+    /// what it does, if the page doesn't say so already
+    pub words: Option<String>,
     pub sections: Vec<Section>,
     /// the edit that puts back all of it as the template has it, if that would change anything
     pub reset: Option<Value>,
+    /// for something that can go as a whole
+    pub remove: Option<Removal>,
+    /// everything that has it
+    pub uses: Vec<Use>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Removal {
+    pub title: String,
+    pub edit: Value,
+    /// why it can't go
+    pub cannot: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Use {
+    pub at: Value,
+    pub title: String,
 }
 
 /// Fields that belong together, on one tab or on a few.
@@ -62,7 +91,7 @@ pub struct Field {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Row {
     /// where it is in the field's value
-    pub path: Vec<&'static str>,
+    pub path: Vec<String>,
     pub title: &'static str,
     pub input: Input,
     /// what the layer itself says, or null
@@ -77,10 +106,16 @@ pub struct Row {
     pub colour: Option<String>,
     /// which keycode the layer itself has, to find it in the list if its name isn't there
     pub number: Option<u16>,
+    /// the setup's own keycode that it is
+    pub named: Option<String>,
     /// where it's from, if the layer doesn't say it
     pub from: Option<String>,
+    /// what it would be if this didn't say it, if it can do without
+    pub clear: Option<String>,
     /// something to know about it
     pub note: Option<String>,
+    /// something that the user can't be let miss
+    pub warning: Option<String>,
     /// what would do what the user means, if this doesn't
     pub instead: Option<Choice>,
 }
@@ -124,32 +159,68 @@ pub enum Input {
         unit: &'static str,
     },
     Text,
+    /// a text of any length, with lines
+    Lines,
+    /// some modifiers, all from one side
+    Mods {
+        left: Vec<Choice>,
+        right: Vec<Choice>,
+    },
+    /// things one after another, each of them one of these. A key that's recorded becomes the first
+    Steps {
+        ways: Vec<Way>,
+        steps: Vec<Row>,
+    },
     /// the apps and sites that the layer is for
     Matches,
     Address,
+    /// where WLED is on the network
+    Wled,
     /// an app layer's name, which it gets from an edit of its own
     Name,
     /// nothing that can be changed
     Fixed,
 }
 
+/// What a step can be: `{name: now}` is a new one.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Way {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub now: Value,
+    #[serde(skip)]
+    pub input: Input,
+}
+
 /// A row before anything is in it.
-struct Shape {
+pub struct Shape {
     path: Vec<&'static str>,
     title: &'static str,
     input: Input,
     /// what counts when no layer says anything
     otherwise: &'static str,
+    /// whether there's always a value
+    is_needed: bool,
 }
 
-fn shape(path: &[&'static str], title: &'static str, input: Input, otherwise: &'static str) -> Shape {
-    Shape { path: path.into(), title, input, otherwise }
+pub fn shape(path: &[&'static str], title: &'static str, input: Input, otherwise: &'static str) -> Shape {
+    Shape { path: path.into(), title, input, otherwise, is_needed: false }
 }
 
-const SETTINGS: &str = "the keyboard's setting";
+impl Shape {
+    pub fn needed(self) -> Shape {
+        Shape { is_needed: true, ..self }
+    }
+}
+
+pub fn plain(fields: Vec<Field>) -> Section {
+    Section { title: "", tabs: vec![Tab { title: "", fields }] }
+}
+
+pub const SETTINGS: &str = "the keyboard's setting";
 const PRESET: &str = "preset";
 
-fn options<T>(all: &[(&'static str, T)], titles: &[&str]) -> Vec<Choice> {
+pub fn options<T>(all: &[(&'static str, T)], titles: &[&str]) -> Vec<Choice> {
     all.iter().zip(titles).map(|((name, _), title)| Choice { value: json!(name), title: (*title).into() }).collect()
 }
 
@@ -251,7 +322,7 @@ fn automouse_shapes() -> Vec<Shape> {
     ]
 }
 
-fn layer_shapes(field: LayerField) -> Vec<Shape> {
+pub fn layer_shapes(field: LayerField) -> Vec<Shape> {
     let effect = |name, title| shape(&[name], title, Input::Haptic { half: None }, SETTINGS);
     match field {
         LayerField::Label => vec![shape(&[], "", Input::Text, "")],
@@ -329,7 +400,11 @@ fn said(stack: &Stack, input: &Input, value: &Value) -> String {
             let all: Vec<_> = read_matches(value).unwrap_or_default().iter().map(words::matched).collect();
             words::list(&all, "or")
         }
-        Input::Animation | Input::Text | Input::Address | Input::Name | Input::Fixed => text.into(),
+        Input::Mods { .. } => said_mods(value),
+        Input::Steps { .. } => String::new(),
+        Input::Animation | Input::Text | Input::Lines | Input::Address | Input::Wled | Input::Name | Input::Fixed => {
+            text.into()
+        }
     }
 }
 
@@ -356,13 +431,14 @@ fn within<'v>(value: &'v Value, path: &[&str]) -> &'v Value {
 }
 
 /// Something that a value could come from, and what that's called.
-type Source = (Value, String);
+pub type Source = (Value, String);
 
 /// A layer on show, and everything that its parts and editors look at.
 pub struct View<'a> {
     /// with the changes that aren't saved
     pub stack: Stack<'a>,
-    pub template: &'a Setup,
+    pub templates: Templates<'a>,
+    pub has_settings: bool,
     pub changes: &'a [Change],
     pub problems: &'a [Problem],
 }
@@ -378,7 +454,7 @@ impl View<'_> {
 
     /// The layer as the template has it, which is what Reset puts back.
     fn templates(&self) -> Option<&Layer> {
-        self.template.layer(&self.layer().name)
+        self.templates.base().layer(&self.layer().name)
     }
 
     /// Whether Reset would change this.
@@ -401,20 +477,30 @@ impl View<'_> {
     }
 
     /// Rows with what's in them. The layer's own value is the first source.
-    fn rows(&self, shapes: Vec<Shape>, sources: &[Source]) -> Vec<Row> {
-        let row = |Shape { path, title, input, otherwise }| {
+    pub fn rows(&self, shapes: Vec<Shape>, sources: &[Source]) -> Vec<Row> {
+        let row = |Shape { path, title, input, otherwise, is_needed }| {
             let own = sources.first().map(|(value, _)| within(value, &path).clone()).unwrap_or_default();
-            let found = sources.iter().find(|(value, _)| !within(value, &path).is_null());
+            let find = |from: usize| sources.iter().skip(from).find(|(value, _)| !within(value, &path).is_null());
+            let found = find(0);
             let now = found.map(|(value, _)| within(value, &path).clone()).unwrap_or_default();
+            let clear = (!own.is_null() && !is_needed).then(|| match find(1) {
+                Some((value, from)) if from.is_empty() => said(&self.stack, &input, within(value, &path)),
+                Some((value, from)) => format!("{} from {from}", said(&self.stack, &input, within(value, &path))),
+                None if otherwise.is_empty() => "nothing".into(),
+                None => otherwise.into(),
+            });
             let mut row = Row {
                 words: if now.is_null() { otherwise.into() } else { said(&self.stack, &input, &now) },
                 from: found.filter(|(_, from)| own.is_null() && !from.is_empty()).map(|(_, from)| from.clone()),
                 cap: None,
                 colour: None,
                 number: None,
+                named: None,
+                clear,
                 note: None,
+                warning: None,
                 instead: None,
-                path,
+                path: path.into_iter().map(String::from).collect(),
                 title,
                 own,
                 now,
@@ -435,6 +521,7 @@ impl View<'_> {
                 let number = look.keycode(&keycode, on).ok();
                 row.cap = Some(words::keycode(look, &keycode, on).cap);
                 row.number = number.filter(|_| !row.own.is_null());
+                row.named = Some(text.trim().to_string()).filter(|name| look.setup.keycodes.contains_key(name));
                 row.note = number.and_then(qmk::warning).map(String::from);
             }
             (Input::Colour, now) => {
@@ -444,7 +531,7 @@ impl View<'_> {
         }
     }
 
-    fn field(&self, at: Place, title: &'static str, rows: Vec<Row>) -> Field {
+    pub fn field(&self, at: Place, title: &'static str, rows: Vec<Row>) -> Field {
         let problem = self.problems.iter().find(|problem| problem.at == at);
         Field {
             at: place_json(&at),
@@ -464,9 +551,7 @@ impl View<'_> {
         let mut shapes = part_shapes(&self.stack, part, field);
         let sources = match (field, &value) {
             (PartField::Haptic | PartField::CcwHaptic | PartField::CwHaptic, _) => self.haptics(own, part),
-            (_, Some(PartValue::Animation(PartAnimation { preset, tuning }))) => {
-                self.tuned(own, look.animation(preset, tuning).ok())
-            }
+            (_, Some(PartValue::Animation(PartAnimation { preset, .. }))) => self.tuned(own, preset),
             (PartField::Animation, _) => {
                 shapes.truncate(1);
                 vec![Source::default(), self.playing(part)]
@@ -511,7 +596,8 @@ impl View<'_> {
     }
 
     /// An animation's tuning is over its preset's, and never over a lower layer's.
-    fn tuned(&self, own: Vec<Source>, whole: Option<Animation>) -> Vec<Source> {
+    fn tuned(&self, own: Vec<Source>, preset: &str) -> Vec<Source> {
+        let whole = self.stack.look.animation(preset, &Tuning::default()).ok();
         let of = |Animation { effect: _, period, depth, colour, colour2, stagger }| {
             let hs = |colour: Option<Hs>| colour.map(|Hs(h, s)| [h, s]);
             json!({
@@ -563,7 +649,7 @@ impl View<'_> {
         let mut shapes = layer_shapes(field);
         let sources = match (field, &value) {
             (LayerField::Label, _) => {
-                own.into_iter().take(1).chain([(json!(layer.screen_label()), "its name".into())]).collect()
+                own.into_iter().take(1).chain([(json!(screen_label(&layer.name, None)), "its name".into())]).collect()
             }
             (LayerField::Colour, _) => {
                 let place = look.setup.app_place.as_ref().filter(|_| layer.when.is_app());
@@ -571,9 +657,7 @@ impl View<'_> {
                 let theirs = colour.map(|colour| (setting_json(look, &colour), "app layers that have none".into()));
                 own.into_iter().take(1).chain(theirs).collect()
             }
-            (_, Some(LayerValue::Animation(own_one))) => {
-                self.tuned(own, look.animation(&own_one.preset, &own_one.tuning).ok())
-            }
+            (_, Some(LayerValue::Animation(own_one))) => self.tuned(own, &own_one.preset),
             (LayerField::Animation, _) => {
                 shapes.truncate(1);
                 vec![]
@@ -596,14 +680,14 @@ impl View<'_> {
     fn names(&self) -> [Field; 2] {
         let layer = self.layer();
         let is_app = layer.when.is_app();
-        let name = shape(&[], "", if is_app { Input::Name } else { Input::Fixed }, "");
+        let name = shape(&[], "", if is_app { Input::Name } else { Input::Fixed }, "").needed();
         let when = if is_app {
-            let matches = shape(&["match"], "One of these is in front", Input::Matches, "nothing yet");
+            let matches = shape(&["match"], "One of these is in front", Input::Matches, "nothing yet").needed();
             let page = shape(&["shortcutsUrl"], "Its shortcuts are listed at", Input::Address, "");
             self.rows(vec![matches, page], &[(when_json(&layer.when), String::new())])
         } else {
             let words = words::when(self.stack.look, layer);
-            self.rows(vec![shape(&[], "", Input::Fixed, "")], &[(json!(words), String::new())])
+            self.rows(vec![shape(&[], "", Input::Fixed, "").needed()], &[(json!(words), String::new())])
         };
         [
             self.field(
@@ -623,7 +707,6 @@ impl View<'_> {
         };
         let tab = |title, fields| Tab { title, fields };
         let section = |title, tabs| Section { title, tabs };
-        let plain = |fields| section("", vec![tab("", fields)]);
         // one of the trackballs, or what both have
         let only = |of: &str| {
             let mut field = self.own(LayerField::Trackball);
@@ -633,6 +716,8 @@ impl View<'_> {
             field
         };
         match open {
+            Open::Keyboard => self.keyboard(),
+            Open::Wled => self.wled(),
             Open::Part(id) => {
                 let of = |fields: &[PartField]| fields.iter().map(|field| self.part(id, *field)).collect();
                 use PartField::*;
@@ -649,7 +734,7 @@ impl View<'_> {
                 };
                 let is_changed = id.fields().iter().any(|field| self.is_changed(id, *field));
                 let reset = reset(is_changed, json!({"layer": name, "part": id.name()}), &[]);
-                Editor { title: words::part(id), sections, reset }
+                Editor { title: words::part(id), words: None, sections, reset, remove: None, uses: vec![] }
             }
             Open::Ball { is_left } => {
                 let (side, title) = if is_left { ("left", "Left trackball") } else { ("right", "Right trackball") };
@@ -658,7 +743,8 @@ impl View<'_> {
                     section("When either ball moves", vec![tab("", vec![only("automouse")])]),
                 ];
                 let at = place_json(&Place::Setting(name.clone(), LayerField::Trackball));
-                Editor { title: title.into(), sections, reset: reset(self.is_ball_changed(side), at, &[side]) }
+                let reset = reset(self.is_ball_changed(side), at, &[side]);
+                Editor { title: title.into(), words: None, sections, reset, remove: None, uses: vec![] }
             }
             Open::Layer => {
                 let own = |fields: &[LayerField]| fields.iter().map(|field| self.own(*field)).collect();
@@ -673,10 +759,16 @@ impl View<'_> {
                 ];
                 let theirs = |field: &LayerField| self.templates().and_then(|layer| layer.settings.get(*field));
                 let is_changed = LayerField::ALL.iter().any(|field| self.layer().settings.get(*field) != theirs(field));
+                let at = json!({"layer": name});
+                let edit = json!({"do": "remove", "at": at});
+                let remove = Removal { title: "Remove this layer".into(), edit, cannot: None };
                 Editor {
                     title: words::layer(self.layer()),
+                    words: None,
                     sections,
-                    reset: reset(is_changed, json!({"layer": name}), &[]),
+                    reset: reset(is_changed, at, &[]),
+                    remove: self.layer().when.is_app().then_some(remove),
+                    uses: vec![],
                 }
             }
         }
@@ -689,6 +781,7 @@ impl View<'_> {
                 |layer: &str| self.stack.look.setup.layer(layer).is_some_and(|one| one.when == When::Always);
             return match at {
                 Place::Part(layer, ..) if !is_bottom(layer) => "the layer below's".into(),
+                Place::Keyboard(field) if !settings::built_in(*field).is_null() => "the firmware's".into(),
                 _ => "nothing".into(),
             };
         };
@@ -697,7 +790,10 @@ impl View<'_> {
             Place::Setting(_, field) => all_said(&self.stack, &layer_shapes(*field), value),
             Place::When(_) => said(&self.stack, &Input::Matches, &value["match"]),
             Place::Layer(_) => "an app layer".into(),
-            Place::Keycode(_) | Place::Animation(_) | Place::File(_) => value.to_string(),
+            Place::Keycode(_) => crate::keycodes::said(self.stack.look, value),
+            Place::Keyboard(field) => all_said(&self.stack, &settings::shapes(*field), value),
+            Place::Template => device::template_title(&value["id"], &value["version"]),
+            Place::Animation(_) | Place::File(_) => value.to_string(),
         }
     }
 }

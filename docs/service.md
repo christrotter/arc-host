@@ -32,9 +32,11 @@ The design is in `plan.md`, "Saving". What a save does:
 2. The changes go in, or are all turned down if one of them can't.
 3. The edit shows at once, if it's 64 cells or fewer. `wire::memory` works out the cells.
 4. `layers.json` is written, `layers.bin` right after it, then `profiles.json`. Only what changed is.
-5. If that fails, the old files are put back and the edit is taken back.
+5. If the keyboard's own settings changed, they're written last, and the keyboard starts again to go by them. It can't type for a few seconds then.
+6. If that fails, the old files are put back and the edit is taken back.
 
 - **A save that needs both setup files leaves a note on the keyboard,** `arc-save.json`, until it's done. If the cable is pulled in between, the next computer finds the note and puts the old `layers.json` back.
+- **The note doesn't have the keyboard's own settings.** A cable that's pulled in the moment between the files and those (about 10 ms) leaves the files saved and the settings as they were. The app then still lists them as unsaved.
 - **An edit whose files never came is taken back,** a minute after the next computer sees it.
 - **Every 5 s the service checks** that the keyboard has what it should, and uses it.
 - **The computer keeps copies of the files,** so it doesn't read them each time. It uses one only if the keyboard says that it has exactly that file.
@@ -44,6 +46,7 @@ The design is in `plan.md`, "Saving". What a save does:
 - **The app in front:** macOS says when it changes. For Chrome, the site is read before anything is pushed, so its layer is the first one, and then every 100 ms while Chrome is in front.
 - **The service never makes macOS ask for a permission** until an app or the user asks for it (`allow` below). The local network is the exception, as nobody can ask about that one (`macos-permissions.md`).
 - **WLED's address is the one on the keyboard,** in the old host's settings there. The strip shows the keyboard in use only.
+- **How WLED is** comes from what it answered last: fine, a warning if it was slow or has just started again, or trouble with the reason.
 - **For WLED the newest wins.** One thread keeps what the strip should show and what it hasn't been told. What fails is tried again every second. Each second it also looks whether WLED has started again, or lost the meeting keys' colours.
 - **The meeting keys** are worked by the old host's helper, `arc-meeting`. It's started again if it ends. Without Accessibility it only finds a Google Meet.
 - **If a part fails, the whole program ends,** and macOS starts it again.
@@ -61,7 +64,8 @@ Both come from the firmware, and the old host has them too.
 |---|---|
 | `settings.json` | what `arc settings` shows |
 | `boards.json` | the keyboard that's picked, the last one in use, and the pedals' own keycodes |
-| `backups/<board>/` | the last 5 setups of each keyboard, for Restore |
+| `backups/<board>/` | the last 5 setups of each keyboard, for Restore. `keyboard.json` in there is made by the service, and has the keyboard's own settings |
+| `templates/` | each version of a template that a keyboard came with, to tell the user's changes from those of a later one |
 | `copies/` | files that keyboards have, by their crc |
 | `wled-awake.json` | what the strip showed before it went to sleep, while it sleeps |
 | `service.sock`, `service.lock` | the API, and that there's only one service |
@@ -80,13 +84,13 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 
 | `do` | With | Answers |
 |---|---|---|
-| `status` | | the boards, what's in front, WLED, the settings, what's allowed, the version |
+| `status` | | the boards, what's in front, WLED, the settings, what's allowed, the folder copies, where the logs are, the version |
 | `watch` | | the same. From then on this connection only carries events |
 | `setup` | `board` | the keyboard's `setup`, and the `problems` in it |
 | `check` | `board`, `changes` | the `problems` there would be. Nothing is saved |
-| `save` | `board`, `changes` | the same, once the keyboard has it |
+| `save` | `board`, `changes` | the same, once the keyboard has it. Like `check`, it says with `restarts` whether the keyboard starts again for it |
 | `pick` | `board`, or null | the boards |
-| `backups` | `board` | their `time` and `files` |
+| `backups` | `board` | their `time` and `files`, and how many `changes` each would make. That's null for one that can't be read |
 | `restore` | `board`, and `time` or `folder` | as `save` |
 | `settings` | `change`, if there's one | the settings: `folder`, `meetingKeys`, and `app` for whatever the app keeps there |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |
@@ -94,12 +98,15 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `about` | `board`, `changes`, `saved` | the keycodes, colours, animations and haptics to pick from |
 | `keycode` | `board`, and `text`, or `key` and `held` | the keycode for what the user typed or pressed |
 | `play` | `board`, `effect`, and maybe `half` | nothing. The keyboard plays that haptic |
+| `demo` | `board`, `on` | nothing. The keyboard goes through its animations until a key is pressed |
+| `wled` | `address` | how the WLED there is: `state` (`fine`, `warning` or `trouble`), `why`, and `words` about it. Nothing is saved |
 | `recent` | | the last 40 apps and sites that were in front |
 | `note` | `text` | nothing. It's in the log, as the app's |
 
-- **A board** is its id. `status` gives that and the serial.
-- **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way. `was` is what the app showed when the edit began.
-- **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}` or `{"ball": "left"}`. The answer is `Look` in `app/ui/src/types.ts`.
+- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `trouble`), `isDemo`, and `facts` to show about it.
+- **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way, `{"keyboard": NAME}` is one of the keyboard's own settings, and `{"template": true}` is what the setup was made from. `was` is what the app showed when the edit began.
+- **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}`, `{"ball": "left"}`, `"keyboard"` for its own settings or `"wled"`. With `keycode` instead it's the page of keycodes, and that one's editor. The answer is `Look` in `app/ui/src/types.ts`.
+- **Bringing back a backup and upgrading a template are edits too,** `restore` (with `time` or `folder`) and `upgrade` (with `take`: the places where the template wins over the user). What they change is unsaved until the user saves it.
 - **An unplugged keyboard still has a `look`,** if the service has read it since it started. Saving needs the keyboard.
 - **A save that's turned down** also has `refused`: which places, why, and for one that another computer changed, what's there `now`.
 - **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `front`, `meeting`, `wled`, `copies`, `settings`. An app that doesn't read them is dropped after 1,000.
@@ -115,7 +122,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 
 | | |
 |---|---|
-| without a board | `cargo run -p service --example pretend [FOLDER [CASE]]` runs the service on a pretend keyboard and pedals, and prints the `ARC_HOST_SOCKET` for `arc` and the app. `CASE` is a folder with a setup, like those in `crates/wire/tests/cases`. Typing `unplug keyboard` or `plug keyboard` does that, also with `pedals`, or `second` for another keyboard |
+| without a board | `cargo run -p service --example pretend [FOLDER [CASE]]` runs the service on a pretend keyboard and pedals, and prints the `ARC_HOST_SOCKET` for `arc` and the app. `CASE` is a folder with a setup, like those in `crates/wire/tests/cases`. Typing `unplug keyboard` or `plug keyboard` does that, also with `pedals`, or `second` for another keyboard. `press keyboard` presses a key. It asks this computer for real: `allow` brings up macOS's own question |
 | as an app | `tools/bundle-macos.sh` builds `target/bundle/Arc Host.app` with the app, the service and `arc`, signed. With `install` it goes to `~/Applications` |
 | on a bench board, beside the old app | `arc-service --only SERIAL`, from that app |
 
@@ -143,7 +150,7 @@ Changes made meanwhile are on the keyboard, and the old app then offers to bring
 
 The user checked the rest on theirs (2026-12-25): the pedals and WLED follow the layers, sleep and the screensaver, and the meeting keys.
 
-**Not checked on a real board yet:** a cable that's pulled out during a save.
+**Not checked on a real board yet:** a cable that's pulled out during a save, and from phase 4 a change to the keyboard's own settings, with its restart, and the demo.
 
 ## Different from the old host on purpose
 

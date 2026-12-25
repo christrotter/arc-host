@@ -1,8 +1,8 @@
 //! What everything is called in the app: parts, layers, keycodes, colours and haptics.
 
 use model::{
-    AppPlace, Colour, Device, Does, HapticEffect, Hs, Keycode, Layer, Lookup, Match, PartId, PartKind, Place,
-    QMK_COLOURS, Step, TapHold, When,
+    AppPlace, Colour, Device, Does, HapticEffect, Hs, Keycode, Layer, Lookup, Match, NamedKeycode, PartField, PartId,
+    PartKind, Place, QMK_COLOURS, Step, TapHold, When,
 };
 use serde::Serialize;
 
@@ -155,13 +155,16 @@ fn cap_of(name: &str) -> String {
 
 /// What a named keycode does, if a number doesn't say it.
 fn does(look: &Lookup, does: &Does, on: Device) -> Option<String> {
+    const NOTHING: &str = "Does nothing yet";
     // one of these inside another is only named, or two that have each other would never end
     let title = |k: &Keycode| match look.setup.keycodes.get(k.0.trim()) {
         Some(inner) if inner.does_on(look.os).is_behaviour() => cap_of(k.0.trim()),
         _ => keycode(look, k, on).title,
     };
     match does {
+        Does::Text(text) if text.is_empty() => Some(NOTHING.into()),
         Does::Text(text) => Some(format!("Types “{}”", text.replace('\n', "⏎"))),
+        Does::Macro(steps) if steps.is_empty() => Some(NOTHING.into()),
         Does::Macro(steps) => {
             let step = |step: &Step| match step {
                 Step::Text(text) => format!("types “{}”", text.replace('\n', "⏎")),
@@ -170,27 +173,48 @@ fn does(look: &Lookup, does: &Does, on: Device) -> Option<String> {
                 Step::Up(k) => format!("{} up", title(k)),
                 Step::Wait(ms) => format!("waits {ms} ms"),
             };
-            Some(steps.iter().map(step).collect::<Vec<_>>().join(", then "))
+            Some(upper_first(&steps.iter().map(step).collect::<Vec<_>>().join(", then ")))
         }
         Does::TapHold(TapHold { tap, hold, double_tap, tap_then_hold, .. }) => {
             let ways =
                 [(tap, "tapped"), (hold, "held"), (double_tap, "tapped twice"), (tap_then_hold, "tapped, then held")];
             let ways = ways.into_iter().filter_map(|(k, way)| {
                 let title = title(k.as_ref()?);
-                Some(format!("{} when {way}", title.trim_end_matches(" while it's held")))
+                let title = title.trim_end_matches(" while it's held").trim_end_matches(" held");
+                Some(format!("{title} when {way}"))
             });
-            Some(ways.collect::<Vec<_>>().join(", "))
+            let ways: Vec<_> = ways.collect();
+            Some(if ways.is_empty() { NOTHING.into() } else { ways.join(", ") })
         }
         _ => None,
     }
+}
+
+/// What a named keycode does, whatever it's called and whatever the setup has by its name.
+pub fn said_named(look: &Lookup, named: &NamedKeycode) -> String {
+    let what = named.does_on(look.os);
+    does(look, what, Device::Keyboard).unwrap_or_else(|| match what.expression() {
+        Ok(Some(expression)) => keycode(look, &Keycode(expression), Device::Keyboard).title,
+        Ok(None) => String::new(),
+        Err(why) => why,
+    })
 }
 
 /// What the firmware's list says about a keycode that its keymap says nothing about.
 const NOTHING_SAID: &str = "the keymap's own keycode";
 
 /// A keycode under a name of its own: the setup's, or one of the board's.
-fn named(look: &Lookup, name: &str, on: Device) -> Words {
-    let setups = look.setup.keycodes.get(name);
+pub fn named(look: &Lookup, name: &str, on: Device) -> Words {
+    named_as(look, name, look.setup.keycodes.get(name), on)
+}
+
+/// What a keycode would be called if the setup had no words for it.
+pub fn unnamed(look: &Lookup, name: &str) -> String {
+    let setups = look.setup.keycodes.get(name).map(|named| NamedKeycode { detail: None, ..named.clone() });
+    named_as(look, name, setups.as_ref(), Device::Keyboard).title
+}
+
+fn named_as(look: &Lookup, name: &str, setups: Option<&NamedKeycode>, on: Device) -> Words {
     let stands_for = look.keycode(&Keycode(name.into()), on).ok().filter(|number| *number < 0x7E00);
     let stands_for = stands_for.map(|found| number(look, found, on));
     // or it says only how it's defined, which can be said better
@@ -302,6 +326,22 @@ pub fn matched(one: &Match) -> String {
     }
 }
 
+/// Where a keycode is used.
+pub fn used_at(look: &Lookup, at: &Place) -> String {
+    match at {
+        Place::Part(layer, id, field) => {
+            let turned = match field {
+                PartField::Ccw => " turned ⟲",
+                PartField::Cw => " turned ⟳",
+                _ => "",
+            };
+            format!("{}, {}{turned}", layer_named(look, layer), lower_first(&part(*id)))
+        }
+        Place::Keycode(name) => name.clone(),
+        _ => place(look, at),
+    }
+}
+
 /// Where a problem or a change is.
 pub fn place(look: &Lookup, at: &Place) -> String {
     let on = |name: &str| match &look.setup.app_place {
@@ -309,7 +349,7 @@ pub fn place(look: &Lookup, at: &Place) -> String {
         _ => layer_named(look, name),
     };
     match at {
-        Place::Keycode(name) => format!("keycode {name}"),
+        Place::Keycode(name) => format!("Keycode {name}"),
         Place::Animation(name) => format!("animation {name}"),
         Place::Layer(name) => on(name),
         Place::When(name) => format!("{}, when it's on", on(name)),
@@ -320,6 +360,8 @@ pub fn place(look: &Lookup, at: &Place) -> String {
             let field = crate::editor::title(*field);
             format!("{}, {}: {}", on(name), lower_first(&part(*id)), lower_first(field))
         }
+        Place::Keyboard(field) => crate::settings::title(*field).into(),
+        Place::Template => "Template".into(),
         Place::File(what) => what.clone(),
     }
 }

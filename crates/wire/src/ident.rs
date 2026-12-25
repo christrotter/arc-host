@@ -1,0 +1,95 @@
+//! `_IDENT` (`0x12`): what a board is and what its firmware can do. In the firmware's `ident.md`.
+
+use crate::packet::{Kind, Packet, answers, packet, u16_at};
+
+const REQUEST: u8 = 1;
+const FORMAT: u8 = 1;
+const FEATURES: usize = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Product {
+    Keyboard,
+    Pedals,
+}
+
+/// What a board's firmware can do. Each has a version of its own, which only goes up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feature {
+    /// app layers
+    Profiles,
+    /// it lists its own keycodes
+    Keycodes,
+    Files,
+    Layers,
+    FirmwareInfo,
+    FirmwareSettings,
+    FirmwareBoot,
+    FlashOther,
+    Meeting,
+    Palette,
+    Clock,
+    Wled,
+    WledSleep,
+    FlashRun,
+    PedalLayers,
+    LayerState,
+    Telemetry,
+    Demo,
+    Haptic,
+    Inactive,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ident {
+    pub product: Product,
+    pub version: [u8; 3],
+    /// about the half that's plugged in
+    pub is_master: bool,
+    pub is_left: bool,
+    /// by [`Feature`]
+    versions: Vec<u8>,
+}
+
+impl Product {
+    /// The oldest firmware that this works with.
+    pub fn oldest(self) -> [u8; 3] {
+        match self {
+            Product::Keyboard => [5, 48, 0],
+            Product::Pedals => [1, 8, 0],
+        }
+    }
+}
+
+pub fn ask(id: u16) -> Packet {
+    packet(Kind::Ident, REQUEST, id, &[])
+}
+
+impl Ident {
+    /// `None` if it isn't an answer to this request, or from something that isn't ours.
+    pub fn read(reply: &Packet, id: u16) -> Option<Ident> {
+        if !answers(reply, Kind::Ident, REQUEST, id) || reply[6] != FORMAT {
+            return None;
+        }
+        let product = match u16_at(reply, 0) {
+            0xF022 => Product::Keyboard,
+            0xF001 => Product::Pedals,
+            _ => return None,
+        };
+        Some(Ident {
+            product,
+            version: [reply[7], reply[8], reply[9]],
+            is_master: reply[10] & 1 != 0,
+            is_left: reply[10] & 2 != 0,
+            versions: reply[FEATURES..].iter().take(reply[11] as usize).copied().collect(),
+        })
+    }
+
+    /// The feature's version; 0 if the board doesn't have it.
+    pub fn feature(&self, feature: Feature) -> u8 {
+        self.versions.get(feature as usize).copied().unwrap_or(0)
+    }
+
+    pub fn is_too_old(&self) -> bool {
+        self.version < self.product.oldest()
+    }
+}

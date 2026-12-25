@@ -1,0 +1,100 @@
+/// A layer's trackball settings. What it leaves out comes from the layer below, then from the keyboard's own settings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trackball {
+    pub right: Ball,
+    pub left: Ball,
+    pub automouse: Automouse,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ball {
+    pub mode: Option<BallMode>,
+    /// 100-12,000 in steps of 100
+    pub cpi: Option<u32>,
+    /// how far the ball turns for one scroll step, 1-64
+    pub divisor: Option<u32>,
+    pub invert_x: Option<bool>,
+    pub invert_y: Option<bool>,
+    pub swap_xy: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BallMode {
+    Pointer,
+    Scroll,
+    Off,
+}
+
+/// The mouse layer coming on by itself when a ball moves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Automouse {
+    pub on: Option<bool>,
+    /// 100-10,000 ms
+    pub timeout: Option<u32>,
+}
+
+impl BallMode {
+    pub const ALL: [(&'static str, BallMode); 3] =
+        [("pointer", BallMode::Pointer), ("scroll", BallMode::Scroll), ("off", BallMode::Off)];
+}
+
+/// The settings as the keyboard has them: the right ball's six, the left's six, then the automouse's two.
+pub type TrackballNumbers = [Option<u16>; 14];
+
+impl Trackball {
+    pub fn numbers(&self) -> Result<TrackballNumbers, String> {
+        let mut out = [None; 14];
+        for (side, ball) in [("right", &self.right), ("left", &self.left)].into_iter().enumerate() {
+            let (name, Ball { mode, cpi, divisor, invert_x, invert_y, swap_xy }) = ball;
+            out[side * 6..side * 6 + 6].copy_from_slice(&[
+                mode.map(|m| m as u16),
+                within(*cpi, 100, 12_000, name, "cpi")?.map(|n| n / 100),
+                within(*divisor, 1, 64, name, "divisor")?,
+                invert_x.map(u16::from),
+                invert_y.map(u16::from),
+                swap_xy.map(u16::from),
+            ]);
+            if cpi.is_some_and(|n| n % 100 != 0) {
+                return Err(format!("{name} cpi: goes in steps of 100"));
+            }
+        }
+        let Automouse { on, timeout } = &self.automouse;
+        out[12] = on.map(u16::from);
+        out[13] = within(*timeout, 100, 10_000, "automouse", "timeout")?;
+        Ok(out)
+    }
+}
+
+fn within(value: Option<u32>, low: u32, high: u32, part: &str, field: &str) -> Result<Option<u16>, String> {
+    match value {
+        Some(n) if !(low..=high).contains(&n) => Err(format!("{part} {field}: {n} isn't {low}-{high}")),
+        other => Ok(other.map(|n| n as u16)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_in_the_keyboards_order() {
+        assert_eq!(Trackball::default().numbers(), Ok([None; 14]));
+        let all = Trackball {
+            right: Ball { mode: Some(BallMode::Scroll), cpi: Some(1600), divisor: Some(64), ..Default::default() },
+            left: Ball { mode: Some(BallMode::Off), swap_xy: Some(true), invert_y: Some(false), ..Default::default() },
+            automouse: Automouse { on: Some(false), timeout: Some(650) },
+        };
+        let n = |v| Some(v);
+        assert_eq!(
+            all.numbers(),
+            Ok([n(1), n(16), n(64), None, None, None, n(2), None, None, None, n(0), n(1), n(0), n(650)])
+        );
+    }
+
+    #[test]
+    fn out_of_range() {
+        let right = |ball| Trackball { right: ball, ..Default::default() }.numbers().unwrap_err();
+        assert_eq!(right(Ball { cpi: Some(1650), ..Default::default() }), "right cpi: goes in steps of 100");
+        assert_eq!(right(Ball { divisor: Some(65), ..Default::default() }), "right divisor: 65 isn't 1-64");
+    }
+}

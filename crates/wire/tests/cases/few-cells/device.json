@@ -1,0 +1,47 @@
+{
+  "keyboard": {
+    "layout_id": 2099970292,
+    "layers": [
+      {
+        "name": "_QWERTY",
+        "host": false
+      },
+      {
+        "name": "_APP",
+        "host": true
+      },
+      {
+        "name": "_MOUSE",
+        "host": false
+      },
+      {
+        "name": "_SYMBOLS",
+        "host": false
+      },
+      {
+        "name": "_NAV",
+        "host": false
+      },
+      {
+        "name": "_RECT",
+        "host": false
+      },
+      {
+        "name": "_MGMT",
+        "host": false
+      }
+    ],
+    "keycodes": {
+      "FLIP_WIN": 32320,
+      "LOCK_BALL": 32321,
+      "SHOW_INFO": 32322
+    }
+  },
+  "pedals": {
+    "layout_id": 2617597822,
+    "keycodes": {
+      "PD_LAYER": 32320,
+      "PD_TEST": 32321
+    }
+  }
+}

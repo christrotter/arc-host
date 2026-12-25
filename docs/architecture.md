@@ -1,6 +1,6 @@
 # Architecture
 
-The proposed design from `plan.md`, as one picture. Nothing here is built yet. If this page and `plan.md` disagree, `plan.md` wins.
+The design from `plan.md`, as one picture. The core is built (`core.md`), the rest isn't yet. If this page and `plan.md` disagree, `plan.md` wins.
 
 ```mermaid
 flowchart TB

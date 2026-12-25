@@ -1,0 +1,129 @@
+{
+  "profiles": {
+    "Drift": {
+      "colour": [
+        255,
+        255
+      ],
+      "match": [],
+      "slots": {
+        "L_R3_C2": {
+          "keycode": "TG(0)"
+        },
+        "L_R3_C3": {
+          "led": "WHITE"
+        },
+        "L_THUMB_5": {
+          "haptic": {
+            "when": "release"
+          }
+        },
+        "PEDAL_R_LEFT": {
+          "led": [
+            0,
+            0
+          ]
+        },
+        "R_R4_C4": {
+          "keycode": "FLIP_WIN"
+        }
+      },
+      "trackball": {
+        "left": {
+          "divisor": 32,
+          "invertY": false,
+          "swapXY": false
+        },
+        "right": {
+          "mode": "pointer"
+        }
+      }
+    },
+    "Grove": {
+      "match": [
+        {
+          "bundleId": "com.example.atlas"
+        },
+        {
+          "domain": "mail.example.org"
+        }
+      ],
+      "slots": {
+        "L_R4_C5": {
+          "keycode": "OSM(MOD_LGUI)"
+        },
+        "L_THUMB_4": {
+          "haptic": {
+            "effect": "TRANSITION_RAMP_UP_MEDIUM_SMOOTH_1_100",
+            "when": "release"
+          }
+        },
+        "L_TOP_UPPER": {
+          "turn": "meter"
+        },
+        "R_R1_C1": {
+          "keycode": "KC_1"
+        },
+        "R_R2_C2": {
+          "led": "GOLD"
+        },
+        "R_R3_C3": {
+          "keycode": "KC_5"
+        },
+        "R_THUMB_1": {
+          "led": [
+            254,
+            255
+          ]
+        },
+        "R_TOP_LOWER": {
+          "cwHaptic": "TRANSITION_RAMP_UP_SHORT_SMOOTH_2_50"
+        },
+        "R_TOP_UPPER": {
+          "label": "volume"
+        }
+      }
+    },
+    "Éclair": {
+      "colour": [
+        254,
+        255
+      ],
+      "label": "ünï",
+      "match": [],
+      "shortcutsUrl": "https://example.com/keys?a=1&b=/2",
+      "slots": {
+        "L_DPAD_UP": {
+          "led": "GOLD"
+        },
+        "L_R1_C2": {
+          "keycode": "KEY451"
+        },
+        "R_DPAD_RIGHT": {
+          "led": [
+            228,
+            192
+          ]
+        },
+        "R_R1_C4": {
+          "haptic": {
+            "effect": "SHORT_DOUBLE_CLICK_STRONG_1_100",
+            "when": "both"
+          }
+        },
+        "R_R2_C1": {
+          "haptic": {
+            "when": "press"
+          }
+        },
+        "R_R3_C4": {
+          "keycode": "MT(MOD_LCTL | MOD_LSFT, KC_A)"
+        },
+        "R_RING": {
+          "cw": "KEY451"
+        }
+      }
+    }
+  },
+  "version": 1
+}

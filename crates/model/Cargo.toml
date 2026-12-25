@@ -1,0 +1,13 @@
+[package]
+name = "model"
+description = "A keyboard's setup: layers, parts, keycodes, and what their names mean"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -39,7 +39,7 @@ The same workflow as the other mk22 repos, with the same skills (`/idea`, `/ok-w
 ## Working here
 
 - Don't commit or push unless asked.
-- Treat the repo as public: no certificates or keys, no copies of the user's real layers, app layers or settings, no board serials. Test files are made up, or cleaned of text keycodes and names.
+- Treat the repo as public: no certificates or keys, no copies of the user's real layers, app layers or settings, no board serials. Test files are made up, or cleaned of text keycodes and names. `tools/check-private.py` looks for them: run it before a commit.
 - Build outputs are temporary files, never committed.
 - Code taken from qmk-hid-host may come from its upstream (MIT, Evgenii Vilkov): keep that notice with it.
 - Diagnostics go to a file at a known path, in a format that can be parsed, so the user never has to copy screen output. The screen shows one line per job.

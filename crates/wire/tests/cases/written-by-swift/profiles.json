@@ -1,0 +1,213 @@
+{
+  "profiles" : {
+    "Atlas" : {
+      "match" : [
+
+      ],
+      "slots" : {
+        "L_DPAD_RIGHT" : {
+          "haptic" : "TRANSITION_RAMP_UP_MEDIUM_SHARP_1_100"
+        },
+        "L_PADDLE_2" : {
+          "keycode" : "KC_G"
+        },
+        "L_PANEL_SURROUND" : {
+          "led" : "springgreen"
+        },
+        "L_R1_C1" : {
+          "haptic" : "STRONG_CLICK_4_30"
+        },
+        "L_R1_C2" : {
+          "keycode" : "LCTL(LSFT(KC_A))"
+        },
+        "L_R1_C4" : {
+          "keycode" : "a_830"
+        },
+        "L_R1_C5" : {
+          "haptic" : {
+            "effect" : "TRANSITION_RAMP_DOWN_SHORT_SHARP_2_50",
+            "when" : "both"
+          }
+        },
+        "L_R2_C1" : {
+          "led" : [
+            138,
+            187
+          ]
+        },
+        "L_R2_C3" : {
+          "haptic" : {
+            "when" : "release"
+          }
+        },
+        "L_R2_C5" : {
+          "led" : [
+            0,
+            0
+          ]
+        },
+        "L_R2_C6" : {
+          "led" : [
+            99,
+            36
+          ]
+        },
+        "L_R3_C1" : {
+          "haptic" : "TRIPLE_CLICK_100"
+        },
+        "L_R3_C3" : {
+          "haptic" : {
+            "effect" : "SOFT_BUMP_30",
+            "when" : "both"
+          }
+        },
+        "L_R4_C2" : {
+          "keycode" : "a_512"
+        },
+        "L_RING" : {
+          "ccw" : "SHOW_INFO",
+          "led" : [
+            0,
+            0
+          ]
+        },
+        "L_THUMB_2" : {
+          "haptic" : "TRANSITION_RAMP_DOWN_MEDIUM_SMOOTH_2_100"
+        },
+        "L_THUMB_4" : {
+          "led" : [
+            84,
+            182
+          ]
+        },
+        "L_THUMB_5" : {
+          "keycode" : "HYPR(KC_NO)"
+        },
+        "L_TOP_LOWER" : {
+          "cwLed" : "BLUE"
+        },
+        "L_TOP_UPPER" : {
+          "cw" : "LGUI(KC_A)",
+          "cwLed" : [
+            16,
+            175
+          ],
+          "led" : "RED"
+        },
+        "PEDAL_L_RIGHT" : {
+          "led" : "GOLD"
+        },
+        "PEDAL_L_TOE" : {
+          "led" : [
+            254,
+            255
+          ]
+        },
+        "PEDAL_R_BALL" : {
+          "keycode" : "MT(MOD_LCTL | MOD_LSFT, KC_D)"
+        },
+        "PEDAL_R_LEFT" : {
+          "led" : "WHITE"
+        },
+        "PEDAL_R_RIGHT" : {
+          "keycode" : "MO(4)"
+        },
+        "R_DPAD_DOWN" : {
+          "keycode" : "x_X389",
+          "led" : [
+            254,
+            255
+          ]
+        },
+        "R_DPAD_UP" : {
+          "haptic" : {
+            "effect" : "PULSING_STRONG_2_60",
+            "when" : "press"
+          }
+        },
+        "R_PADDLE_1" : {
+          "keycode" : "OSM(MOD_LGUI)"
+        },
+        "R_R1_C1" : {
+          "keycode" : "64"
+        },
+        "R_R1_C3" : {
+          "keycode" : "KC_D"
+        },
+        "R_R1_C4" : {
+          "haptic" : "TRANSITION_RAMP_UP_MEDIUM_SHARP_1_100"
+        },
+        "R_R1_C5" : {
+          "haptic" : "SHARP_CLICK_100",
+          "led" : [
+            123,
+            65
+          ]
+        },
+        "R_R3_C2" : {
+          "haptic" : {
+            "when" : "release"
+          }
+        },
+        "R_R3_C4" : {
+          "keycode" : "a_245"
+        },
+        "R_R3_C6" : {
+          "haptic" : {
+            "when" : "both"
+          }
+        },
+        "R_R4_C4" : {
+          "led" : [
+            254,
+            255
+          ]
+        },
+        "R_R4_C5" : {
+          "haptic" : {
+            "when" : "both"
+          }
+        },
+        "R_R4_C6" : {
+          "haptic" : {
+            "when" : "release"
+          }
+        },
+        "R_RING" : {
+          "ccwHaptic" : "SHARP_CLICK_100",
+          "cwLed" : [
+            175,
+            163
+          ]
+        },
+        "R_THUMB_2" : {
+          "keycode" : "KC_H",
+          "led" : [
+            254,
+            255
+          ]
+        },
+        "R_THUMB_5" : {
+          "haptic" : {
+            "effect" : "TRANSITION_RAMP_UP_SHORT_SMOOTH_2_100",
+            "when" : "both"
+          }
+        },
+        "R_TOP_UPPER" : {
+          "ccwHaptic" : "SMOOTH_HUM_4_20"
+        }
+      },
+      "trackball" : {
+        "left" : {
+          "divisor" : 15,
+          "mode" : "pointer"
+        },
+        "right" : {
+          "cpi" : 11300,
+          "swapXY" : false
+        }
+      }
+    }
+  },
+  "version" : 1
+}

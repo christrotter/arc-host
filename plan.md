@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. Nothing is built yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. Only the core is built so far, and nothing here talks to a keyboard yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -17,8 +17,8 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | Phase | State |
 |---|---|
 | 0. Spikes | done 2026-12-24 |
-| 1. Core | next |
-| 2. Service | |
+| 1. Core | done 2026-12-24 |
+| 2. Service | next |
 | 3. Keyboard page | |
 | 4. Rest of the app | |
 | 5. Flashing | |
@@ -145,14 +145,15 @@ Rust is installed (Homebrew, 1.100). Tauri is at 2.13.1, which needs 1.92 or new
 
 ### 1. Core
 
-`model` and `wire`, the keycode table, and an importer for the current files. No I/O, so all of it is tested without a keyboard.
+`model` and `wire`, the keycode table, and reading and writing the current files. No I/O, so all of it is tested without a keyboard. Its rules, its tests and what it does differently from the old host on purpose are in `docs/core.md`.
 
-- Read and write the on-keyboard files as they are now: `layers.json`, `profiles.json`, `layers.bin` (format 4) and the names and factory files. Keep fields the new model doesn't use, `homeBase` included, because the old host still reads these files.
+- It reads and writes the on-keyboard files as they are now: `layers.json`, `profiles.json`, `layers.bin` (format 4) and the names and factory files. Fields the new model doesn't use stay, `homeBase` included, because the old host still reads these files.
 - The new model sits above them. `layers.json` and `profiles.json` become one list of layers when read, and are split again when written.
-- Support keyboard firmware 5.48 and later and pedals 1.8 and later only. Leave out the layers overlay, the older `layers.bin` formats and everything for firmware without `_IDENT`.
-- Make reference outputs once with a throwaway test in a copy of qmk-hid-host, outside both repos: its `layers.bin` and its packets for every profile, from the same input files.
+- It supports keyboard firmware 5.48 and later and pedals 1.8 and later only. The layers overlay, the older `layers.bin` formats and everything for firmware without `_IDENT` are left out.
+- It also makes and reads the packets for live edits, the pedals' block, files on the keyboard and `_IDENT`.
+- What it makes is compared with what a copy of the old host makes from the same files. That test lives outside both repos, in `~/git/arc-host-spikes/reference`, because it uses real files. Run it after a change to `wire`, until phase 6.
 
-**Done when** the user's real files go in and come out byte-identical, `layers.bin` and every profile's packets match the old host's, and the every-field-on-every-layer test passes. **The user** checks nothing.
+**Done when** the user's real files go in and come out byte-identical, `layers.bin` and every profile's packets match the old host's, and the every-field-on-every-layer test passes: done. Over 2,000 made-up setups match as well, and every older version of the user's files on this Mac also comes out as it went in. **The user** checks nothing.
 
 ### 2. Service
 
@@ -162,6 +163,9 @@ Board sessions, focused app, pushing app layers, saving, clock, heartbeat, the p
 - App data goes in `~/Library/Application Support/arc-host`. The old folder, `~/Documents/qmk-hid-host`, is only read, for the import.
 - The service doesn't open a keyboard while the old host is running: two hosts would both push to it.
 - Port `savetest` to the command line early. It's the check for the scan rate.
+- The boards are given what the written files say when they're read back, never the edited setup (`docs/core.md`, "Rules").
+- The pretend keyboard keeps its layers in `wire::memory`, which works as the firmware's own code does. The live edits are made with the same code.
+- Compare the keyboard's layout id in the pedals' reply with the keyboard's own. The pedals also go on using a block that was made for another keyboard.
 - macOS starts the service, and its program sits next to the app's inside the app. Where it goes, what needs a permission and when to ask are in `docs/macos-permissions.md`.
 - Read Chrome's site with Apple Events sent by the service. It takes about 40 ms, so the site's layer can be the first one pushed.
 - Nothing essential uses Accessibility. Only the meeting keys for Zoom, Teams and Slack, and reading an app's shortcuts, need it, and macOS 27.3 makes it harder to give. Without it, those two are off and the app says so.
@@ -175,6 +179,7 @@ The board view, the one layer list, the key editor, the app picker (crosshair, r
 
 - Themes are data files: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. Start with System, 8-bit and Keyboard palette. A new theme is a new file with no code.
 - Carry over what works: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
+- Offer white as numbers, never as the name `WHITE`: by name it shows the base effect (`docs/core.md`, "Led numbers that aren't a colour").
 - Start the board from phase 0's `board.js` (`docs/board-view.md`).
 - Closing the window hides it. Opening it again then takes under 0.1 s, where a launch takes 0.45 s with only the board in it.
 
@@ -202,6 +207,7 @@ An installable app with the service, start at login, and updates. The second Mac
 
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
+- Once the old host is gone from both Macs, take out what's there only for it: `grep -rni "old host" crates/*/src` finds it.
 
 **Done when** both Macs run it, the second-Mac saving test passes, and the old app is uninstalled from both. **The user** installs on both.
 
@@ -283,6 +289,7 @@ Faults in arc-host itself go in this repo's `issues.md`. These are from the old 
 | 19 | switching to Chrome shows Chrome's layer, then the site's | read the site before the first push |
 | 8 | the keyboard shows "connected" while the host's parts are stuck | the heartbeat depends on the parts being alive |
 | 54, 33 | flashing decided from stale information, and gave the wrong advice after a failure | ask both halves fresh; word each failure by whether anything was written |
+| none, found in phase 1 | one bad value on an app layer's key drops the rest of that key; a label or colour that's taken away stays; a removed animation shows until the files are saved | leave out only what can't be used, and say so; the keyboard shows what the files say. All of them are in `docs/core.md` |
 
 ## Still to decide
 
@@ -290,6 +297,7 @@ Faults in arc-host itself go in this repo's `issues.md`. These are from the old 
 |---|---|
 | Where released firmware builds are published. QMK is GPL, so each needs a link to its source | phase 5 |
 | Whether reading an app's shortcuts is worth its permission. From macOS 27.3 the user has to add each app to be read | phase 3 |
+| Whether an led named `WHITE` should become a real white. It shows the base effect today, and one of the user's app layers has one | phase 3 |
 | How the second Mac gets the app: a signed package, or built there as today | phase 6 |
 | Whether the browser extension also replaces AppleScript on macOS | Windows |
 

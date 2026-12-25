@@ -1,6 +1,6 @@
 # Data model
 
-The proposed model for `crates/model`. Nothing is built yet, so the type and field names can change. The file formats are the ones the keyboard has today (firmware 5.48.1) and stay as they are until phase 7. If this page and `plan.md` disagree, `plan.md` wins.
+The model in `crates/model`. "The setup" and its files are built (phase 1), and there the code wins over this page. "Boards, saves and backups" is a proposal for phase 2. The file formats are the ones the keyboard has today (firmware 5.48.1) and stay as they are until phase 7. How files and packets are made from the model is in `core.md`.
 
 ## The setup
 
@@ -12,7 +12,8 @@ classDiagram
 
     class Setup {
         template: id, version
-        other fields, kept as read
+        app layers' place: label, colour
+        unread: what couldn't be read
     }
     class Layer {
         name
@@ -44,9 +45,8 @@ classDiagram
     }
     class Field {
         <<one of>>
-        Inherit
-        Off
-        Set to a value
+        nothing: the layer below's
+        a value
     }
     class Keycode {
         name
@@ -61,7 +61,7 @@ classDiagram
         colour, colour2
     }
 
-    Setup "1" *-- "1..*" Layer : in stack order
+    Setup "1" *-- "1..*" Layer : by name
     Setup "1" *-- "*" Keycode
     Setup "1" *-- "*" Preset
     Layer "1" *-- "1" When
@@ -75,9 +75,9 @@ classDiagram
 ```
 
 - **A base layer and an app layer are the same type.** Only `When` differs.
-- **The app shows a base layer's `When` but doesn't edit it.** It follows from which keys turn the layer on, and from the automouse for the mouse layer. An app layer's is edited, as its list of apps and sites.
-- **Every setting is a `Field`.** `Inherit` falls through to the layer below, and past the bottom layer to the keyboard's global setting. Reset is a different thing: it puts back the template's value.
-- **Layers are in stack order, higher wins.** All app layers share one place, just above the bottom layer, and at most one is on. A site match beats an app match.
+- **The app shows a base layer's `When` but doesn't edit it.** It follows from which keys turn the layer on, and from the automouse for the mouse layer. An app layer's is edited: its list of apps and sites, and the page with the app's shortcuts.
+- **A setting that a layer leaves out is the layer below's,** and past the bottom layer the keyboard's global setting. A pedal's is then what's built into the pedals. An led can also be off, or show the base effect. Reset is a different thing: it puts back the template's value.
+- **A higher layer wins, and the keyboard says which is higher.** The order is part of its firmware, and the files list the layers in another one. All app layers share one place, just above the bottom layer, and at most one is on. A site match beats an app match.
 - **Keycodes and presets are used by name.** Their numbers are worked out when packets are made, because they change with the firmware and the file.
 
 ### What each kind of part has
@@ -164,17 +164,17 @@ classDiagram
 | Keycodes, presets | `keycodes`, `animations` | none: they use the ones in `layers.json` |
 
 - **`_APP` in `layers.json`** (`"host": true`) isn't a layer in the model. It marks the app layers' place in the stack, and its label and colour are kept with the setup.
-- **The model has to remember how `Inherit` was written,** as a transparent cell or a missing part. Otherwise phase 1's byte-identical check fails.
+- **How "the layer below's" was written stays in the file's own document,** not in the model: a transparent cell or a missing part. So do fields that this version doesn't know. See "Rules" in `core.md`.
+- **A colour or keycode can go by any name on any layer.** The firmware's names count first, then QMK's. Until phase 6 a name that the old host doesn't know in that file is written as its numbers.
 - **Not in the setup, because it's worked out from it:** `layers.bin`, the profile packets and the pedals' layer block.
 - **Only read:** `layers-factory.json` (the template Reset uses) and `layer-names.json`.
 
-## Gaps to declare
+## Gaps
 
-Found while writing this page, from the docs and the old host's code. They're a start on phase 1's gaps table, not the whole of it.
+What today's firmware or its files can't do for a layer is in one table, `GAPS` in `crates/wire/src/gaps.rs`: for which layers, what, and why. The app shows the reason next to the setting, and closing them is phase 7's work list. The ones that a user is most likely to meet:
 
-| Gap | Today |
+| Layers | Can't be done |
 |---|---|
-| An app layer's led can't be off | the profile push has a colour or "no override", with no value for off |
-| An app layer can use fewer presets | 8 per app layer, 32 for the base layers together |
-| Colour names differ | a base layer takes the names in `layer-names.json`, an app layer only QMK's own |
-| An encoder's name ("volume") and an app's shortcuts page | only in `profiles.json`. `layers.json` has no field for either |
+| App layers | an encoder's or a pedal's leds off; more than 8 different animations (the other layers share 32) |
+| Base layers | a name for what an encoder does; a new layer, or another order |
+| Every layer | a text, a macro or a tap / hold on a pedal; white by its name on a key, which shows the base effect |

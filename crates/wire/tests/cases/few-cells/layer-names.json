@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "layers": [
+    {"name": "_QWERTY"},
+    {"name": "_MOUSE"},
+    {"name": "_SYMBOLS"},
+    {"name": "_NAV"},
+    {"name": "_RECT"},
+    {"name": "_APP", "host": true},
+    {"name": "_MGMT"}
+  ],
+  "colours": [
+    {"name": "___t___", "values": [255, 255]},
+    {"name": "___o___", "values": [254, 255]},
+    {"name": "___b___", "values": [0, 0]},
+    {"name": "___n___", "values": [0, 0, 0]},
+    {"name": "RED", "values": [0, 255, 200]},
+    {"name": "GREEN", "values": [85, 255, 200]},
+    {"name": "BLUE", "values": [170, 255, 200]},
+    {"name": "PURPLE", "values": [191, 255]},
+    {"name": "YELLOW", "values": [43, 255, 90]},
+    {"name": "GOLD", "values": [36, 255, 180]},
+    {"name": "MOSS", "values": [70, 180, 120]},
+    {"name": "DUSK", "values": [200, 90, 160]},
+    {"name": "COAL", "values": [0, 0, 0]}
+  ],
+  "keycodes": [
+    {"name": "FLIP_WIN", "detail": "what FLIP_WIN does"},
+    {"name": "LOCK_BALL", "detail": "what LOCK_BALL does"},
+    {"name": "SHOW_INFO", "detail": "what SHOW_INFO does"}
+  ],
+  "defines": {
+    "TAB_L": "LGUI(LSFT(KC_LBRC))",
+    "TAB_R": "LGUI(LSFT(KC_RBRC))",
+    "NAV_HOLD": "MO(_NAV)",
+    "UNDO_IT": "LGUI(KC_Z)",
+    "MAIN_LAYER": "TO(_QWERTY)"
+  },
+  "encoders": [
+    {"slot": "L_TOP_LOWER", "still": [170, 200, 90], "up": [85, 255, 200], "down": [0, 255, 200]},
+    {"slot": "L_TOP_UPPER", "still": [170, 200, 90], "up": [85, 255, 200], "down": [0, 255, 200]},
+    {"slot": "L_RING", "still": [170, 200, 90], "up": [85, 255, 200], "down": [0, 255, 200]},
+    {"slot": "R_TOP_LOWER", "still": [170, 200, 90], "up": [85, 255, 200], "down": [0, 255, 200]},
+    {"slot": "R_TOP_UPPER", "still": [170, 200, 90], "up": [85, 255, 200], "down": [0, 255, 200]},
+    {"slot": "R_RING", "still": [170, 200, 90], "up": [85, 255, 200], "down": [0, 255, 200]}
+  ]
+}

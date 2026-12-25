@@ -1,0 +1,463 @@
+{
+  "profiles": {
+    "Atlas": {
+      "animation": {
+        "preset": "breathe",
+        "targets": [
+          "wled",
+          "fin"
+        ]
+      },
+      "colour": [
+        254,
+        255
+      ],
+      "match": [],
+      "slots": {
+        "L_DPAD_LEFT": {
+          "anim": "slow_10"
+        },
+        "L_DPAD_RIGHT": {
+          "haptic": "TRANSITION_RAMP_DOWN_LONG_SMOOTH_1_100",
+          "keycode": "LOCK_BALL"
+        },
+        "L_DPAD_UP": {
+          "led": [
+            254,
+            255
+          ]
+        },
+        "L_R1_C3": {
+          "anim": "slow_2"
+        },
+        "L_R2_C4": {
+          "keycode": "FLIP_WIN"
+        },
+        "L_R3_C2": {
+          "anim": "works",
+          "haptic": "TRANSITION_RAMP_UP_SHORT_SHARP_1_50",
+          "led": [
+            69,
+            107
+          ]
+        },
+        "L_R3_C3": {
+          "anim": {
+            "colour2": [
+              0,
+              0
+            ],
+            "preset": "slow_10"
+          },
+          "haptic": "SHORT_DOUBLE_CLICK_MEDIUM_3_60",
+          "led": "WHITE"
+        },
+        "L_R3_C6": {
+          "led": [
+            84,
+            171
+          ]
+        },
+        "L_R4_C3": {
+          "keycode": "SHOW_INFO"
+        },
+        "L_R4_C5": {
+          "anim": "breathe",
+          "led": [
+            89,
+            150
+          ]
+        },
+        "L_R4_C6": {
+          "led": [
+            0,
+            0
+          ]
+        },
+        "L_RING": {
+          "ccw": "OSM(MOD_LGUI)",
+          "ccwHaptic": "TRANSITION_RAMP_UP_LONG_SMOOTH_1_100",
+          "turn": "meter"
+        },
+        "L_THUMB_1": {
+          "haptic": {
+            "effect": "LONG_DOUBLE_SHARP_TICK_3_60",
+            "when": "press"
+          }
+        },
+        "L_THUMB_2": {
+          "keycode": "LGUI(KC_C)"
+        },
+        "L_THUMB_3": {
+          "keycode": "FLIP_WIN"
+        },
+        "L_TOP_LOWER": {
+          "cwLed": "YELLOW",
+          "label": "volume"
+        },
+        "PEDAL_L_BALL": {
+          "keycode": "KC_F3"
+        },
+        "PEDAL_L_LEFT": {
+          "anim": "slow_2",
+          "keycode": "TG(6)",
+          "led": "Turquoise"
+        },
+        "PEDAL_L_RIGHT": {
+          "keycode": "KC_1",
+          "led": [
+            228,
+            220
+          ]
+        },
+        "PEDAL_L_TOE": {
+          "anim": "slow_2"
+        },
+        "PEDAL_R_LEFT": {
+          "anim": "slow_2"
+        },
+        "R_DPAD_LEFT": {
+          "haptic": {
+            "effect": "TRANSITION_RAMP_UP_SHORT_SMOOTH_1_50",
+            "when": "release"
+          }
+        },
+        "R_DPAD_PRESS": {
+          "keycode": "FLIP_WIN"
+        },
+        "R_DPAD_RIGHT": {
+          "led": [
+            254,
+            255
+          ]
+        },
+        "R_PANEL_LOGO": {
+          "led": "MAGENTA"
+        },
+        "R_R1_C1": {
+          "led": [
+            254,
+            255
+          ]
+        },
+        "R_R1_C5": {
+          "led": [
+            254,
+            255
+          ]
+        },
+        "R_R2_C5": {
+          "haptic": {
+            "effect": "SHARP_CLICK_30",
+            "when": "both"
+          },
+          "keycode": "KC_9"
+        },
+        "R_R3_C1": {
+          "led": [
+            254,
+            255
+          ]
+        },
+        "R_R3_C3": {
+          "led": "MAGENTA"
+        },
+        "R_R3_C5": {
+          "anim": {
+            "depth": 60,
+            "preset": "slow_2"
+          }
+        },
+        "R_R4_C1": {
+          "anim": {
+            "colour2": [
+              23,
+              158
+            ],
+            "preset": "breathe"
+          }
+        },
+        "R_R4_C2": {
+          "keycode": "0xD963"
+        },
+        "R_R4_C4": {
+          "haptic": "TRANSITION_RAMP_DOWN_SHORT_SHARP_1_100"
+        },
+        "R_R4_C6": {
+          "haptic": "LONG_BUZZ_FOR_PROGRAMMATIC_STOPPING",
+          "keycode": "HYPR(KC_F11)"
+        },
+        "R_THUMB_3": {
+          "haptic": "SHORT_DOUBLE_CLICK_STRONG_1_100"
+        },
+        "R_THUMB_4": {
+          "haptic": "SHARP_TICK_2_80",
+          "led": [
+            0,
+            0
+          ]
+        },
+        "R_THUMB_5": {
+          "led": "GOLD"
+        },
+        "R_TOP_LOWER": {
+          "anim": "breathe"
+        }
+      }
+    },
+    "Fjord 2": {
+      "colour": "springgreen",
+      "label": "ünï",
+      "match": [],
+      "slots": {
+        "L_DPAD_RIGHT": {
+          "keycode": "LOCK_BALL"
+        },
+        "L_R1_C1": {
+          "haptic": {
+            "when": "press"
+          }
+        },
+        "L_R1_C3": {
+          "haptic": "TRANSITION_RAMP_DOWN_LONG_SHARP_1_100"
+        },
+        "L_R1_C4": {
+          "keycode": "FLIP_WIN"
+        },
+        "L_R1_C6": {
+          "anim": "breathe",
+          "haptic": {
+            "effect": "TRANSITION_RAMP_DOWN_SHORT_SHARP_2_50",
+            "when": "release"
+          }
+        },
+        "L_R2_C1": {
+          "keycode": "HYPR(KC_H)"
+        },
+        "L_R2_C3": {
+          "haptic": {
+            "effect": "SHARP_CLICK_100",
+            "when": "press"
+          }
+        },
+        "L_R2_C4": {
+          "haptic": {
+            "effect": "TRANSITION_CLICK_3_60",
+            "when": "release"
+          },
+          "led": "GOLD"
+        },
+        "L_R2_C5": {
+          "haptic": {
+            "effect": "TRANSITION_CLICK_5_20",
+            "when": "press"
+          },
+          "keycode": "OSM(MOD_LGUI)"
+        },
+        "L_R3_C5": {
+          "haptic": {
+            "effect": "STRONG_CLICK_100",
+            "when": "press"
+          }
+        },
+        "L_R4_C4": {
+          "anim": "slow_2"
+        },
+        "L_R4_C5": {
+          "led": [
+            0,
+            0
+          ]
+        },
+        "L_R4_C6": {
+          "anim": "breathe",
+          "haptic": {
+            "effect": "SHORT_DOUBLE_CLICK_MEDIUM_1_100",
+            "when": "release"
+          }
+        },
+        "L_RING": {
+          "anim": "slow_2",
+          "ccw": "0x8464",
+          "cwLed": [
+            0,
+            0
+          ]
+        },
+        "L_THUMB_2": {
+          "keycode": "Z_665"
+        },
+        "L_THUMB_3": {
+          "haptic": {
+            "when": "both"
+          }
+        },
+        "L_THUMB_4": {
+          "led": [
+            84,
+            181
+          ]
+        },
+        "L_THUMB_5": {
+          "haptic": {
+            "effect": "TRANSITION_RAMP_DOWN_LONG_SHARP_1_50",
+            "when": "press"
+          },
+          "led": "BLUE"
+        },
+        "L_TOP_LOWER": {
+          "anim": {
+            "colour2": [
+              41,
+              210
+            ],
+            "period": 20000,
+            "preset": "slow_2"
+          },
+          "ccwHaptic": "LONG_DOUBLE_SHARP_CLICK_MEDIUM_3_60",
+          "cwLed": "PURPLE"
+        },
+        "L_TOP_UPPER": {
+          "anim": {
+            "colour2": "BLUE",
+            "depth": 60,
+            "period": 900,
+            "preset": "works"
+          },
+          "cwHaptic": "LONG_DOUBLE_SHARP_CLICK_MEDIUM_1_100"
+        },
+        "PEDAL_L_LEFT": {
+          "keycode": "0x47B4"
+        },
+        "PEDAL_L_TOE": {
+          "led": [
+            107,
+            55
+          ]
+        },
+        "PEDAL_R_BALL": {
+          "anim": "breathe"
+        },
+        "PEDAL_R_LEFT": {
+          "keycode": "KC_UP"
+        },
+        "PEDAL_R_TOE": {
+          "anim": "breathe",
+          "keycode": "92"
+        },
+        "R_DPAD_PRESS": {
+          "keycode": "0xF85B"
+        },
+        "R_DPAD_RIGHT": {
+          "anim": "works"
+        },
+        "R_R1_C1": {
+          "anim": "works",
+          "keycode": "KC_UP"
+        },
+        "R_R1_C2": {
+          "keycode": "69"
+        },
+        "R_R1_C3": {
+          "anim": "works"
+        },
+        "R_R1_C4": {
+          "haptic": {
+            "when": "release"
+          }
+        },
+        "R_R1_C5": {
+          "led": [
+            146,
+            144
+          ]
+        },
+        "R_R1_C6": {
+          "anim": "breathe"
+        },
+        "R_R2_C1": {
+          "keycode": "SHOW_INFO",
+          "led": [
+            254,
+            255
+          ]
+        },
+        "R_R2_C2": {
+          "anim": "works"
+        },
+        "R_R2_C3": {
+          "anim": "slow_10"
+        },
+        "R_R2_C4": {
+          "keycode": "Z_417",
+          "led": [
+            105,
+            36
+          ]
+        },
+        "R_R2_C6": {
+          "keycode": "Z_417"
+        },
+        "R_R3_C1": {
+          "haptic": "TRANSITION_RAMP_DOWN_MEDIUM_SHARP_2_100"
+        },
+        "R_R3_C2": {
+          "haptic": {
+            "when": "press"
+          }
+        },
+        "R_R3_C3": {
+          "anim": "breathe",
+          "haptic": {
+            "effect": "TRANSITION_RAMP_UP_SHORT_SMOOTH_1_50",
+            "when": "release"
+          },
+          "keycode": "MO(3)"
+        },
+        "R_R3_C4": {
+          "anim": "works"
+        },
+        "R_R4_C3": {
+          "led": [
+            0,
+            0
+          ]
+        },
+        "R_R4_C4": {
+          "haptic": {
+            "when": "press"
+          }
+        },
+        "R_R4_C5": {
+          "anim": {
+            "depth": 60,
+            "preset": "works",
+            "stagger": false
+          }
+        },
+        "R_R4_C6": {
+          "anim": {
+            "colour": [
+              105,
+              219
+            ],
+            "depth": 0,
+            "period": 20000,
+            "preset": "works"
+          }
+        },
+        "R_RING": {
+          "ccwHaptic": "TRANSITION_RAMP_UP_MEDIUM_SMOOTH_2_50"
+        },
+        "R_THUMB_3": {
+          "anim": "breathe"
+        },
+        "R_TOP_UPPER": {
+          "ccwHaptic": "750_MS_ALERT_100",
+          "cwHaptic": "TRANSITION_HUM_3_60"
+        }
+      }
+    }
+  },
+  "version": 1
+}

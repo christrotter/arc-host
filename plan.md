@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, which the user hasn't used yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -19,8 +19,8 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 0. Spikes | done 2026-12-24 |
 | 1. Core | done 2026-12-24 |
 | 2. Service | done 2026-12-25: `arc savetest` passes on the user's keyboard, and the user says it all works. It has been their daily one since |
-| 3. Keyboard page | built 2026-12-25, and checked on a pretend keyboard. Next, the user's daily use |
-| 4. Rest of the app | |
+| 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works |
+| 4. Rest of the app | started 2026-12-25 |
 | 5. Flashing | |
 | 6. Package, move both Macs, retire the old app | |
 | 7. Firmware cleanup | |
@@ -58,7 +58,7 @@ This replaces home base and away.
 
 ## The pieces
 
-A fuller diagram is in `docs/architecture.md`. The service is described in `docs/service.md`, and the app in `docs/app.md`. Keep them in step.
+A fuller diagram is in `docs/architecture.md`. The service is described in `docs/service.md`, and the app in `docs/app.md`. Keep them in step. What people check by hand, on their own computers, is in `docs/testing/`: a page for every OS and one for macOS.
 
 ```
   App (window, tray)      Command line      Browser extension (later)

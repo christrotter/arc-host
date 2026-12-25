@@ -1,0 +1,91 @@
+# Checks for every computer
+
+For people who try Arc Host on their own computer, with their own keyboard. Start with the page for your system, as it has the installing, then come back here:
+
+- [macOS](macos.md)
+- Windows and Linux: there's no version to test yet
+
+You need an arcboard mk22 with firmware 5.48 or later. The pedals (firmware 1.7 or later), a second keyboard, a second computer and a WLED strip are optional: skip the checks that need what you don't have.
+
+**These checks never flash anything.** If something asks you to flash a board or start its bootloader, stop and report it.
+
+## How to report
+
+Do the checks in any order. Each is one thing to do and what you should see. For each that goes differently, send whoever asked you to test:
+
+1. its number, such as A7
+2. what you saw instead, with a picture if it's on the screen
+3. your system's version, and what `git rev-parse --short HEAD` prints in the arc-host folder
+
+Don't post the logs in public: they have your keyboard's serial and the names of your apps.
+
+## Before you start
+
+- [ ] **A1. Find your keyboard's serial.** Run `arc status`. The line that starts with `keyboard` has the version, then the serial, and says `ready`. Use that serial wherever `SERIAL` is below.
+- [ ] **A2. Keep a copy of your setup.** The app only keeps the last 5, and testing uses those up.
+
+  ```
+  mkdir ~/arc-before
+  arc settings folder ~/arc-before
+  ls ~/arc-before/*
+  arc settings folder none
+  ```
+
+  `ls` shows `layers.json`, and `profiles.json` if you have layers for apps. If it shows nothing, wait a few seconds and run it again before the last line. To put your setup back at any time: `arc restore SERIAL ~/arc-before/FOLDER`, with the name of the folder in there.
+
+## Not tried on a real keyboard yet: do these first
+
+- [ ] **A3. Pull the cable during a save.** Change a key's led, click "Save to the keyboard", and pull the cable out while the bar at the bottom still moves. Plug it in again and wait for "Connected". The led has the old colour or the new one, and all the other keys work as before. If it has the old one, your change is still at the bottom as unsaved, and saving it works. Do this three times.
+
+  If the keyboard shows a layout that isn't yours, leave it plugged in for a minute with Arc Host running. It should put that right by itself. Report it either way.
+- [ ] **A4. The speed during a save.** Run `arc savetest SERIAL` and don't unplug anything for two minutes. The last line is `passed`. It changes the top left key's colour and puts it back.
+
+## The window
+
+- [ ] **A5. Your keyboard is there.** Open Arc Host. It says "Connected" at the top, and the picture shows your own keys and colours.
+- [ ] **A6. Every layer.** Click through the list on the left. Each layer's keys and leds match what the keyboard does on that layer.
+- [ ] **A7. How it looks.** Under "Look", try System, 8-bit and Keyboard palette, each with Light and Dark. All text can be read, and nothing is cut off or overlaps.
+- [ ] **A8. The size.** Make the window as small and as big as it goes. The boards stay whole, or can be scrolled to.
+- [ ] **A9. Close and open.** Close the window and open it again. It's there at once, on the same layer.
+
+## Changing things
+
+Save after each one with "Save to the keyboard". It's done when the bottom left says "Everything is on the keyboard".
+
+- [ ] **A10. A key, by searching.** Click a key, search for `volume`, pick one and save. The key does that.
+- [ ] **A11. A key, by pressing.** Click a key, click "Record", press a key and save. The key types what you pressed.
+- [ ] **A12. A led.** Pick a colour for a key and save. The led on the keyboard has it within a second. Try a key on each half.
+- [ ] **A13. An encoder.** Click an encoder and set something else for each direction under "Turn". After saving, turning it does that, each way.
+- [ ] **A14. A haptic.** Click a key, click "Pick one" under "Haptic" and move slowly over the list. You feel each one in that half. Pick one and save: the key plays it.
+- [ ] **A15. A trackball.** Click a trackball, move "Speed" far to one side and save. The pointer is clearly faster or slower.
+- [ ] **A16. An animation.** Give a key a colour and an animation, and save. The led moves on the keyboard as it does in the window.
+- [ ] **A17. A pedal.** Click a pedal, give it another key and save. The pedal does that.
+- [ ] **A18. Reset.** On a part that you changed, click "Reset" and save. It's as it was made, in the window and on the keyboard.
+- [ ] **A19. Undo.** Make three changes without saving. "Undo" three times takes them back one by one, and "Redo" brings them back. "Discard" takes them all back.
+
+## Layers for apps
+
+- [ ] **A20. Add one.** Click "Add an app" and pick an app that runs, such as a text editor. Give one key another keycode and another colour, and save.
+- [ ] **A21. It comes and goes.** Switch to that app: the led changes at once, the key does the new thing, and the layer has an "on" sign in the list. Switch to another app: both are as before.
+- [ ] **A22. Switch quickly.** Go back and forth between the two apps ten times, fast. The keyboard ends on the right layer.
+- [ ] **A23. Remove it.** Open "The layer's settings" on that layer, click "Remove this layer" and save. The app has no layer of its own any more.
+
+## Cables and computers
+
+- [ ] **A24. Change something while it's unplugged.** Unplug the keyboard and change a key. "Save to the keyboard" is grey. Plug it in: your change is still there and can be saved.
+- [ ] **A25. Quit with an unsaved change.** Change a key, quit Arc Host without saving and open it again. The change is still there as unsaved.
+- [ ] **A26. The other half.** Save a change and wait a minute. Move the cable to the keyboard's other half. The change is there too.
+- [ ] **A27. Two keyboards.** Plug in a second keyboard. Click "Connected" at the top: both are listed, one says "in use", and "Use this one" switches to the other.
+- [ ] **A28. Two computers.** Save a change on one computer, then move the keyboard to a second one with Arc Host. The change is there.
+- [ ] **A29. The same key on two computers.** On the first, change a key and don't save. Move the keyboard to the second, set the same key to something else and save. Move it back and save on the first. The bottom left says "1 change needs a decision". Click it: "Keep mine" and "Use theirs" each do what they say.
+
+## WLED
+
+Only with a strip that the keyboard already knows. `arc status` shows its address.
+
+- [ ] **A30. It follows the keyboard.** Switch layers: the strip changes with the keyboard. When the keyboard goes to sleep and wakes up, so does the strip.
+- [ ] **A31. It comes back.** Unplug the strip's power for a minute and plug it in. Within a few seconds of starting, it shows the layer again.
+
+## When you're done
+
+- [ ] **A32. Put your setup back.** Run `arc restore SERIAL ~/arc-before/FOLDER`. Your own keys and colours are back.

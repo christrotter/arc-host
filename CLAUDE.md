@@ -41,6 +41,10 @@ The same workflow as the other mk22 repos, with the same skills (`/idea`, `/ok-w
 - Don't commit or push unless asked.
 - Treat the repo as public: no certificates or keys, no copies of the user's real layers, app layers or settings, no board serials. Test files are made up, or cleaned of text keycodes and names. `tools/check-private.py` looks for them: run it before a commit.
 - Build outputs are temporary files, never committed.
+- **Keep the testers' checklists current, in the same change as the work.** `docs/testing/any-os.md` has what's the same everywhere, and `docs/testing/macos.md` what depends on the OS; another OS gets its own page with its first build. Add, change or remove a check whenever what a person sees or does changes, or when something needs a real board or computer to be sure of. In the reply, name the checks that changed.
+  - The readers are people on their own computers who don't know the code. One check is one thing to do and what they should see, in the words that are on the screen, copied from the code.
+  - Numbers (A1, M1) are never reused, as reports refer to them. New ones go on from the highest, in the section where they fit.
+  - No check flashes a board or starts its bootloader.
 - Code taken from qmk-hid-host may come from its upstream (MIT, Evgenii Vilkov): keep that notice with it.
 - Diagnostics go to a file at a known path, in a format that can be parsed, so the user never has to copy screen output. The screen shows one line per job.
 - Create any tools needed (or pull from other repos' claude-tools directories), keeping in mind that it's good token stewardship to automate locally wherever it makes sense.  Developer experience principles extend to AI agents.

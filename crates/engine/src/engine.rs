@@ -1,0 +1,359 @@
+//! Looks for boards every second, runs each one's threads, and does what the app asks.
+//!
+//! A board has three threads: one reads what it says, one tells it what it needs to know all the time
+//! ([`crate::talker`]), and one keeps its files or its keys right ([`crate::keyboard`], [`crate::pedals`]). They end
+//! when the board goes away, and the engine waits for them to end before it stops.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use model::{Front, Pedals};
+use wire::files::{Change, apply};
+use wire::firmware::is_flashing_other;
+use wire::ident::Product;
+use wire::packet::Packet;
+use wire::signals::{Meeting, Signal, passes_to};
+
+use crate::Timing;
+use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status};
+use crate::keyboard::{self, Job, NotSaved, Saved};
+use crate::line::Line;
+use crate::loaded::Loaded;
+use crate::pedals;
+use crate::store::{Backup, Store};
+use crate::talker::Talker;
+use crate::usb::{Found, Link, Usb};
+
+/// How long a thread that reads waits before it looks whether it should end.
+const READ: Duration = Duration::from_millis(500);
+
+/// What a board's thread does until the board goes away.
+type Work = Box<dyn FnOnce(&Shared, Arc<Line>) + Send>;
+
+pub struct Engine {
+    shared: Arc<Shared>,
+    looker: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// A board's threads.
+struct Running {
+    line: Arc<Line>,
+    /// it ends last, as the others wait for answers
+    reader: JoinHandle<()>,
+    others: [JoinHandle<()>; 2],
+}
+
+/// The thread that looks for boards.
+struct Looker<U> {
+    shared: Arc<Shared>,
+    usb: U,
+    running: BTreeMap<u64, Running>,
+    next: u64,
+    /// what went wrong already, and with which board
+    failed: BTreeSet<(Option<String>, String)>,
+}
+
+/// What the thread that reads does with a packet that nobody asked for.
+fn hear(shared: &Shared, key: u64, line: &Line, packet: &Packet) {
+    if let Some(to) = passes_to(packet) {
+        let desk = shared.desk();
+        let lines: Vec<_> = match to {
+            // only the keyboard in use
+            Product::Pedals if !desk.is_active(key) => vec![],
+            Product::Pedals => {
+                desk.seats.iter().filter(|seat| !seat.is_keyboard()).map(|seat| seat.line.clone()).collect()
+            }
+            Product::Keyboard => desk.active().map(|seat| seat.line.clone()).into_iter().collect(),
+        };
+        drop(desk);
+        lines.iter().for_each(|line| line.pass_on(packet));
+    }
+    if let Some(is_flashing) = is_flashing_other(packet) {
+        line.is_flashing(is_flashing);
+    }
+    if let Some(signal) = Signal::read(packet) {
+        let mut desk = shared.desk();
+        let is_active = desk.is_active(key);
+        let Some(seat) = desk.seat(key) else { return };
+        let board = seat.id().unwrap_or(&seat.found.serial).to_string();
+        drop(desk);
+        shared.host.hear(Event::Said { board, is_active, signal });
+    }
+}
+
+impl<U: Usb> Looker<U> {
+    fn run(mut self) {
+        loop {
+            self.look();
+            let until = Instant::now() + self.shared.timing.look;
+            let mut desk = self.shared.desk();
+            while !desk.is_closing && Instant::now() < until {
+                desk = self.shared.wait(desk, until);
+            }
+            if desk.is_closing {
+                break;
+            }
+        }
+        for (_, Running { line, reader, others }) in self.running {
+            others.into_iter().for_each(|thread| thread.join().expect("a board's thread failed"));
+            line.close();
+            reader.join().expect("a board's thread failed");
+        }
+    }
+
+    fn look(&mut self) {
+        let found = match self.usb.boards() {
+            Ok(found) => found,
+            // that doesn't mean that there are none
+            Err(why) => return self.failed(None, format!("couldn't look for boards: {why}")),
+        };
+        let mut there = BTreeSet::new();
+        for seat in &self.shared.desk().seats {
+            if found.contains(&seat.found) {
+                there.insert(seat.found.serial.clone());
+            } else {
+                // the thread that reads takes it off the desk
+                seat.line.close();
+            }
+        }
+        for board in found.into_iter().filter(|board| !there.contains(&board.serial)) {
+            if self.shared.desk().may_open(&board) {
+                self.open(board);
+            }
+        }
+        let has_ended = |running: &Running| {
+            running.reader.is_finished() && running.others.iter().all(|thread| thread.is_finished())
+        };
+        for (_, ended) in self.running.extract_if(.., |_, running| has_ended(running)) {
+            for thread in ended.others.into_iter().chain([ended.reader]) {
+                thread.join().expect("a board's thread failed");
+            }
+        }
+    }
+
+    fn open(&mut self, board: Found) {
+        match self.usb.open(&board) {
+            Ok(link) => {
+                self.failed.retain(|(serial, _)| *serial != Some(board.serial.clone()));
+                self.start(board, link);
+            }
+            Err(why) => self.failed(Some(board.serial), format!("couldn't open it: {why}")),
+        }
+    }
+
+    /// It happens again each second, but it's logged once.
+    fn failed(&mut self, board: Option<String>, why: String) {
+        if self.failed.insert((board.clone(), why.clone())) {
+            self.shared.log(board.as_deref(), Level::Warning, why);
+        }
+    }
+
+    fn start(&mut self, found: Found, link: Arc<dyn Link>) {
+        let key = self.next;
+        self.next += 1;
+        let line = Arc::new(Line::new(link));
+        let (jobs, todo) = channel();
+        let product = found.product;
+        let seat = Seat {
+            key,
+            found: found.clone(),
+            line: line.clone(),
+            jobs: (product == Product::Keyboard).then_some(jobs),
+            ident: None,
+            halves: None,
+            stage: Stage::default(),
+            loaded: None,
+            pedals: None,
+            has: None,
+            storage: None,
+            warning: None,
+        };
+        // it may not be opened any more by now
+        let is_in = self.shared.change(|desk| {
+            let may_open = desk.may_open(&found) && !desk.is_closing;
+            desk.seats.extend(may_open.then_some(seat));
+            may_open
+        });
+        if !is_in {
+            return;
+        }
+        let run = |name: &str, work: Work| {
+            let (shared, line) = (self.shared.clone(), line.clone());
+            let thread = thread::Builder::new().name(format!("{name} {key}"));
+            thread.spawn(move || work(&shared, line)).expect("the OS has room for a thread")
+        };
+        let reader = run(
+            "read",
+            Box::new(move |shared, line| {
+                while let Ok(packet) = line.read(READ.min(shared.timing.look)) {
+                    if let Some(packet) = packet {
+                        hear(shared, key, &line, &packet);
+                    }
+                }
+                line.close();
+                shared.change(|desk| desk.seats.retain(|seat| seat.key != key));
+            }),
+        );
+        let talker = run("talk", Box::new(move |shared, line| Talker::new(shared, key, line).run()));
+        let keeper = run(
+            "keep",
+            Box::new(move |shared, line| match product {
+                Product::Keyboard => keyboard::Keeper::new(shared, key, &line, todo).run(),
+                Product::Pedals => pedals::Keeper { shared, key, line: &line }.run(),
+            }),
+        );
+        self.running.insert(key, Running { line, reader, others: [talker, keeper] });
+    }
+}
+
+impl Engine {
+    /// `folder` is the app's own, for what this computer remembers.
+    pub fn start(
+        usb: impl Usb + 'static,
+        host: Arc<dyn Host>,
+        timing: Timing,
+        folder: PathBuf,
+        limits: Limits,
+    ) -> Engine {
+        let mut desk = Desk::default();
+        desk.limits = limits;
+        let shared = Arc::new(Shared::new(timing, host, Store::open(folder), desk));
+        let looker = Looker { shared: shared.clone(), usb, running: BTreeMap::new(), next: 0, failed: BTreeSet::new() };
+        let thread = thread::Builder::new().name("look".into());
+        let looker = thread.spawn(move || looker.run()).expect("the OS has room for a thread");
+        Engine { shared, looker: Mutex::new(Some(looker)) }
+    }
+
+    /// Finishes what's under way, takes the app layer off the boards, and ends every thread.
+    pub fn stop(&self) {
+        self.shared.change(|desk| {
+            desk.is_closing = true;
+            desk.seats.iter_mut().for_each(|seat| seat.jobs = None);
+        });
+        // a second one waits for the first
+        let mut looker = self.looker.lock().expect("the engine didn't stop well");
+        if let Some(looker) = looker.take() {
+            looker.join().expect("the thread that looks for boards failed");
+        }
+    }
+
+    /// What's in front on the computer, since when.
+    pub fn set_front(&self, front: Front, since: Instant) {
+        self.shared.change(|desk| {
+            if desk.front != front {
+                (desk.front, desk.fronted) = (front, Some(since));
+            }
+        });
+    }
+
+    pub fn set_meeting(&self, meeting: Meeting) {
+        self.shared.change(|desk| desk.meeting = meeting);
+    }
+
+    /// A part of the program outside the engine is still at it. The keyboard is only told that the computer's there while
+    /// every part that has ever said so says it again within [`Timing::stuck`].
+    pub fn sign(&self, part: &'static str) {
+        self.shared.desk().signs.insert(part, Instant::now());
+    }
+
+    /// Lets go of every board, and opens none, as long as there's a reason. Whoever has the boards then says what they
+    /// show, so they're left as they are.
+    pub fn stay_away(&self, why: Option<String>) {
+        self.shared.change(|desk| {
+            if why.is_some() {
+                desk.seats.iter().for_each(|seat| seat.line.close());
+            }
+            desk.limits.away = why;
+        });
+    }
+
+    /// The keyboard to use whenever it's there, by its id. With `None` the engine chooses.
+    pub fn pick(&self, board: Option<String>) {
+        self.shared.keep(self.shared.store.remember(|remembered| remembered.picked = board));
+        self.shared.change(|_| {});
+    }
+
+    pub fn picked(&self) -> Option<String> {
+        self.shared.store.remembered().picked
+    }
+
+    pub fn boards(&self) -> Vec<Status> {
+        self.shared.desk().told().to_vec()
+    }
+
+    /// Why there are none, if they're left to another program.
+    pub fn away(&self) -> Option<String> {
+        self.shared.desk().limits.away.clone()
+    }
+
+    /// A keyboard's setup, by its id. `None` while it isn't there.
+    pub fn setup(&self, board: &str) -> Option<Arc<Loaded>> {
+        self.shared.desk().keyboard(board)?.loaded.clone()
+    }
+
+    /// What's known about the pedals, plugged in or not.
+    pub fn pedals(&self) -> Option<Pedals> {
+        self.shared.pedals()
+    }
+
+    /// What some changes would leave that the boards can't use, or why they can't be made. Nothing's saved.
+    pub fn check(&self, board: &str, changes: &[Change]) -> Result<Saved, NotSaved> {
+        let loaded = self.setup(board).ok_or_else(not_there)?;
+        let pedals = self.pedals();
+        let setup = loaded.look(pedals.as_ref(), |look| apply(look, changes)).map_err(NotSaved::Refused)?;
+        let new = loaded.with_setup(&setup).map_err(NotSaved::Failed)?;
+        Ok(Saved { problems: new.problems(pedals.as_ref()) })
+    }
+
+    /// Puts changes on a keyboard, and waits until they're there. If it fails, the keyboard has what it had before.
+    pub fn save(&self, board: &str, changes: Vec<Change>) -> Result<Saved, NotSaved> {
+        self.ask_keeper(board, |reply| Job::Save(changes, reply))
+    }
+
+    pub fn backups(&self, board: &str) -> Vec<Backup> {
+        self.shared.store.backups(board)
+    }
+
+    /// Puts files on a keyboard in place of the ones that it has: a backup's, or a folder copy's.
+    pub fn restore(&self, board: &str, files: BTreeMap<String, Vec<u8>>) -> Result<Saved, NotSaved> {
+        self.ask_keeper(board, |reply| Job::Restore(files, reply))
+    }
+
+    fn ask_keeper(
+        &self,
+        board: &str,
+        job: impl FnOnce(Sender<Result<Saved, NotSaved>>) -> Job,
+    ) -> Result<Saved, NotSaved> {
+        let (reply, replies) = channel();
+        {
+            let desk = self.shared.desk();
+            if desk.is_closing {
+                return Err(NotSaved::Failed("the service is stopping".into()));
+            }
+            let seat = desk.keyboard(board).ok_or_else(not_there)?;
+            match &seat.stage {
+                Stage::Ready => {}
+                Stage::Starting | Stage::Loading => return Err(NotSaved::Failed("it's still starting".into())),
+                Stage::Trouble(why) => return Err(NotSaved::Failed(why.clone())),
+            }
+            seat.jobs.as_ref().and_then(|jobs| jobs.send(job(reply)).ok()).ok_or_else(not_there)?;
+        }
+        replies.recv().unwrap_or_else(|_| Err(NotSaved::Failed("it was unplugged".into())))
+    }
+}
+
+fn not_there() -> NotSaved {
+    NotSaved::Failed("it isn't plugged in".into())
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if !thread::panicking() {
+            self.stop();
+        }
+    }
+}

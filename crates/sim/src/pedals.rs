@@ -1,0 +1,232 @@
+//! Pretend foot pedals: what they do with an app layer, with the block of the keyboard's own layers, and with the
+//! keyboard's layer state. As their `layer_block.c` and `app_profile.c`.
+
+use std::time::Instant;
+
+use model::Pedals as Known;
+use wire::ident::Product;
+use wire::packet::{Kind, Packet, Status, crc32, u16_at, u32_at};
+use wire::pedals::read_block;
+use wire::push::Push;
+
+use crate::{Times, from_board, is_from_host};
+
+const MAX_BLOCK: usize = 512;
+const HEADER: usize = 16;
+
+pub struct Pedals {
+    pub version: [u8; 3],
+    /// their own keycodes, and their layout id
+    pub known: Known,
+    times: Times,
+    chip: [u8; 12],
+    /// their block, which a power cut leaves as it is
+    block: Vec<u8>,
+    on: Option<Running>,
+}
+
+struct Running {
+    /// they answer some things only to a host that has asked who they are
+    is_asked: bool,
+    app_layer: Push,
+    coming: Option<Vec<Packet>>,
+    /// a block that's coming in: its length and its crc
+    staging: Option<(usize, u32, Vec<u8>)>,
+    waiting: Option<Vec<u8>>,
+    is_pedal_down: bool,
+    /// the keyboard's layers that are on, and when it last said so
+    follows: Option<(u32, Instant)>,
+}
+
+impl Pedals {
+    pub fn new(known: Known, chip: [u8; 12], times: Times) -> Pedals {
+        Pedals { version: [1, 8, 0], known, times, chip, block: vec![], on: None }
+    }
+
+    pub fn serial(&self) -> String {
+        crate::serial(&self.chip)
+    }
+
+    pub fn block(&self) -> &[u8] {
+        &self.block
+    }
+
+    pub fn app_layer(&self) -> &Push {
+        &self.on.as_ref().expect("they have power").app_layer
+    }
+
+    /// The keyboard's layers that they follow, a bit each.
+    pub fn follows(&self, now: Instant) -> Option<u32> {
+        let (state, heard) = self.on.as_ref()?.follows?;
+        (now - heard <= self.times.follow).then_some(state)
+    }
+
+    pub fn has_power(&self) -> bool {
+        self.on.is_some()
+    }
+
+    pub fn power_on(&mut self) {
+        let running = || Running {
+            is_asked: false,
+            app_layer: Push::default(),
+            coming: None,
+            staging: None,
+            waiting: None,
+            is_pedal_down: false,
+            follows: None,
+        };
+        self.on.get_or_insert_with(running);
+    }
+
+    pub fn power_off(&mut self) {
+        self.on = None;
+    }
+
+    pub fn hold_a_pedal(&mut self, is_down: bool) {
+        self.on.as_mut().expect("they have power").is_pedal_down = is_down;
+        self.settle();
+    }
+
+    /// What a layer key on a pedal says to the keyboard.
+    pub fn layer_key(&self, is_pressed: bool, op: u8, layer: u8) -> Packet {
+        from_board(Product::Pedals, 0x02, if is_pressed { 0x10 } else { 0x11 }, &[op, layer])
+    }
+
+    fn settle(&mut self) {
+        let running = self.on.as_mut().expect("they have power");
+        if !running.is_pedal_down
+            && let Some(block) = running.waiting.take()
+        {
+            self.block = block;
+        }
+    }
+
+    /// What they make of a block: whether they can use it.
+    fn check(&self, block: &[u8]) -> Status {
+        if !block.starts_with(b"PL") {
+            return Status::None;
+        }
+        if block.len() < HEADER || block[2] != 2 || u32_at(block, 8) != self.known.layout_id {
+            return Status::OtherFirmware;
+        }
+        if read_block(block).is_ok() { Status::Applied } else { Status::Damaged }
+    }
+
+    pub fn receive(&mut self, packet: &Packet, now: Instant) -> Vec<Packet> {
+        if packet[..2] == Product::Pedals.id().to_be_bytes() || self.on.is_none() {
+            return vec![];
+        }
+        let running = self.on.as_mut().expect("they have power");
+        let kind = |kind: Kind| packet[2] == kind as u8;
+        let mut reply = from_board(Product::Pedals, packet[2], packet[3], &packet[4..6]);
+        let mut put = |at: usize, bytes: &[u8]| reply[at..at + bytes.len()].copy_from_slice(bytes);
+        match packet[2] {
+            0x14 => running.follows = Some((u32_at(packet, 4), now)),
+            _ if kind(Kind::Ident) && packet[3] == 1 && is_from_host(packet) => {
+                running.is_asked = true;
+                // its features' versions, as 1.8 has them
+                const FEATURES: [u8; 15] = [5, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3];
+                put(6, &[1]);
+                put(7, &self.version);
+                put(10, &[3, FEATURES.len() as u8]);
+                put(12, &FEATURES);
+                return vec![reply];
+            }
+            _ if kind(Kind::Profile) => return self.app_layer_packet(packet),
+            _ if kind(Kind::PedalLayers) && is_from_host(packet) && running.is_asked => {
+                return self.block_packet(packet, reply);
+            }
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn app_layer_packet(&mut self, packet: &Packet) -> Vec<Packet> {
+        let running = self.on.as_mut().expect("they have power");
+        let ack = |status: u8| vec![from_board(Product::Pedals, 0x0A, 4, &[packet[4], packet[5], status, 1, 0])];
+        match packet[3] {
+            1 => running.coming = Some(vec![*packet]),
+            2 => {
+                if let Some(coming) = running.coming.as_mut().filter(|coming| coming[0][4..6] == packet[4..6]) {
+                    coming.push(*packet);
+                }
+            }
+            3 => {
+                let coming = running.coming.take().filter(|coming| coming[0][4..6] == packet[4..6]);
+                let push = coming.map(|coming| Push::read(&[coming.as_slice(), &[*packet]].concat()));
+                let is_whole = matches!(push, Some(Ok(_)));
+                if let Some(Ok(push)) = push {
+                    running.app_layer = push;
+                }
+                return if running.is_asked { ack(if is_whole { 0 } else { 2 }) } else { vec![] };
+            }
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn block_packet(&mut self, packet: &Packet, mut reply: Packet) -> Vec<Packet> {
+        let status = self.check(&self.block);
+        let running = self.on.as_mut().expect("they have power");
+        let mut put = |at: usize, bytes: &[u8]| reply[at..at + bytes.len()].copy_from_slice(bytes);
+        match packet[3] {
+            1 => {
+                let has_block = matches!(status, Status::Applied);
+                let status = if running.waiting.is_some() { Status::Pending } else { status };
+                put(6, &[2, status as u8]);
+                put(8, &self.known.layout_id.to_be_bytes());
+                if has_block {
+                    put(12, &self.block[12..16]);
+                    put(16, &self.block[4..8]);
+                }
+                put(20, &[1]);
+                put(25, &[u8::from(running.waiting.is_some())]);
+            }
+            2 => return vec![crate::keycode(Product::Pedals, packet, &self.known.keycodes)],
+            3 => {
+                let length = u16_at(packet, 6) as usize;
+                let result = match () {
+                    () if running.waiting.is_some() => 1,
+                    () if !(HEADER..=MAX_BLOCK).contains(&length) => 2,
+                    () => {
+                        running.staging = Some((length, u32_at(packet, 8), vec![]));
+                        0
+                    }
+                };
+                put(6, &[result]);
+            }
+            4 => {
+                let (from, count) = (u16_at(packet, 6) as usize, packet[8] as usize);
+                let mut result = 4;
+                if let Some((length, _, bytes)) = &mut running.staging {
+                    result = 3;
+                    if from == bytes.len() && (1..=20).contains(&count) && from + count <= *length {
+                        bytes.extend(&packet[9..9 + count]);
+                        result = 0;
+                    }
+                    put(7, &(bytes.len() as u16).to_be_bytes());
+                }
+                put(6, &[result]);
+            }
+            5 => {
+                let whole = running.staging.take_if(|(length, _, bytes)| bytes.len() == *length);
+                let result = match whole {
+                    None => 7,
+                    Some((_, crc, bytes)) if crc32(&bytes) != crc => 5,
+                    Some((_, _, bytes)) => match self.check(&bytes) {
+                        Status::Applied => {
+                            self.on.as_mut().expect("they have power").waiting = Some(bytes);
+                            0
+                        }
+                        Status::OtherFirmware => 6,
+                        _ => 5,
+                    },
+                };
+                put(6, &[result]);
+                self.settle();
+            }
+            _ => return vec![],
+        }
+        vec![reply]
+    }
+}

@@ -1,0 +1,99 @@
+//! What the API says, as JSON.
+
+use engine::{NotSaved, Stage, Status};
+use model::{Front, Problem};
+use serde_json::{Value, json};
+use wire::files::{Refused, place_json};
+use wire::ident::Product;
+use wire::signals::{Copy, Meeting, OnOff, Telemetry};
+
+use crate::computer::Allowed;
+
+pub fn board(status: &Status) -> Value {
+    let (stage, trouble) = match &status.stage {
+        Stage::Starting => ("starting", None),
+        Stage::Loading => ("loading", None),
+        Stage::Ready => ("ready", None),
+        Stage::Trouble(why) => ("trouble", Some(why)),
+    };
+    let product = match status.product {
+        Product::Keyboard => "keyboard",
+        Product::Pedals => "pedals",
+    };
+    json!({
+        "product": product,
+        "id": status.id,
+        "serial": status.serial,
+        "version": status.version.map(|[major, minor, patch]| format!("{major}.{minor}.{patch}")),
+        "isActive": status.is_active,
+        "stage": stage,
+        "trouble": trouble,
+        "appLayer": status.app_layer,
+        "storage": status.storage.map(|(used, total)| json!({"usedKb": used, "totalKb": total})),
+        "warning": status.warning,
+    })
+}
+
+/// To a tenth: the rest is noise.
+pub fn ms(ms: Option<f32>) -> Value {
+    json!(ms.map(|ms| (f64::from(ms) * 10.0).round() / 10.0))
+}
+
+pub fn front(Front { bundle_id, name, site }: &Front) -> Value {
+    json!({"bundleId": bundle_id, "name": name, "site": site})
+}
+
+/// `null` without a meeting.
+pub fn meeting(meeting: Meeting) -> Value {
+    let Some(app) = app(meeting) else { return Value::Null };
+    let of = |key| match key {
+        OnOff::Unknown => "unknown",
+        OnOff::Off => "off",
+        OnOff::Live => "live",
+    };
+    json!({"app": app, "mic": of(meeting.mic), "camera": of(meeting.camera)})
+}
+
+/// The app that a meeting is in.
+pub fn app(meeting: Meeting) -> Option<&'static str> {
+    [None, Some("Zoom"), Some("Teams"), Some("Slack"), Some("Meet")].get(meeting.app as usize).copied().flatten()
+}
+
+pub fn telemetry(second: &Telemetry) -> Value {
+    let copy = match second.copy {
+        Copy::Unknown => "unknown",
+        Copy::Same => "same",
+        Copy::Copying => "copying",
+        Copy::Failed => "failed",
+    };
+    json!({"second": second.second, "scans": second.scans, "longestUs": second.longest_us, "copy": copy})
+}
+
+pub fn allowed(allowed: Allowed) -> &'static str {
+    match allowed {
+        Allowed::Yes => "yes",
+        Allowed::No => "no",
+        Allowed::NotAsked => "not asked",
+        Allowed::NotRunning => "not running",
+    }
+}
+
+pub fn problems(problems: &[Problem]) -> Value {
+    problems.iter().map(|Problem { at, why }| json!({"at": place_json(at), "why": why})).collect()
+}
+
+/// Why a save didn't happen, and for the changes that can't go in what's there now.
+pub fn not_saved(why: &NotSaved) -> Value {
+    match why {
+        NotSaved::Failed(why) => json!({"error": why}),
+        NotSaved::Refused(refused) => {
+            let one = |(at, why): &_| match why {
+                Refused::Changed(now) => json!({"at": place_json(at), "why": "changed", "now": now}),
+                Refused::Wrong(why) => json!({"at": place_json(at), "why": why}),
+            };
+            let is_changed = refused.iter().any(|(_, why)| matches!(why, Refused::Changed(_)));
+            let error = if is_changed { "it was changed on another computer too" } else { "a change is wrong" };
+            json!({"error": error, "refused": refused.iter().map(one).collect::<Vec<_>>()})
+        }
+    }
+}

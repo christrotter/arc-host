@@ -1,0 +1,18 @@
+[package]
+name = "engine"
+description = "The boards that are plugged in: their setups, what they show, and saving"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+model.workspace = true
+wire.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+sim.workspace = true
+
+[lints]
+workspace = true

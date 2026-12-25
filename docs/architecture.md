@@ -1,6 +1,6 @@
 # Architecture
 
-The design from `plan.md`, as one picture. The core is built (`core.md`), the rest isn't yet. If this page and `plan.md` disagree, `plan.md` wins.
+The design from `plan.md`, as one picture. The core (`core.md`), the service and the command line (`service.md`) are built. The app, flashing and the browser extension aren't yet. If this page and `plan.md` disagree, `plan.md` wins.
 
 ```mermaid
 flowchart TB
@@ -12,18 +12,19 @@ flowchart TB
 
     subgraph service["Background service (Rust)"]
         api["<b>API</b> · service<br/>requests and events"]
-        engine["<b>Engine</b> · engine<br/>one session per board,<br/>sync, push, flashing"]
+        parts["<b>The rest</b> · service<br/>app in front, WLED,<br/>meeting keys, copies, logs"]
+        engine["<b>Engine</b> · engine<br/>one session per board,<br/>app layers, saving, flashing"]
         subgraph core["Core: no I/O"]
             model["<b>model</b><br/>layers, parts, keycodes,<br/>templates, merging"]
             wire["<b>wire</b><br/>packets, layers.bin,<br/>profile push, files"]
         end
-        os["<b>OS layer</b> · os<br/>one interface: macos now,<br/>windows and linux later"]
+        os["<b>OS layer</b> · os<br/>the same functions on each OS:<br/>macos now, windows and linux later"]
     end
 
     subgraph boards["Boards: firmware is a fixed contract until phase 7"]
         kb[("<b>Keyboards</b> · mk22<br/>the setup lives here")]
         pedals["<b>Foot pedals</b> · mk2"]
-        sim["<b>Pretend boards</b> · sim<br/>tests only"]
+        sim["<b>Pretend boards</b> · sim<br/>for tests and trying things"]
     end
 
     subgraph computer["Computer"]
@@ -31,26 +32,31 @@ flowchart TB
         data[("<b>App data folder</b><br/>last 5 backups per board")]
         copy[("<b>Folder copy</b><br/>optional, for git history")]
     end
+    wled["<b>WLED strip</b>"]
 
     app <-->|"Unix socket"| api
     cli <-->|"Unix socket"| api
     ext -.-> api
     api <--> engine
+    api <--> parts
+    parts <--> engine
+    parts <--> os
     engine --> model
     engine --> wire
     engine <--> os
-    engine <---->|"raw HID"| kb
-    engine <---->|"raw HID"| pedals
+    os <---->|"raw HID"| kb
+    os <---->|"raw HID"| pedals
     engine <-...-> sim
     os <--> macos
     engine <-->|"back up, Restore"| data
-    engine -->|"one way"| copy
+    parts -->|"one way"| copy
+    parts <-->|"HTTP"| wled
 
     classDef later stroke-dasharray: 5 5
     class ext,sim later
 ```
 
-Dashed means later, or used only in tests. The names after the dots are folders in `crates/`, apart from `app/` and the board versions.
+Dashed means later, or not a real board. The names after the dots are folders in `crates/`, apart from `app/` and the board versions.
 
 ## What the picture is meant to show
 

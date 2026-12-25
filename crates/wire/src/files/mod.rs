@@ -6,12 +6,14 @@
 //! values that are different, so nothing is lost and a save changes no more than it has to.
 
 mod apps;
+mod changes;
 mod json;
 mod layers;
 mod names;
 mod values;
 
 pub use apps::AppsFile;
+pub use changes::{Change, Refused, apply, place_json, setup_json};
 pub use layers::LayersFile;
 pub(crate) use layers::cell_name;
 pub use names::{names_text, read_names};

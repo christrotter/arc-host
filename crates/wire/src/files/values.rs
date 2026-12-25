@@ -411,9 +411,10 @@ pub fn write_matches(matches: &[Match]) -> Value {
     matches.iter().map(write).collect()
 }
 
-/// Writes values for one of the files, in words that the old host understands there, as it reads both until phase 6.
-/// Its reader of `layers.json`'s leds and animations knows the firmware's colour names. Everywhere else it only knows
-/// QMK's, and in `profiles.json` it doesn't know the firmware's keycode names or a layer's.
+/// Writes values for the app as they are, or for one of the files in words that the old host understands there, as it
+/// reads both until phase 6. Its reader of `layers.json`'s leds and animations knows the firmware's colour names.
+/// Everywhere else it only knows QMK's, and in `profiles.json` it doesn't know the firmware's keycode names or a
+/// layer's.
 pub struct Writer<'a> {
     pub look: &'a Lookup<'a>,
     pub file: File,
@@ -425,6 +426,8 @@ pub enum File {
     Layers,
     /// `profiles.json`
     Apps,
+    /// not a file: what goes between the service and the app
+    Api,
 }
 
 impl Writer<'_> {
@@ -515,7 +518,7 @@ impl Writer<'_> {
     }
 
     fn keycode(&self, keycode: &Keycode, on: Device) -> String {
-        if self.file == File::Layers {
+        if self.file != File::Apps {
             return keycode.0.clone();
         }
         let known = |name: &str| match on {
@@ -530,17 +533,17 @@ impl Writer<'_> {
     /// A colour the old host knows by name for a led or an animation in this file.
     fn led_colour(&self, name: &str) -> Option<Hs> {
         match self.file {
-            File::Layers => self.look.firmware_colour(name),
+            File::Layers | File::Api => self.look.firmware_colour(name),
             File::Apps => qmk_colour(name),
         }
     }
 
     fn led(&self, led: &Led, known: impl Fn(&str) -> Option<Hs>) -> Value {
         match (led, self.file) {
-            (Led::Off, File::Layers) => json!(OFF),
             (Led::Off, File::Apps) => json!([254, 255]),
-            (Led::Base, File::Layers) => json!(BASE),
             (Led::Base, File::Apps) => json!([0, 0]),
+            (Led::Off, _) => json!(OFF),
+            (Led::Base, _) => json!(BASE),
             (Led::Colour(colour), _) => self.colour(colour, known),
         }
     }
@@ -549,6 +552,7 @@ impl Writer<'_> {
     fn colour(&self, colour: &Colour, known: impl Fn(&str) -> Option<Hs>) -> Value {
         match (colour, self.look.colour(colour)) {
             (Colour::Hs(hs), _) => numbers(*hs),
+            (Colour::Named(name), _) if self.file == File::Api => json!(name),
             (Colour::Named(name), Ok(hs)) if known(name) != Some(hs) => json!([hs.0, hs.1]),
             (Colour::Named(name), _) => json!(name),
         }

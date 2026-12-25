@@ -1,0 +1,29 @@
+[package]
+name = "cli"
+description = "The command line, `arc`: what the app can do, but for flashing, and the scan rate's test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "arc"
+path = "src/main.rs"
+
+[dependencies]
+os.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+engine.workspace = true
+model.workspace = true
+service.workspace = true
+sim.workspace = true
+wire.workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all/main.rs"
+
+[lints]
+workspace = true

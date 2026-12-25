@@ -1,0 +1,253 @@
+//! The background program: the engine, what goes with it on this computer, and the API that the app and the command line
+//! use. `docs/service.md` describes it.
+
+mod api;
+mod as_json;
+mod computer;
+mod copies;
+mod front;
+mod http;
+mod hub;
+mod lights;
+mod log;
+mod meetings;
+pub mod old_host;
+mod settings;
+mod worker;
+
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+pub use computer::{Allowed, App, Computer, May, ThisComputer};
+use engine::usb::Usb;
+use engine::{Engine, Event, Host, Level, Limits, Timing};
+use model::{Front, Os};
+use serde_json::{Value, json};
+use wire::signals::{Meeting, Time};
+
+use crate::api::Api;
+use crate::http::Address;
+use crate::hub::Heard;
+use crate::lights::Lights;
+use crate::log::Log;
+use crate::meetings::Meetings;
+use crate::settings::Settings;
+use crate::worker::{Worker, lock};
+
+/// The most events that wait for an app that doesn't read them. After that it isn't told any more.
+const EVENTS: usize = 1000;
+
+pub struct Config {
+    pub data: PathBuf,
+    pub logs: PathBuf,
+    /// the program for the meeting keys
+    pub meeting_helper: PathBuf,
+    /// the only boards to use, by their USB serials, even while the old host has the others
+    pub only: Option<Vec<String>>,
+    pub timing: Timing,
+    /// how many times as fast everything else goes, for tests
+    pub faster: u32,
+}
+
+pub struct Service {
+    parts: Arc<Parts>,
+    api: Api,
+    apps: Worker<(App, Instant)>,
+    /// held for as long as it runs
+    _lock: File,
+}
+
+/// What the service's threads share.
+struct Parts {
+    computer: Arc<dyn Computer>,
+    engine: Engine,
+    hub: Arc<Worker<Heard>>,
+    lights: Worker<lights::Tell>,
+    meetings: Meetings,
+    /// told which keyboard's setup to copy
+    copies: Worker<String>,
+    settings: Settings,
+    log: Log,
+    logs: PathBuf,
+    only: Option<Vec<String>>,
+    /// as in [`Config`]
+    faster: u32,
+    now: Mutex<Now>,
+    /// the apps that hear everything. `None` once the service stops
+    watchers: Mutex<Option<Vec<SyncSender<Arc<str>>>>>,
+}
+
+/// How things are, for an app that asks.
+#[derive(Default)]
+struct Now {
+    front: Front,
+    meeting: Meeting,
+    wled: Option<Address>,
+    wled_trouble: Option<String>,
+    copies_trouble: Option<String>,
+}
+
+/// The engine's way to the rest.
+struct ForEngine {
+    computer: Arc<dyn Computer>,
+    hub: Arc<Worker<Heard>>,
+}
+
+impl Host for ForEngine {
+    fn time(&self) -> Time {
+        self.computer.time()
+    }
+
+    fn os(&self) -> Os {
+        self.computer.os()
+    }
+
+    fn name(&self) -> String {
+        self.computer.name()
+    }
+
+    fn hear(&self, event: Event) {
+        self.hub.tell(Heard::Engine(event));
+    }
+}
+
+impl Parts {
+    /// Tells every app that watches. One that doesn't keep up isn't told any more, and finds its connection closed.
+    fn tell(&self, event: &str, mut what: Value) {
+        what["event"] = json!(event);
+        let line: Arc<str> = what.to_string().into();
+        if let Some(watchers) = &mut *lock(&self.watchers) {
+            watchers.retain(|watcher| watcher.try_send(line.clone()).is_ok());
+        }
+    }
+
+    fn watch(&self) -> Receiver<Arc<str>> {
+        let (watcher, events) = sync_channel(EVENTS);
+        if let Some(watchers) = &mut *lock(&self.watchers) {
+            watchers.push(watcher);
+        }
+        events
+    }
+
+    /// They're what the user has set just now, or before.
+    fn use_settings(&self) {
+        self.meetings.set(self.settings.has_meeting_keys());
+        self.engine.boards().into_iter().filter_map(|board| board.id).for_each(|board| self.copies.tell(board));
+        self.tell("settings", json!({"settings": self.settings.json()}));
+    }
+
+    fn boards(&self) -> Value {
+        let boards: Vec<_> = self.engine.boards().iter().map(as_json::board).collect();
+        json!({"boards": boards, "away": self.engine.away(), "picked": self.engine.picked()})
+    }
+
+    fn wled(&self) -> Value {
+        let now = lock(&self.now);
+        json!({"address": now.wled.as_ref().map(Address::host), "trouble": now.wled_trouble})
+    }
+
+    fn status(&self) -> Value {
+        let mut out = self.boards();
+        let more = json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "settings": self.settings.json(),
+            "wled": self.wled(),
+            "allowed": {
+                "site": as_json::allowed(self.computer.allows(May::ReadSite)),
+                "control": as_json::allowed(self.computer.allows(May::Control)),
+            },
+            "logs": self.logs,
+        });
+        let now = lock(&self.now);
+        let last = json!({
+            "front": as_json::front(&now.front),
+            "meeting": as_json::meeting(now.meeting),
+            "copies": {"trouble": now.copies_trouble},
+        });
+        for part in [more, last] {
+            let Value::Object(part) = part else { unreachable!("they're objects") };
+            out.as_object_mut().expect("it's one too").extend(part);
+        }
+        out
+    }
+}
+
+/// For a failure that ends the program: the last line in the log.
+pub fn log_failure(logs: &Path, text: &str) {
+    Log::new(logs.into()).write(Level::Warning, None, text, &[("isFatal", json!(true))]);
+}
+
+impl Service {
+    /// Why it can't start is for the user.
+    pub fn start(usb: impl Usb + 'static, computer: Arc<dyn Computer>, config: Config) -> Result<Service, String> {
+        let Config { data, logs, meeting_helper, only, timing, faster } = config;
+        let failed = |why: std::io::Error| format!("couldn't use {}: {why}", data.display());
+        fs::create_dir_all(&data).map_err(failed)?;
+        let only_one = File::create(data.join("service.lock")).map_err(failed)?;
+        // the one before may still be ending
+        let until = Instant::now() + Duration::from_secs(5) / faster;
+        while only_one.try_lock().is_err() {
+            if Instant::now() > until {
+                return Err("it's running already".into());
+            }
+            sleep(Duration::from_millis(10));
+        }
+
+        let (hub, heard) = Worker::new();
+        let hub = Arc::new(hub);
+        let away = only.is_none() && computer.is_old_host_running();
+        let host = ForEngine { computer: computer.clone(), hub: hub.clone() };
+        let limits = Limits { away: away.then(|| old_host::HAS_THE_BOARDS.into()), only: only.clone() };
+        let ((lights, for_lights), (copies, to_copy)) = (Worker::new(), Worker::new());
+        let strip = Lights::new(hub.clone(), data.join("wled-awake.json"), faster);
+        lights.run("lights", move || strip.run(for_lights));
+        let parts = Arc::new(Parts {
+            engine: Engine::start(usb, Arc::new(host), timing, data.clone(), limits),
+            computer,
+            lights,
+            meetings: Meetings::start(meeting_helper, hub.clone(), faster),
+            copies,
+            settings: Settings::open(data.join("settings.json")),
+            log: Log::new(logs.clone()),
+            logs,
+            only,
+            faster,
+            now: Mutex::default(),
+            watchers: Mutex::new(Some(Vec::new())),
+            hub,
+        });
+        let started = format!("the service {} has started", env!("CARGO_PKG_VERSION"));
+        parts.log.write(Level::Info, None, &started, &[("away", json!(parts.engine.away()))]);
+
+        let (apps, new_apps) = Worker::new();
+        let [for_hub, for_copies, for_front] = [(); 3].map(|()| parts.clone());
+        parts.hub.run("hub", move || hub::run(&for_hub, heard));
+        parts.copies.run("copies", move || copies::run(&for_copies, to_copy));
+        apps.run("front", move || front::run(&for_front, &new_apps));
+        parts.use_settings();
+        let api = Api::start(parts.clone(), data.join(os::SOCKET)).map_err(failed)?;
+        Ok(Service { parts, api, apps, _lock: only_one })
+    }
+
+    /// This app is in front now.
+    pub fn front(&self, app: App, since: Instant) {
+        self.apps.tell((app, since));
+    }
+
+    /// Finishes a save that's under way and leaves the boards and WLED as they are without a computer.
+    pub fn stop(&self) {
+        self.apps.stop();
+        self.parts.engine.stop();
+        self.parts.meetings.stop();
+        self.parts.lights.stop();
+        self.parts.copies.stop();
+        *lock(&self.parts.watchers) = None;
+        self.api.stop();
+        self.parts.log.write(Level::Info, None, "the service has stopped", &[]);
+        self.parts.hub.stop();
+    }
+}

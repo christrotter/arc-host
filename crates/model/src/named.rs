@@ -101,6 +101,12 @@ pub enum Mod {
     ROption,
 }
 
+/// Whether a keycode can have this name. It's one word where a key's keycode is read, on the old host too.
+pub fn is_keycode_name(name: &str) -> bool {
+    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    is_word && name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.len() <= 24
+}
+
 /// What a layer key does to its layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayerOp {

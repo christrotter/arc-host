@@ -10,6 +10,10 @@ use crate::layers_bin::{
 };
 use crate::packet::u16_at;
 
+/// The layer with the keyboard's own keys, its bootloader's among them.
+const MANAGEMENT: &str = "_MGMT";
+const BOOTLOADER: u16 = 0x7C00;
+
 /// A cell's first four bytes: a layer, what kind of thing is set, which one, and which part of it.
 pub type Place = [u8; 4];
 
@@ -55,6 +59,26 @@ impl Memory {
         }
     }
 
+    /// Whether a key starts the bootloader or leads to the layer that has one for it. The keyboard refuses a file and a
+    /// live edit that leave none.
+    pub fn has_way_out(&self, board: &Board) -> bool {
+        let management = board.layer(MANAGEMENT).map(u16::from);
+        let leads_there = |keycode: u16| {
+            let layer = match keycode {
+                BOOTLOADER => return true,
+                0x4000..=0x4FFF => keycode >> 8 & 0xF, // LT
+                0x5000..=0x51FF => keycode >> 5 & 0xF, // LM
+                // TO, MO, TG, OSL and TT
+                0x5200..=0x523F | 0x5260..=0x529F | 0x52C0..=0x52DF => keycode & 0x1F,
+                _ => return false,
+            };
+            Some(layer) == management
+        };
+        let is_ours = |layer: u8| board.app_place() != Some(layer);
+        let mut keys = self.cells.iter().filter(|(place, _)| place[1] == KEY && is_ours(place[0]));
+        keys.any(|(_, value)| leads_there(u16::from_be_bytes(*value)))
+    }
+
     /// The cells that make it the same as another.
     pub fn changes_to(&self, other: &Memory) -> Vec<Cell> {
         let starts_over = self.has_built_in_animations && !other.has_built_in_animations;
@@ -68,6 +92,15 @@ impl Memory {
         let all: BTreeMap<_, _> = changed.map(|(place, value)| (*place, *value)).chain(gone.map(none)).collect();
         all.into_iter().map(|([layer, kind, index, sub], [a, b])| [layer, kind, index, sub, a, b]).collect()
     }
+}
+
+/// What a setup would leave the keyboard without: a way to its bootloader. Such a file is refused, unless the factory's
+/// has none either.
+pub fn locks_out(ours: Source, factory: Source) -> bool {
+    let built_in = Memory::built_in(factory.look);
+    let mut memory = built_in.clone();
+    memory.put(&layers_bin(ours, factory).made.cells);
+    !memory.has_way_out(ours.look.board) && built_in.has_way_out(ours.look.board)
 }
 
 /// The cells that make the keyboard show new files before they're there. There can be more than

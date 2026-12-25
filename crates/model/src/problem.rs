@@ -17,6 +17,8 @@ pub enum Place {
     Animation(String),
     /// a whole layer
     Layer(String),
+    /// when an app layer is on
+    When(String),
     /// one of a layer's own fields
     Setting(String, LayerField),
     /// a field of a part on a layer
@@ -37,6 +39,7 @@ impl fmt::Display for Place {
             Place::Keycode(name) => write!(f, "keycode {name}"),
             Place::Animation(name) => write!(f, "animation {name}"),
             Place::Layer(name) => write!(f, "layer {name}"),
+            Place::When(layer) => write!(f, "layer {layer}, when"),
             Place::Setting(layer, field) => write!(f, "layer {layer}, {}", field.name()),
             Place::Part(layer, part, field) => write!(f, "layer {layer}, {part} {}", field.name()),
             Place::File(what) => f.write_str(what),

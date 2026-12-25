@@ -1,0 +1,67 @@
+//! A pretend keyboard and pedals, which do what the firmware does with every packet that the service sends. They're for
+//! tests, and for trying the service without a board. They're written from the firmware's code, not from what the
+//! service expects.
+
+mod bench;
+mod keyboard;
+pub mod made_up;
+mod overlay;
+mod pedals;
+mod storage;
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+pub use bench::{Bench, Computer, Fate, Place, Power};
+pub use keyboard::{Firmware, Keyboard};
+pub use pedals::Pedals;
+pub use storage::{File, Storage};
+use wire::ident::Product;
+use wire::packet::Packet;
+
+/// How long a board takes for things.
+#[derive(Clone, Debug)]
+pub struct Times {
+    /// from power to its files
+    pub mount: Duration,
+    /// from the last file request to the copy to the other half
+    pub quiet: Duration,
+    pub copy: Duration,
+    /// from the last heartbeat until the host is gone
+    pub heartbeat: Duration,
+    /// between two times that it says which layers are on
+    pub layer_state: Duration,
+    pub second: Duration,
+    /// from the last layer state until the pedals are on their own
+    pub follow: Duration,
+}
+
+/// A chip's id as QMK makes a USB serial from it.
+fn serial(chip: &[u8; 12]) -> String {
+    chip.iter().chain(&[0; 4]).map(|byte| format!("{byte:02X}")).collect()
+}
+
+fn from_board(product: Product, kind: u8, sub: u8, rest: &[u8]) -> Packet {
+    let mut packet = [0; 32];
+    packet[..2].copy_from_slice(&product.id().to_be_bytes());
+    (packet[2], packet[3]) = (kind, sub);
+    packet[4..4 + rest.len()].copy_from_slice(rest);
+    packet
+}
+
+fn is_from_host(packet: &Packet) -> bool {
+    packet[..2] == [0xBA, 0xCE]
+}
+
+/// The reply to a request for one of a board's own keycodes: how many there are, and this one's number and name.
+fn keycode(product: Product, request: &Packet, keycodes: &BTreeMap<String, u16>) -> Packet {
+    let mut in_order: Vec<_> = keycodes.iter().collect();
+    in_order.sort_by_key(|(_, number)| **number);
+    let index = request[6];
+    let mut rest = vec![request[4], request[5], index, in_order.len() as u8];
+    if let Some((name, number)) = in_order.get(index as usize) {
+        rest.extend(number.to_be_bytes());
+        rest.extend(name.as_bytes());
+    }
+    from_board(product, request[2], request[3], &rest)
+}

@@ -1,0 +1,414 @@
+//! The small packets that say something and get no answer. The keyboard says what it shows and does, and the computer says
+//! that it's there, the time, and how a meeting stands. In the firmware's `hid_functionality.h`.
+
+use model::Effect;
+
+use crate::ident::Product;
+use crate::packet::{HOST, Packet, u16_at};
+
+const LAYER_KEY: u8 = 0x02;
+const ONE_SHOT: u8 = 0x03;
+const LAYER: u8 = 0x05;
+const HEARTBEAT: u8 = 0x06;
+const MOUSE: u8 = 0x07;
+const SCREENSAVER: u8 = 0x08;
+const CLOCK: u8 = 0x09;
+const SLEEP: u8 = 0x0B;
+const DRAG_SCROLL: u8 = 0x0D;
+const MEETING: u8 = 0x0E;
+const PALETTE: u8 = 0x0F;
+const LAYER_STATE: u8 = 0x14;
+const TELEMETRY: u8 = 0x15;
+const INACTIVE: u8 = 0x18;
+
+pub type Rgb = [u8; 3];
+
+/// What a keyboard says by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    /// how the highest layer that's on looks. It's never the trackball's
+    Layer(LayerLook),
+    Mouse(Mouse),
+    DragScroll(bool),
+    /// it sleeps, with the colours that it sparkles in. It says this and [`Signal::Awake`] on a change, and every 2 s with
+    /// its layers
+    Asleep(Palette),
+    Awake,
+    /// its sleep key was pressed, so the computer's screensaver should start
+    Screensaver,
+    MeetingKey(MeetingKey),
+    /// its own colours, on a change and now and then. The number is its place in the keyboard's menu
+    Palette(u8, Palette),
+    /// how its last second went
+    Telemetry(Telemetry),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LayerLook {
+    pub layer: u8,
+    pub colour: Rgb,
+    /// the layer's own animation, if it's to show on WLED
+    pub animation: Option<LookAnimation>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LookAnimation {
+    pub effect: Effect,
+    /// in ms
+    pub period: u16,
+    /// how far it goes from the layer's colour, in percent
+    pub depth: u8,
+    pub stagger: bool,
+    /// the colour that it goes to instead of a darker one
+    pub colour2: Option<Rgb>,
+}
+
+/// What the layer that a trackball turns on does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mouse {
+    On,
+    /// on until it's turned off
+    Toggled,
+    /// it goes off over this many ms
+    Off(u16),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeetingKey {
+    Mic,
+    Camera,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Palette {
+    pub is_rainbow: bool,
+    pub colours: [Rgb; 3],
+}
+
+/// A keyboard's last second, as its `telemetry.c` counts it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Telemetry {
+    pub second: u16,
+    pub scans: u16,
+    pub longest_us: u16,
+    /// what the time went to, in tenths of a ms
+    pub storage: u16,
+    pub idle: u16,
+    pub other: u16,
+    /// written to its flash
+    pub pages: u16,
+    pub erases: u16,
+    pub host_packets: u16,
+    pub split_rpcs: u16,
+    pub copy: Copy,
+    pub reads: u16,
+    /// in sixteens of bytes
+    pub read: u16,
+    /// the longest that its storage worked at once, in tenths of a ms
+    pub storage_run: u16,
+    pub cache_hits: Option<u8>,
+}
+
+/// How far the copy of the files to the keyboard's other half is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Copy {
+    #[default]
+    Unknown,
+    Same,
+    Copying,
+    Failed,
+}
+
+/// The computer's own time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Time {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+    /// 1 is Monday
+    pub weekday: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+/// How the meeting on the computer stands, for the two meeting keys.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Meeting {
+    /// 0 none, 1 Zoom, 2 Teams, 3 Slack, 4 Meet
+    pub app: u8,
+    pub mic: OnOff,
+    pub camera: OnOff,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum OnOff {
+    #[default]
+    Unknown,
+    Off,
+    Live,
+}
+
+impl OnOff {
+    pub fn read(number: u8) -> OnOff {
+        [OnOff::Unknown, OnOff::Off, OnOff::Live].get(number as usize).copied().unwrap_or_default()
+    }
+}
+
+/// For the board that a packet from another one has to go on to, as it is.
+pub fn passes_to(packet: &Packet) -> Option<Product> {
+    match packet[2] {
+        // the pedals show the keyboard's layers
+        LAYER_STATE => Some(Product::Pedals),
+        // a pedal's key for the keyboard to do
+        LAYER_KEY | ONE_SHOT => Some(Product::Keyboard),
+        _ => None,
+    }
+}
+
+fn from_host(kind: u8, sub: u8, payload: &[u8]) -> Packet {
+    let mut packet = [0; 32];
+    packet[..2].copy_from_slice(&HOST);
+    packet[2] = kind;
+    packet[3] = sub;
+    packet[4..4 + payload.len()].copy_from_slice(payload);
+    packet
+}
+
+/// Every second, to the keyboard that's in use. After 2.5 s without one it shows that the computer is gone, and says
+/// nothing by itself any more.
+pub fn heartbeat() -> Packet {
+    from_host(HEARTBEAT, 0, &[])
+}
+
+/// Every second, to a keyboard that's plugged in while another one is in use.
+pub fn inactive() -> Packet {
+    from_host(INACTIVE, 0, &[])
+}
+
+pub fn clock(time: Time) -> Packet {
+    let Time { year, month, day, weekday, hour, minute, second } = time;
+    from_host(CLOCK, 0, &[year.saturating_sub(2000) as u8, month, day, weekday, hour, minute, second])
+}
+
+/// On a change, and every 2 s in a meeting: the keyboard forgets it after 5.
+pub fn meeting(Meeting { app, mic, camera }: Meeting) -> Packet {
+    from_host(MEETING, 0, &[mic as u8, camera as u8, app])
+}
+
+fn read_palette(bytes: &[u8]) -> Palette {
+    let rgb = |at: usize| [bytes[at], bytes[at + 1], bytes[at + 2]];
+    Palette { is_rainbow: bytes[0] == 1, colours: [rgb(1), rgb(4), rgb(7)] }
+}
+
+impl Palette {
+    fn bytes(&self) -> Vec<u8> {
+        [[u8::from(self.is_rainbow)].as_slice(), &self.colours.concat()].concat()
+    }
+}
+
+// a layer's animation, in its flags
+const STAGGER: u8 = 1;
+const HAS_COLOUR2: u8 = 4;
+/// Among the flags that go with its layers.
+const IS_ASLEEP: u8 = 4;
+
+impl Signal {
+    pub fn read(packet: &Packet) -> Option<Signal> {
+        let (sub, rgb) = (packet[3], |at: usize| [packet[at], packet[at + 1], packet[at + 2]]);
+        Some(match packet[2] {
+            LAYER => {
+                let (number, flags) = (packet[7], packet[11]);
+                let effect = Effect::ALL.into_iter().map(|(_, effect)| effect).find(|effect| *effect as u8 == number);
+                let animation = |effect| LookAnimation {
+                    effect,
+                    period: u16_at(packet, 8),
+                    depth: packet[10],
+                    stagger: flags & STAGGER != 0,
+                    colour2: (flags & HAS_COLOUR2 != 0).then(|| rgb(12)),
+                };
+                Signal::Layer(LayerLook { layer: sub, colour: rgb(4), animation: effect.map(animation) })
+            }
+            MOUSE => Signal::Mouse(match sub {
+                1 => Mouse::On,
+                2 => Mouse::Toggled,
+                _ => Mouse::Off(u16_at(packet, 4)),
+            }),
+            DRAG_SCROLL => Signal::DragScroll(sub == 1),
+            SLEEP if sub == 1 => Signal::Asleep(read_palette(&packet[4..])),
+            LAYER_STATE if packet[9] & IS_ASLEEP != 0 => Signal::Asleep(read_palette(&packet[14..])),
+            SLEEP | LAYER_STATE => Signal::Awake,
+            SCREENSAVER => Signal::Screensaver,
+            MEETING if sub == 1 => Signal::MeetingKey(MeetingKey::Mic),
+            MEETING if sub == 2 => Signal::MeetingKey(MeetingKey::Camera),
+            PALETTE => Signal::Palette(sub, read_palette(&packet[4..])),
+            TELEMETRY if sub == 1 => Signal::Telemetry(Telemetry::read(packet)),
+            _ => return None,
+        })
+    }
+
+    /// As a keyboard sends it, for the pretend one.
+    pub fn packet(&self) -> Packet {
+        let (kind, sub, payload) = match self {
+            Signal::Layer(LayerLook { layer, colour, animation }) => {
+                let mut payload = colour.to_vec();
+                if let Some(LookAnimation { effect, period, depth, stagger, colour2 }) = animation {
+                    let flags = (u8::from(*stagger) * STAGGER) | (u8::from(colour2.is_some()) * HAS_COLOUR2);
+                    let [high, low] = period.to_be_bytes();
+                    payload.extend([*effect as u8, high, low, *depth, flags]);
+                    payload.extend(colour2.unwrap_or_default());
+                }
+                (LAYER, *layer, payload)
+            }
+            Signal::Mouse(Mouse::On) => (MOUSE, 1, vec![]),
+            Signal::Mouse(Mouse::Toggled) => (MOUSE, 2, vec![]),
+            Signal::Mouse(Mouse::Off(ms)) => (MOUSE, 0, ms.to_be_bytes().to_vec()),
+            Signal::DragScroll(on) => (DRAG_SCROLL, u8::from(*on), vec![]),
+            Signal::Asleep(palette) => (SLEEP, 1, palette.bytes()),
+            Signal::Awake => (SLEEP, 0, vec![]),
+            Signal::Screensaver => (SCREENSAVER, 0, vec![]),
+            Signal::MeetingKey(MeetingKey::Mic) => (MEETING, 1, vec![]),
+            Signal::MeetingKey(MeetingKey::Camera) => (MEETING, 2, vec![]),
+            Signal::Palette(number, palette) => (PALETTE, *number, palette.bytes()),
+            Signal::Telemetry(telemetry) => (TELEMETRY, 1, telemetry.bytes()),
+        };
+        let mut packet = from_host(kind, sub, &payload);
+        packet[..2].copy_from_slice(&Product::Keyboard.id().to_be_bytes());
+        packet
+    }
+}
+
+impl Telemetry {
+    fn read(packet: &Packet) -> Telemetry {
+        let at = |at| u16_at(packet, at);
+        Telemetry {
+            second: at(4),
+            scans: at(6),
+            longest_us: at(8),
+            storage: at(10),
+            idle: at(12),
+            other: at(14),
+            pages: at(16),
+            erases: at(18),
+            host_packets: at(20),
+            split_rpcs: at(22),
+            copy: [Copy::Unknown, Copy::Same, Copy::Copying, Copy::Failed]
+                .get(packet[24] as usize)
+                .copied()
+                .unwrap_or_default(),
+            reads: at(25),
+            read: at(27),
+            storage_run: at(29),
+            cache_hits: Some(packet[31]).filter(|share| *share <= 100),
+        }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let first = [
+            self.second,
+            self.scans,
+            self.longest_us,
+            self.storage,
+            self.idle,
+            self.other,
+            self.pages,
+            self.erases,
+            self.host_packets,
+            self.split_rpcs,
+        ];
+        let mut out: Vec<u8> = first.into_iter().flat_map(u16::to_be_bytes).collect();
+        out.push(self.copy as u8);
+        out.extend([self.reads, self.read, self.storage_run].into_iter().flat_map(u16::to_be_bytes));
+        out.push(self.cache_hits.unwrap_or(255));
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_signal_reads_as_it_was_sent() {
+        let palette = Palette { is_rainbow: true, colours: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] };
+        let plain = LayerLook { layer: 4, colour: [10, 20, 30], animation: None };
+        let animation =
+            LookAnimation { effect: Effect::Rainbow, period: 2000, depth: 60, stagger: true, colour2: Some([9, 8, 7]) };
+        let telemetry = Telemetry {
+            second: 1,
+            scans: 3168,
+            longest_us: 900,
+            storage: 4,
+            idle: 5,
+            other: 6,
+            pages: 7,
+            erases: 8,
+            host_packets: 9,
+            split_rpcs: 10,
+            copy: Copy::Copying,
+            reads: 11,
+            read: 12,
+            storage_run: 13,
+            cache_hits: Some(97),
+        };
+        let all = [
+            Signal::Layer(plain),
+            Signal::Layer(LayerLook { animation: Some(animation), ..plain }),
+            Signal::Layer(LayerLook { animation: Some(LookAnimation { colour2: None, ..animation }), ..plain }),
+            Signal::Mouse(Mouse::On),
+            Signal::Mouse(Mouse::Toggled),
+            Signal::Mouse(Mouse::Off(650)),
+            Signal::DragScroll(true),
+            Signal::DragScroll(false),
+            Signal::Asleep(palette),
+            Signal::Awake,
+            Signal::Screensaver,
+            Signal::MeetingKey(MeetingKey::Mic),
+            Signal::MeetingKey(MeetingKey::Camera),
+            Signal::Palette(3, palette),
+            Signal::Telemetry(telemetry),
+            Signal::Telemetry(Telemetry { cache_hits: None, ..telemetry }),
+        ];
+        for signal in all {
+            assert_eq!(Signal::read(&signal.packet()), Some(signal));
+        }
+        assert_eq!(Signal::read(&heartbeat()), None);
+    }
+
+    /// The bytes are the firmware's, written out here from its `hid_functionality.h` and `telemetry.c`.
+    #[test]
+    fn the_bytes() {
+        let packet = |start: &[u8]| -> Packet {
+            let mut packet = [0; 32];
+            packet[..start.len()].copy_from_slice(start);
+            packet
+        };
+        let time = Time { year: 2026, month: 12, day: 25, weekday: 5, hour: 9, minute: 30, second: 1 };
+        assert_eq!(clock(time), packet(&[0xBA, 0xCE, 9, 0, 26, 12, 25, 5, 9, 30, 1]));
+        let state = Meeting { app: 4, mic: OnOff::Live, camera: OnOff::Off };
+        assert_eq!(meeting(state), packet(&[0xBA, 0xCE, 0x0E, 0, 2, 1, 4]));
+        assert_eq!(heartbeat(), packet(&[0xBA, 0xCE, 6]));
+        assert_eq!(inactive(), packet(&[0xBA, 0xCE, 0x18]));
+
+        let look = packet(&[0xF0, 0x22, 5, 4, 1, 2, 3, 2, 0x07, 0xD0, 60, 4, 7, 8, 9]);
+        let animation =
+            LookAnimation { effect: Effect::Pulse, period: 2000, depth: 60, stagger: false, colour2: Some([7, 8, 9]) };
+        let read = Signal::Layer(LayerLook { layer: 4, colour: [1, 2, 3], animation: Some(animation) });
+        assert_eq!(Signal::read(&look), Some(read));
+        let palette = Palette { is_rainbow: false, colours: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] };
+        let asleep = packet(&[0xF0, 0x22, 0x14, 0, 0, 0, 0, 2, 0, 5, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(Signal::read(&asleep), Some(Signal::Asleep(palette)));
+        // in a demo, with its animation in the same place
+        let awake = packet(&[0xF0, 0x22, 0x14, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(Signal::read(&awake), Some(Signal::Awake));
+        let off = packet(&[0xF0, 0x22, 7, 0, 0x02, 0x8A]);
+        assert_eq!(Signal::read(&off), Some(Signal::Mouse(Mouse::Off(650))));
+
+        assert_eq!(passes_to(&packet(&[0xF0, 0x22, 0x14])), Some(Product::Pedals));
+        assert_eq!(passes_to(&packet(&[0xF0, 0x01, 2, 0x10, 1, 4])), Some(Product::Keyboard));
+        assert_eq!(passes_to(&packet(&[0xF0, 0x01, 3, 2])), Some(Product::Keyboard));
+        assert_eq!(passes_to(&look), None);
+    }
+}

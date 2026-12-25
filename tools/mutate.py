@@ -4,12 +4,14 @@ at a time, so nothing here is touched.
 
     tools/mutate.py [FILE OLD NEW]... [-- arguments for cargo test]
 
-OLD has to be in FILE exactly once. Prints a line for each change: the tests that failed, or NOT NOTICED. Exits 1 if one
-wasn't noticed or couldn't be tried.
+OLD has to be in FILE exactly once. Prints a line for each change: the tests that failed, or NOT NOTICED. Tests that
+don't end have noticed it too. Exits 1 if a change wasn't noticed or couldn't be tried.
 """
 
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 AT_ONCE = 4
+LONGEST = 120  # seconds, building included
 repo = Path(__file__).resolve().parent.parent
 
 
@@ -41,14 +44,24 @@ def try_one(change, cargo_args):
     try:
         copy_repo(folder)
         (folder / file).write_text(text.replace(old, new))
-        run = subprocess.run(["nice", "cargo", "test", "--offline", "--no-fail-fast", *cargo_args], cwd=folder, capture_output=True, text=True)
+        command = ["nice", "cargo", "test", "--offline", "--no-fail-fast", *cargo_args]
+        # in a group of its own, to end with everything it has started
+        run = subprocess.Popen(command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            out, errors = run.communicate(timeout=LONGEST)
+        except subprocess.TimeoutExpired:
+            os.killpg(run.pid, signal.SIGKILL)
+            out, errors = run.communicate()
+            said = set(re.findall(r"^test (\S+)(?: - should panic)? \.\.\. \w+", out, re.M))
+            waits = set(re.findall(r"^test (\S+) has been running for over", out, re.M)) - said
+            return True, "the tests don't end" + (": " + ", ".join(sorted(waits)) if waits else "")
     finally:
         shutil.rmtree(folder)
-    failed = re.findall(r"^test (\S+) \.\.\. FAILED", run.stdout, re.M)
+    failed = re.findall(r"^test (\S+) \.\.\. FAILED", out, re.M)
     if failed:
         return True, "noticed by " + ", ".join(sorted(set(failed)))
     if run.returncode:
-        return False, "doesn't compile: " + "; ".join(re.findall(r"^error.*", run.stderr, re.M)[:3])
+        return False, "doesn't compile: " + "; ".join(re.findall(r"^error.*", errors, re.M)[:3])
     return False, "NOT NOTICED"
 
 

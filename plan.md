@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. Only the core is built so far, and nothing here talks to a keyboard yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are built, and haven't talked to a real board yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -18,7 +18,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 |---|---|
 | 0. Spikes | done 2026-12-24 |
 | 1. Core | done 2026-12-24 |
-| 2. Service | next |
+| 2. Service | built 2026-12-25, checked on pretend boards. It waits for the user's day with it |
 | 3. Keyboard page | |
 | 4. Rest of the app | |
 | 5. Flashing | |
@@ -49,16 +49,16 @@ This replaces home base and away.
 - **Optional: "also keep a copy in this folder".** After each change, and on connecting, the service writes the keyboard's setup to a folder, for git history. It goes one way only: the app never reads the folder back unless asked to restore from it, and never commits.
 - **Backups:** the last 5 versions per board, in the app's own data folder. They're used only by Restore, never as a source, so an old copy can't overwrite the keyboard.
 
-**Why this should also mean fewer conflicts (proposed, to prove in phase 2):** the app sends a save as a list of changes ("`R_R1_C4` on NAV becomes Copy"), and the service applies them to what the keyboard holds now. Nothing merges whole files. A question comes up only if the same part was changed on another computer after this edit began.
+**Why this also means fewer conflicts:** the app sends a save as a list of changes ("`R_R1_C4` on NAV becomes Copy"), and the service applies them to what the keyboard holds now. Nothing merges whole files. A question comes up only if the same part was changed on another computer after this edit began.
 
-**Tests for it:**
+**Tests for it.** The first two are in `crates/engine/tests/all/saves.rs` and pass:
 - Two services with separate data folders and one pretend keyboard: change a key on the first, move the keyboard, and the second shows it. Neither has a folder set.
 - The keyboard is unplugged halfway through a save: it ends up with the old setup or the new one, never a mix.
 - By hand in phase 6: a change made on the second Mac shows up on the first, and in its folder copy.
 
 ## The pieces
 
-A fuller diagram is in `docs/architecture.md`. Keep the two in step.
+A fuller diagram is in `docs/architecture.md`, and the service is described in `docs/service.md`. Keep them in step.
 
 ```
   App (window, tray)      Command line      Browser extension (later)
@@ -80,13 +80,13 @@ A fuller diagram is in `docs/architecture.md`. Keep the two in step.
 - **The service accepts a flash only from a button press in the app.** A person always starts one.
 
 ```
-crates/   model     layers, parts, keycodes, templates, merging   (no I/O)
-          wire      packets, layers.bin, profile push, files      (no I/O)
-          engine    board sessions, sync, push, flashing
-          os        one interface; macos/, later windows/ and linux/
-          service   the background program and its API
-          cli       the command line
-          sim       a pretend keyboard and pedals
+crates/   model     layers, parts, keycodes, templates            (no I/O)
+          wire      packets, layers.bin, app layers, files        (no I/O)
+          engine    board sessions, app layers, saving, later flashing
+          os        the same functions on each OS; macos/, later windows/ and linux/
+          service   the background program: the rest, and the API
+          cli       the command line, arc
+          sim       pretend keyboards and pedals
 app/      Tauri shell and web UI
 devices/   themes/   docs/
 ```
@@ -157,21 +157,18 @@ Rust is installed (Homebrew, 1.100). Tauri is at 2.13.1, which needs 1.92 or new
 
 ### 2. Service
 
-Board sessions, focused app, pushing app layers, saving, clock, heartbeat, the pedals' relay, WLED, meeting keys (the old Swift helper is kept, speaking the same lines), sleep and screensaver, telemetry; the command line; the pretend keyboard.
+Board sessions, focused app, pushing app layers, saving, clock, heartbeat, the pedals' relay, WLED, meeting keys (the old Swift helper is kept, speaking the same lines), sleep and screensaver, telemetry; the command line; the pretend boards. How it works, its rules, its API and how to run it in place of the old app are in `docs/service.md`.
 
-- One session per plugged-in board, named by USB serial. "Active" is a flag on it, not a separate path in the code.
-- App data goes in `~/Library/Application Support/arc-host`. The old folder, `~/Documents/qmk-hid-host`, is only read, for the import.
-- The service doesn't open a keyboard while the old host is running: two hosts would both push to it.
-- Port `savetest` to the command line early. It's the check for the scan rate.
-- The boards are given what the written files say when they're read back, never the edited setup (`docs/core.md`, "Rules").
-- The pretend keyboard keeps its layers in `wire::memory`, which works as the firmware's own code does. The live edits are made with the same code.
-- Compare the keyboard's layout id in the pedals' reply with the keyboard's own. The pedals also go on using a block that was made for another keyboard.
-- macOS starts the service, and its program sits next to the app's inside the app. Where it goes, what needs a permission and when to ask are in `docs/macos-permissions.md`.
-- Read Chrome's site with Apple Events sent by the service. It takes about 40 ms, so the site's layer can be the first one pushed.
-- Nothing essential uses Accessibility. Only the meeting keys for Zoom, Teams and Slack, and reading an app's shortcuts, need it, and macOS 27.3 makes it harder to give. Without it, those two are off and the app says so.
-- The import from `~/Documents` starts with a click: macOS asks at the first read there, and the thread that's reading waits for the answer.
+Decided on the way:
 
-**Done when** it can replace the old host for a day on macOS, `savetest` passes, and the saving tests above pass. **The user** runs it for a day. Going back is: stop it, start the old app.
+- **Nothing is imported from `~/Documents/qmk-hid-host`.** What counts is on the keyboard already. The old folder only has backups, which keyboard was picked (one click), and this Mac's copies.
+- **The boards may only be used by one host.** The service lets go of them within a second when the old host starts, and takes them when it ends. So changing over, and going back, is only a matter of quitting or opening the old app.
+- **The keyboard's sleep comes from its layer state packet too,** every 2 s. The old host only knew it from one packet, which could get lost.
+- **WLED needs macOS's Local Network permission,** which nothing can ask about or check (`docs/macos-permissions.md`).
+
+Left for later phases, as only the app needs them: the haptic preview (`_HAPTIC`), the demo (`_DEMO`) and the colours for the app's themes (`_PALETTE`) in phases 3 and 4; the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED in phase 5.
+
+**Done when** it can replace the old host for a day on macOS, `arc savetest` passes on a real keyboard, and the saving tests above pass (they do). **The user** runs it for a day: `docs/service.md`, "In place of the old app".
 
 ### 3. Keyboard page
 
@@ -208,6 +205,7 @@ An installable app with the service, start at login, and updates. The second Mac
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
 - Once the old host is gone from both Macs, take out what's there only for it: `grep -rni "old host" crates/*/src` finds it.
+- Point `/log-triage` at the new logs (`docs/service.md`, "Files on the computer"). It only knows the old host's.
 
 **Done when** both Macs run it, the second-Mac saving test passes, and the old app is uninstalled from both. **The user** installs on both.
 
@@ -232,7 +230,7 @@ Starts when the friend is ready, any time after phase 4. Nothing before it waits
 
 **What keeps it cheap, from phase 1 on:**
 - OS calls live only in `crates/os` and the Tauri shell. A test fails if OS-specific code appears anywhere else.
-- The API's transport is behind an interface: a Unix socket now, a named pipe on Windows.
+- The API's transport is behind an interface (`os::Listener`, `os::Connection`): a Unix socket now, a named pipe on Windows.
 - An app layer's match has a kind (bundle id, name, site). An unknown kind is kept and skipped quietly, so an `exe` kind can be added. Don't write `exe` into `profiles.json` while the old host still reads it.
 - A named keycode can hold a value per OS in the model. Only macOS is filled in.
 

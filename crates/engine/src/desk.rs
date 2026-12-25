@@ -1,0 +1,306 @@
+//! What the boards' threads share: which boards are there, how each is doing, what's in front on the computer, and so
+//! what every board should show. There's one lock for all of it, held only for a moment, and one thing to wait on.
+
+use std::collections::BTreeMap;
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Instant;
+
+use model::{Front, Os, Pedals};
+use wire::firmware::Halves;
+use wire::ident::{Ident, Product};
+use wire::signals::{Meeting, Signal, Time};
+
+use crate::Timing;
+use crate::keyboard::Job;
+use crate::line::Line;
+use crate::loaded::{AppLayer, Loaded};
+use crate::store::Store;
+use crate::usb::Found;
+
+/// What the engine needs from the program that it's in.
+pub trait Host: Send + Sync {
+    fn time(&self) -> Time;
+    fn os(&self) -> Os;
+    /// The computer's name in eight letters, which goes on the files that it writes.
+    fn name(&self) -> String;
+    /// Something happened. The boards' threads call this, so it can't take long or call the engine.
+    fn hear(&self, event: Event);
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// what's plugged in, or how one of them is doing, isn't what it was
+    Boards,
+    /// a keyboard has another setup now, or its first one is here
+    Setup { board: String },
+    /// how far the files are that go to or come from a keyboard, in bytes
+    Moved { board: String, done: usize, of: usize },
+    /// a board says that it has another app layer now, and how many ms after something else came to be in front. `None` if
+    /// it's for another reason
+    Pushed { board: String, layer: Option<String>, ms: Option<f32> },
+    /// a keyboard has a save, how many ms after it was asked for. The edit itself showed long before that, unless it was
+    /// too big for that
+    Saved { board: String, shown: Option<f32>, ms: f32 },
+    /// a keyboard said something by itself
+    Said { board: String, is_active: bool, signal: Signal },
+    /// for the log: what about, and what
+    Log { level: Level, board: Option<String>, text: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Info,
+    Warning,
+}
+
+/// How a board is doing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Stage {
+    #[default]
+    Starting,
+    /// its files are being read
+    Loading,
+    Ready,
+    /// something's wrong, which is tried again by itself
+    Trouble(String),
+}
+
+/// A board that's plugged in, for the app.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Status {
+    pub product: Product,
+    /// what it's known by: a keyboard's left half's serial. `None` until that's known
+    pub id: Option<String>,
+    /// of the half that's plugged in
+    pub serial: String,
+    pub version: Option<[u8; 3]>,
+    /// for a keyboard, whether it's the one in use
+    pub is_active: bool,
+    pub stage: Stage,
+    /// the app layer that it has
+    pub app_layer: Option<String>,
+    /// how much of its storage is used, of how much, in KB
+    pub storage: Option<(u16, u16)>,
+    /// something that the user should know, though it works
+    pub warning: Option<String>,
+}
+
+/// Which boards may be opened. With nothing set, all of them.
+#[derive(Clone, Debug, Default)]
+pub struct Limits {
+    /// why none may be, if they're left to another program. [`crate::Engine::stay_away`] changes it
+    pub away: Option<String>,
+    /// the only ones that may be, by the serials that they have on USB
+    pub only: Option<Vec<String>>,
+}
+
+/// A board and its threads.
+pub struct Seat {
+    pub key: u64,
+    pub found: Found,
+    pub line: Arc<Line>,
+    /// for the thread that keeps its files. `None` once it has to stop
+    pub jobs: Option<Sender<Job>>,
+    pub ident: Option<Ident>,
+    pub halves: Option<Halves>,
+    pub stage: Stage,
+    pub loaded: Option<Arc<Loaded>>,
+    pub pedals: Option<Arc<Pedals>>,
+    /// what it was last given and said that it has
+    pub has: Option<Arc<AppLayer>>,
+    pub storage: Option<(u16, u16)>,
+    pub warning: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Desk {
+    pub seats: Vec<Seat>,
+    /// the id of the keyboard in use
+    pub active: Option<String>,
+    pub front: Front,
+    /// the setup of the keyboard in use. Without a keyboard it's still the last one's, for the pedals
+    pub in_use: Option<Arc<Loaded>>,
+    /// what the boards should have by that. `None` until there's a setup
+    pub app_layer: Option<Arc<AppLayer>>,
+    /// what it was made from
+    made_from: Option<(Arc<Loaded>, Front, Option<Pedals>)>,
+    /// when something else came to be in front, until it's known which app layer that gives. Then for that app layer
+    pub fronted: Option<Instant>,
+    pub since: Option<Instant>,
+    pub meeting: Meeting,
+    pub is_closing: bool,
+    pub limits: Limits,
+    /// as the app was last told
+    told: Vec<Status>,
+    /// the parts of the program outside the engine, and when each last showed a sign of life
+    pub signs: BTreeMap<&'static str, Instant>,
+}
+
+pub struct Shared {
+    pub timing: Timing,
+    pub host: Arc<dyn Host>,
+    pub store: Store,
+    desk: Mutex<Desk>,
+    changed: Condvar,
+}
+
+impl Seat {
+    pub fn is_keyboard(&self) -> bool {
+        self.found.product == Product::Keyboard
+    }
+
+    /// What the board is known by. The right half alone doesn't know its left one, so until they've met it's its own.
+    pub fn id(&self) -> Option<&str> {
+        match self.is_keyboard() {
+            true => self.halves.as_ref().map(|halves| halves.board().unwrap_or(&halves.this)),
+            false => Some(&self.found.serial),
+        }
+    }
+
+    pub fn is_too_old(&self) -> bool {
+        self.ident.as_ref().is_some_and(Ident::is_too_old)
+    }
+}
+
+impl Desk {
+    pub fn seat(&mut self, key: u64) -> Option<&mut Seat> {
+        self.seats.iter_mut().find(|seat| seat.key == key)
+    }
+
+    pub fn keyboards(&self) -> impl Iterator<Item = &Seat> {
+        self.seats.iter().filter(|seat| seat.is_keyboard())
+    }
+
+    pub fn active(&self) -> Option<&Seat> {
+        self.keyboards().find(|seat| seat.id().is_some() && seat.id() == self.active.as_deref())
+    }
+
+    pub fn is_active(&self, key: u64) -> bool {
+        self.active().is_some_and(|seat| seat.key == key)
+    }
+
+    /// The keyboard with this id.
+    pub fn keyboard(&self, id: &str) -> Option<&Seat> {
+        self.keyboards().find(|seat| seat.id() == Some(id))
+    }
+
+    pub fn may_open(&self, board: &Found) -> bool {
+        let Limits { away, only } = &self.limits;
+        away.is_none() && only.as_ref().is_none_or(|only| only.contains(&board.serial))
+    }
+
+    /// The keyboard that's in use: the one the user picked, then the one that already is, then the only one, then the
+    /// one that was last. With none of those the user has to pick.
+    fn choose(&self, picked: Option<&str>, last: Option<&str>) -> Option<String> {
+        let is_there = |id: &&str| self.keyboards().any(|seat| seat.id() == Some(*id));
+        let only = match self.keyboards().collect::<Vec<_>>()[..] {
+            [seat] => seat.id(),
+            _ => None,
+        };
+        let in_use = self.active.as_deref().filter(is_there);
+        let chosen = picked.filter(is_there).or(in_use).or(only).or(last.filter(is_there));
+        chosen.map(String::from)
+    }
+
+    /// The pedals that are plugged in.
+    fn pedals(&self) -> Option<Pedals> {
+        self.seats.iter().find_map(|seat| seat.pedals.as_deref().cloned())
+    }
+
+    fn statuses(&self) -> Vec<Status> {
+        let status = |seat: &Seat| Status {
+            product: seat.found.product,
+            id: seat.id().map(String::from),
+            serial: seat.found.serial.clone(),
+            version: seat.ident.as_ref().map(|ident| ident.version),
+            is_active: self.is_active(seat.key),
+            stage: seat.stage.clone(),
+            app_layer: seat.has.as_ref().and_then(|has| has.name.clone()),
+            storage: seat.storage,
+            warning: seat.warning.clone(),
+        };
+        self.seats.iter().map(status).collect()
+    }
+
+    /// As the app was last told.
+    pub fn told(&self) -> &[Status] {
+        &self.told
+    }
+}
+
+impl Shared {
+    pub fn new(timing: Timing, host: Arc<dyn Host>, store: Store, desk: Desk) -> Shared {
+        Shared { timing, host, store, desk: Mutex::new(desk), changed: Condvar::new() }
+    }
+
+    pub fn desk(&self) -> MutexGuard<'_, Desk> {
+        self.desk.lock().expect("a thread of the engine failed")
+    }
+
+    /// Waits until something has changed, or this moment.
+    pub fn wait<'a>(&self, desk: MutexGuard<'a, Desk>, until: Instant) -> MutexGuard<'a, Desk> {
+        let wait = until.saturating_duration_since(Instant::now());
+        self.changed.wait_timeout(desk, wait).expect("a thread of the engine failed").0
+    }
+
+    /// Changes something, and works out what follows from it. Everyone who waits looks again.
+    pub fn change<T>(&self, change: impl FnOnce(&mut Desk) -> T) -> T {
+        let mut desk = self.desk();
+        let out = change(&mut desk);
+        self.settle(&mut desk);
+        out
+    }
+
+    fn settle(&self, desk: &mut Desk) {
+        let remembered = self.store.remembered();
+        let active = desk.choose(remembered.picked.as_deref(), remembered.last.as_deref());
+        if active != desk.active {
+            desk.active = active;
+            let text = if desk.active.is_some() { "this keyboard is in use now" } else { "no keyboard is in use now" };
+            self.log(desk.active.as_deref(), Level::Info, text);
+        }
+        if desk.active.is_some() && desk.active != remembered.last {
+            self.keep(self.store.remember(|remembered| remembered.last = desk.active.clone()));
+        }
+        let loaded = desk.active().and_then(|seat| seat.loaded.clone());
+        desk.in_use = loaded.or(desk.in_use.take());
+        if let Some(loaded) = desk.in_use.clone() {
+            let pedals = desk.pedals().or(remembered.pedals());
+            let is_same = desk
+                .made_from
+                .as_ref()
+                .is_some_and(|(from, front, had)| Arc::ptr_eq(from, &loaded) && (front, had) == (&desk.front, &pedals));
+            if !is_same {
+                let fronted = desk.fronted.take();
+                let app_layer = loaded.app_layer(&desk.front, pedals.as_ref());
+                if desk.app_layer.as_deref() != Some(&app_layer) {
+                    (desk.app_layer, desk.since) = (Some(Arc::new(app_layer)), fronted);
+                }
+                desk.made_from = Some((loaded, desk.front.clone(), pedals));
+            }
+        }
+        let statuses = desk.statuses();
+        if statuses != desk.told {
+            desk.told = statuses;
+            self.host.hear(Event::Boards);
+        }
+        self.changed.notify_all();
+    }
+
+    /// The pedals that are plugged in, or that last were.
+    pub fn pedals(&self) -> Option<Pedals> {
+        self.desk().pedals().or(self.store.remembered().pedals())
+    }
+
+    pub fn log(&self, board: Option<&str>, level: Level, text: impl Into<String>) {
+        self.host.hear(Event::Log { level, board: board.map(String::from), text: text.into() });
+    }
+
+    /// Something that couldn't be written on this computer. The boards don't need it.
+    pub fn keep(&self, written: std::io::Result<()>) {
+        if let Err(why) = written {
+            self.log(None, Level::Warning, format!("couldn't write to the app's folder: {why}"));
+        }
+    }
+}

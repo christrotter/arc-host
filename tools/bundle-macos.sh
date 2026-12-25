@@ -1,0 +1,52 @@
+#!/bin/bash
+# bundle-macos.sh [install]: builds the service, the command line and the meeting helper, and puts them in a signed app,
+# target/bundle/Arc Host.app. With "install" that goes to ~/Applications, in place of the one there, and the service is
+# started again if it was on. It doesn't turn the service on: `arc service on` does.
+#
+# macOS ties what the user has allowed to the certificate, so it has to be the same one each time. It's the only one in
+# the keychain, or the one that ARC_HOST_SIGN names.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+from=crates/os/macos app="target/bundle/Arc Host.app" installed="$HOME/Applications/Arc Host.app"
+label=local.arc-host.service
+
+identities=$(security find-identity -v -p codesigning | awk '/"/ {print $2}' | sort -u)
+sign=${ARC_HOST_SIGN:-$identities}
+if [ "$(wc -w <<<"$sign")" -ne 1 ]; then
+  echo "there are $(wc -w <<<"$sign" | tr -d ' ') certificates to sign with, so say which in ARC_HOST_SIGN" >&2
+  exit 1
+fi
+
+cargo build --release --quiet -p service -p cli
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Library/LaunchAgents"
+swiftc -O -o "$app/Contents/MacOS/arc-meeting" $from/meeting.swift
+cp target/release/arc target/release/arc-service "$app/Contents/MacOS/"
+cp $from/$label.plist "$app/Contents/Library/LaunchAgents/"
+cp $from/Info.plist "$app/Contents/"
+version=$(target/release/arc --version)
+plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -insert CFBundleVersion -string "$version" "$app/Contents/Info.plist"
+for program in service meeting; do
+  codesign --force --timestamp=none --sign "$sign" --identifier local.arc-host.$program \
+    "$app/Contents/MacOS/arc-$program" 2>/dev/null
+done
+codesign --force --timestamp=none --sign "$sign" "$app" 2>/dev/null
+codesign --verify --deep --strict "$app"
+echo "built $app $version"
+
+if [ "${1:-}" = install ]; then
+  # by renames, so there's always a whole app there, and the service that runs keeps its own until it's started again
+  mkdir -p "$HOME/Applications"
+  new="$HOME/Applications/.arc-host-new.app" old="target/bundle/replaced.app"
+  rm -rf "$new" "$old"
+  cp -R "$app" "$new"
+  if [ -e "$installed" ]; then mv "$installed" "$old"; fi
+  mv "$new" "$installed"
+  if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+    launchctl kickstart -k "gui/$(id -u)/$label"
+    echo "installed, and the service was started again"
+  else
+    echo "installed: \"$installed/Contents/MacOS/arc\" service on"
+  fi
+fi

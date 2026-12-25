@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- How launchd runs the service: from login on, and again if it fails. It's in the app's Contents/Library/LaunchAgents. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.arc-host.service</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/arc-service</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<!-- the keyboard waits for it, so macOS mustn't slow it down -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

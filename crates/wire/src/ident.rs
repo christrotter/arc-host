@@ -51,6 +51,20 @@ pub struct Ident {
 }
 
 impl Product {
+    pub const ALL: [Product; 2] = [Product::Keyboard, Product::Pedals];
+
+    /// Its USB product id, which its packets start with.
+    pub fn id(self) -> u16 {
+        match self {
+            Product::Keyboard => 0xF022,
+            Product::Pedals => 0xF001,
+        }
+    }
+
+    pub fn from_id(id: u16) -> Option<Product> {
+        Product::ALL.into_iter().find(|product| product.id() == id)
+    }
+
     /// The oldest firmware that this works with.
     pub fn oldest(self) -> [u8; 3] {
         match self {
@@ -70,13 +84,8 @@ impl Ident {
         if !answers(reply, Kind::Ident, REQUEST, id) || reply[6] != FORMAT {
             return None;
         }
-        let product = match u16_at(reply, 0) {
-            0xF022 => Product::Keyboard,
-            0xF001 => Product::Pedals,
-            _ => return None,
-        };
         Some(Ident {
-            product,
+            product: Product::from_id(u16_at(reply, 0))?,
             version: [reply[7], reply[8], reply[9]],
             is_master: reply[10] & 1 != 0,
             is_left: reply[10] & 2 != 0,

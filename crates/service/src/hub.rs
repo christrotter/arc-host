@@ -1,0 +1,172 @@
+//! Where everything that happens comes together, on one thread: it's logged, goes on to whichever part it's for, and the
+//! app is told. That comes last, as the app may ask for more at once.
+
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use engine::{Event, Level};
+use model::Front;
+use serde_json::json;
+use wire::ident::Product;
+use wire::signals::{Meeting, Signal};
+
+use crate::http::Address;
+use crate::old_host::HAS_THE_BOARDS;
+use crate::worker::lock;
+use crate::{Parts, as_json, lights};
+
+/// Between two looks whether the old host runs.
+const LOOK: Duration = Duration::from_secs(1);
+
+pub enum Heard {
+    Engine(Event),
+    Front(Front),
+    Meeting(Meeting),
+    /// why WLED can't be told what it should show, or that it can again
+    Lights(Option<String>),
+    /// why the last copy to the user's folder didn't work, if it didn't
+    Copies(Option<String>),
+    Log(Level, String),
+}
+
+pub fn run(parts: &Arc<Parts>, heard: Receiver<Heard>) {
+    let look = LOOK / parts.faster;
+    let mut next_look = Instant::now() + look;
+    loop {
+        match heard.recv_timeout(next_look.saturating_duration_since(Instant::now())) {
+            Ok(heard) => parts.hear(heard),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if Instant::now() >= next_look {
+            next_look = Instant::now() + look;
+            parts.look_for_old_host();
+        }
+    }
+}
+
+impl Parts {
+    fn look_for_old_host(&self) {
+        if self.only.is_some() {
+            return;
+        }
+        let is_running = self.computer.is_old_host_running();
+        if is_running != self.engine.away().is_some() {
+            let text =
+                if is_running { HAS_THE_BOARDS } else { "the old app has ended, so the boards are used from here" };
+            self.log.write(Level::Info, None, text, &[]);
+            self.engine.stay_away(is_running.then(|| HAS_THE_BOARDS.into()));
+        }
+    }
+
+    fn hear(self: &Arc<Parts>, heard: Heard) {
+        match heard {
+            Heard::Engine(event) => self.hear_engine(event),
+            Heard::Front(front) => {
+                let is = as_json::front(&front);
+                lock(&self.now).front = front;
+                self.tell("front", json!({"front": is}));
+            }
+            Heard::Meeting(meeting) => {
+                lock(&self.now).meeting = meeting;
+                self.engine.set_meeting(meeting);
+                self.lights.tell(lights::Tell::Meeting(meeting));
+                let is = as_json::meeting(meeting);
+                let text = as_json::app(meeting).map_or("no meeting".into(), |app| format!("a meeting in {app}"));
+                self.log.write(
+                    Level::Info,
+                    None,
+                    &text,
+                    &[("mic", is["mic"].clone()), ("camera", is["camera"].clone())],
+                );
+                self.tell("meeting", json!({"meeting": is}));
+            }
+            Heard::Lights(trouble) => {
+                match &trouble {
+                    Some(why) => self.log.write(Level::Warning, None, &format!("WLED: {why}"), &[]),
+                    None => self.log.write(Level::Info, None, "WLED answers again", &[]),
+                }
+                lock(&self.now).wled_trouble = trouble;
+                self.tell("wled", self.wled());
+            }
+            Heard::Copies(trouble) => {
+                let before = std::mem::replace(&mut lock(&self.now).copies_trouble, trouble.clone());
+                if let Some(why) = trouble.as_ref().filter(|_| trouble != before) {
+                    self.log.write(Level::Warning, None, why, &[]);
+                }
+                if trouble != before {
+                    self.tell("copies", json!({"trouble": trouble}));
+                }
+            }
+            Heard::Log(level, text) => self.log.write(level, None, &text, &[]),
+        }
+    }
+
+    fn hear_engine(self: &Arc<Parts>, event: Event) {
+        match event {
+            Event::Log { level, board, text } => self.log.write(level, board.as_deref(), &text, &[]),
+            Event::Boards => {
+                self.find_wled();
+                self.tell("boards", self.boards());
+            }
+            Event::Setup { board } => {
+                self.find_wled();
+                self.copies.tell(board.clone());
+                self.tell("setup", json!({"board": board}));
+            }
+            Event::Moved { board, done, of } => self.tell("moved", json!({"board": board, "done": done, "of": of})),
+            Event::Pushed { board, layer, ms } => {
+                let text = layer.as_ref().map_or("has no app layer".into(), |layer| format!("has {layer}"));
+                let ms = as_json::ms(ms);
+                self.log.write(Level::Info, Some(&board), &text, &[("ms", ms.clone())]);
+                self.tell("pushed", json!({"board": board, "layer": layer, "ms": ms}));
+            }
+            Event::Saved { board, shown, ms } => {
+                let (shown, ms) = (as_json::ms(shown), as_json::ms(Some(ms)));
+                self.log.write(Level::Info, Some(&board), "saved", &[("shownMs", shown.clone()), ("ms", ms.clone())]);
+                self.tell("saved", json!({"board": board, "shownMs": shown, "ms": ms}));
+            }
+            Event::Said { board, is_active, signal } => self.hear_board(&board, is_active, signal),
+        }
+    }
+
+    fn hear_board(self: &Arc<Parts>, board: &str, is_active: bool, signal: Signal) {
+        match signal {
+            Signal::Telemetry(second) => {
+                self.log.telemetry(board, &second);
+                let mut event = as_json::telemetry(&second);
+                event["board"] = json!(board);
+                self.tell("telemetry", event);
+            }
+            // only the keyboard in use does anything on this computer
+            _ if !is_active => {}
+            Signal::MeetingKey(key) => self.meetings.press(key),
+            Signal::Screensaver => {
+                // it can take a while, and nothing here should wait for it
+                let parts = self.clone();
+                thread::spawn(move || {
+                    if let Err(why) = parts.computer.start_screensaver() {
+                        let text = format!("couldn't start the screensaver: {why}");
+                        parts.log.write(Level::Warning, None, &text, &[]);
+                    }
+                });
+            }
+            shown => self.lights.tell(lights::Tell::Said(shown)),
+        }
+    }
+
+    /// WLED is where the keyboard in use says that it is. It has that from the old host, among its settings.
+    fn find_wled(&self) {
+        let boards = self.engine.boards();
+        let in_use = boards.iter().find(|board| board.is_active && board.product == Product::Keyboard);
+        let setup = in_use.and_then(|board| self.engine.setup(board.id.as_deref()?));
+        let at = setup.and_then(|setup| Address::read(setup.old_settings["apiEndpoint"].as_str()?));
+        let before = std::mem::replace(&mut lock(&self.now).wled, at.clone());
+        if before != at {
+            self.lights.tell(lights::Tell::Wled(at));
+            self.tell("wled", self.wled());
+        }
+    }
+}

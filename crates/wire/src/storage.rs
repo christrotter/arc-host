@@ -144,14 +144,16 @@ pub fn refused(reply: &Packet) -> Result<(), Refused> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Info {
-    /// whether it can be used now
+    /// whether it can be used now. If not it's still starting, unless it has failed
     pub is_ready: bool,
+    pub has_failed: bool,
     pub used_kb: u16,
     pub total_kb: u16,
 }
 
 pub fn read_info(reply: &Packet) -> Info {
-    Info { is_ready: matches!(reply[7], 3 | 4), used_kb: u16_at(reply, 12), total_kb: u16_at(reply, 14) }
+    let (is_ready, has_failed) = (matches!(reply[7], 3 | 4), matches!(reply[7], 0 | 5));
+    Info { is_ready, has_failed, used_kb: u16_at(reply, 12), total_kb: u16_at(reply, 14) }
 }
 
 /// How many files there are, and this one's name.

@@ -8,6 +8,7 @@ mod left_out;
 mod made_up;
 mod old_host;
 mod requests;
+mod saves;
 
 use std::path::Path;
 

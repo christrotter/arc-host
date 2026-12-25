@@ -1,6 +1,7 @@
 //! The keyboard's files and packets: made from a [`model::Setup`], and read back. No I/O.
 
 pub mod files;
+pub mod firmware;
 pub mod gaps;
 pub mod ident;
 mod keycodes;
@@ -11,4 +12,5 @@ pub mod numbers;
 pub mod packet;
 pub mod pedals;
 pub mod push;
+pub mod signals;
 pub mod storage;

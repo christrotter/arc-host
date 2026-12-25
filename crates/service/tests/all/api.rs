@@ -1,0 +1,183 @@
+//! What the app can ask for.
+
+use std::fs;
+
+use sim::Power;
+
+use crate::*;
+
+/// What a part's key does, as the app would show it.
+fn key(machine: &Machine, id: &str, layer: &str, part: &str) -> Value {
+    let setup = machine.ok(json!({"do": "setup", "board": id}))["setup"].take();
+    let layer = setup["layers"].as_array().unwrap().iter().find(|other| other["name"] == layer).unwrap();
+    layer["parts"][part]["key"].clone()
+}
+
+fn change(was: Value, now: &str) -> Value {
+    json!([{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": was, "now": now}])
+}
+
+fn save(machine: &Machine, id: &str, now: &str) {
+    let was = key(machine, id, "_NAV", "R_R1_C4");
+    machine.ok(json!({"do": "save", "board": id, "changes": change(was, now)}));
+}
+
+#[test]
+fn a_save_goes_to_the_keyboard_and_the_app_hears_of_it() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let mut watcher = machine.client();
+    let status = watcher.ask(json!({"id": 7, "do": "watch"}));
+    assert_eq!((&status["id"], &status["ok"]["boards"]), (&json!(7), &json!([])));
+    let id = machine.plug(&bench, keyboard);
+    assert_eq!(watcher.hear("setup")["board"], json!(id));
+    let was = key(&machine, &id, "_NAV", "R_R1_C4");
+    let check = json!({"id": "x", "do": "check", "board": id, "changes": change(was.clone(), "KC_F9")});
+    assert_eq!(machine.ask(check)["ok"], json!({"problems": []}));
+    assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), was, "nothing's saved yet");
+    save(&machine, &id, "KC_F9");
+    assert_eq!(watcher.hear("setup")["board"], json!(id));
+    let moved = watcher.hear("moved");
+    assert!(moved["done"].as_u64().unwrap() <= moved["of"].as_u64().unwrap());
+    let saved = watcher.hear("saved");
+    assert_eq!(saved["board"], json!(id));
+    assert!(saved["shownMs"].as_f64().unwrap() < saved["ms"].as_f64().unwrap(), "{saved}");
+    let line = machine.log().into_iter().rfind(|line| line["text"] == "saved").unwrap();
+    assert_eq!([&line["board"], &line["shownMs"], &line["ms"]], [&saved["board"], &saved["shownMs"], &saved["ms"]]);
+    assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), "KC_F9");
+    let text = bench.keyboard(keyboard, |keyboard| keyboard.storage().text("layers.json").unwrap().to_string());
+    assert!(text.contains("KC_F9"));
+}
+
+#[test]
+fn what_cant_be_done_says_why() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let error = |request: Value| machine.ask(request)["error"].as_str().unwrap().to_string();
+    assert_eq!(error(json!({"do": "setup", "board": "NOBODY"})), "it isn't plugged in, or not read yet");
+    assert_eq!(error(json!({"do": "save", "board": "NOBODY", "changes": []})), "it isn't plugged in");
+    assert_eq!(error(json!({"do": "save"})), "it doesn't say which board");
+    assert_eq!(error(json!({"do": "flash"})), "the service can't flash");
+    assert_eq!(error(json!({})), "it doesn't say which do");
+    assert_eq!(error(json!({"do": "settings", "change": {"colour": 1}})), "there's no setting colour");
+    let mut client = machine.client();
+    client.send("hello");
+    assert!(client.next().unwrap()["error"].as_str().unwrap().starts_with("that isn't JSON"));
+
+    let id = machine.plug(&bench, keyboard);
+    // another computer changed it after this edit began
+    save(&machine, &id, "KC_F9");
+    let mut refused = machine.ask(json!({"do": "save", "board": id, "changes": change(json!("KC_F1"), "KC_F2")}));
+    assert_eq!(refused["error"], "it was changed on another computer too");
+    let at = json!({"layer": "_NAV", "part": "R_R1_C4", "field": "key"});
+    assert_eq!(refused["refused"].take(), json!([{"at": at, "why": "changed", "now": "KC_F9"}]));
+    let wrong =
+        machine.ask(json!({"do": "save", "board": id, "changes": [{"layer": "_NAV", "part": "X", "field": "key"}]}));
+    assert_eq!(wrong["error"], "the keyboard and the pedals have no X");
+}
+
+#[test]
+fn an_earlier_version_can_come_back() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let was = key(&machine, &id, "_NAV", "R_R1_C4");
+    save(&machine, &id, "KC_F9");
+    let backups = machine.ok(json!({"do": "backups", "board": id}));
+    let times: Vec<_> = backups.as_array().unwrap().iter().map(|backup| backup["time"].clone()).collect();
+    assert_eq!(times.len(), 2);
+    assert_eq!(backups[0]["files"], json!(["layers.json", "profiles.json"]));
+    machine.ok(json!({"do": "restore", "board": id, "time": times[0]}));
+    assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), was);
+    let none = machine.ask(json!({"do": "restore", "board": id, "time": 1}));
+    assert_eq!(none["error"], "there's no such backup");
+}
+
+#[test]
+fn a_folder_gets_copies() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let folder = machine.folder.join("copies");
+    machine.ok(json!({"do": "settings", "change": {"folder": folder}}));
+    wait_until("the app can say that it isn't there", || !machine.status()["copies"]["trouble"].is_null());
+    fs::create_dir_all(&folder).unwrap();
+    let copy = || fs::read_to_string(folder.join(&id).join("layers.json")).unwrap_or_default();
+    let on_keyboard =
+        || bench.keyboard(keyboard, |keyboard| keyboard.storage().text("layers.json").unwrap().to_string());
+    save(&machine, &id, "KC_F9");
+    wait_until("each change gets there", || copy() == on_keyboard() && copy().contains("KC_F9"));
+    assert!(machine.status()["copies"]["trouble"].is_null());
+    assert!(folder.join(&id).join("profiles.json").exists());
+
+    // nothing is read from there by itself
+    let edited = copy().replace("KC_F9", "KC_F10");
+    fs::write(folder.join(&id).join("layers.json"), &edited).unwrap();
+    bench.unplug(keyboard, Power::Goes);
+    wait_until("it's gone", || machine.status()["boards"] == json!([]));
+    machine.plug(&bench, keyboard);
+    wait_until("the copy is the keyboard's again", || copy() == on_keyboard());
+    assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), "KC_F9");
+    // unless the user restores it
+    fs::write(folder.join("layers.json"), &edited).unwrap();
+    machine.ok(json!({"do": "restore", "board": id, "folder": folder}));
+    assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), "KC_F10");
+}
+
+#[test]
+fn a_keyboard_can_be_picked() {
+    let (bench, one) = bench();
+    let two = bench.add_keyboard(made_up::keyboard(2, Times::faster(FAST)));
+    let machine = Machine::new(&bench);
+    let [first, second] = [one, two].map(|keyboard| machine.plug(&bench, keyboard));
+    let is_active = |id: &str| machine.board(id)["isActive"] == true;
+    assert!(is_active(&first) && !is_active(&second));
+    let picked = machine.ok(json!({"do": "pick", "board": second}));
+    assert_eq!(picked["picked"], json!(second));
+    assert!(!is_active(&first) && is_active(&second));
+    assert_eq!(machine.ok(json!({"do": "pick", "board": null}))["picked"], Value::Null);
+}
+
+#[test]
+fn there_is_only_one_service() {
+    let (bench, _) = bench();
+    let mut machine = Machine::new(&bench);
+    let config = |folder: &PathBuf| Config {
+        data: folder.join("data"),
+        logs: folder.join("logs"),
+        meeting_helper: folder.join("no-helper"),
+        only: None,
+        timing: Timing::faster(FAST),
+        faster: FAST,
+    };
+    let start = || Service::start(bench.add_computer(), Arc::new(Pretend::default()), config(&machine.folder));
+    let Err(why) = start() else { panic!("two of them ran") };
+    assert_eq!(why, "it's running already");
+    let mut watcher = machine.client();
+    watcher.ask(json!({"do": "watch"}));
+    assert_eq!(machine.status()["version"], env!("CARGO_PKG_VERSION"));
+    let folder = machine.folder.clone();
+    machine.stop();
+    while watcher.next().is_some() {}
+    assert!(!folder.join("data").join(os::SOCKET).exists());
+    Service::start(bench.add_computer(), Arc::new(Pretend::default()), config(&folder)).unwrap().stop();
+}
+
+/// One app that doesn't read what it's told holds nobody up.
+#[test]
+fn an_app_that_hangs_is_left() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let mut stuck = machine.client();
+    stuck.send(&json!({"do": "watch"}).to_string());
+    machine.plug(&bench, keyboard);
+    let start = Instant::now();
+    for number in 0..5000 {
+        machine.front(&format!("com.example.{number}"));
+        if number % 500 == 0 {
+            machine.status();
+        }
+    }
+    machine.status();
+    assert!(start.elapsed() < Duration::from_secs(5), "it took {:?}", start.elapsed());
+}

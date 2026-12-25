@@ -1,0 +1,39 @@
+[package]
+name = "os"
+description = "What the service needs from the OS: USB, the app in front, permissions, its socket. Code for one OS goes only in here"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+engine.workspace = true
+model.workspace = true
+wire.workspace = true
+hidapi = { version = "2.6.7", features = ["macos-shared-device"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "block2",
+    "NSAppleEventDescriptor",
+    "NSDictionary",
+    "NSError",
+    "NSNotification",
+    "NSObject",
+    "NSOperation",
+    "NSString",
+    "NSValue",
+] }
+objc2-service-management = { version = "0.3.2", features = ["objc2-foundation"] }
+
+# the modules that call the OS allow it by name
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

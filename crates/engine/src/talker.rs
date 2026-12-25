@@ -1,0 +1,211 @@
+//! What a board is told all the time: that the computer is there, what time it is, how a meeting stands, and which app
+//! layer it should have. It has a thread of its own, so an app layer never waits for a file.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use wire::push::{Taken, read_ack};
+use wire::signals::{Meeting, clock, heartbeat, inactive, meeting};
+
+use crate::desk::{Desk, Event, Level, Shared};
+use crate::line::{Line, seed};
+use crate::loaded::AppLayer;
+use crate::usb::Gone;
+
+/// How often an app layer is sent before it waits for the next look.
+const PUSHES: u32 = 3;
+
+pub struct Talker<'a> {
+    pub shared: &'a Shared,
+    pub key: u64,
+    pub line: Arc<Line>,
+    /// the app layer that the board has, once it's known
+    has: Option<Arc<AppLayer>>,
+    /// one that it can't take, or that it hasn't answered for yet, and when that's sent again
+    refused: Option<(Arc<AppLayer>, Option<Instant>)>,
+    number: u16,
+    next_beat: Instant,
+    next_clock: Option<Instant>,
+    meeting: (Meeting, Option<Instant>),
+    is_stuck: bool,
+}
+
+/// What to do next.
+enum Next {
+    Beat { is_active: bool, stuck: Option<&'static str> },
+    Clock,
+    Meeting(Meeting),
+    Push(Arc<AppLayer>, Option<Instant>),
+}
+
+impl<'a> Talker<'a> {
+    pub fn new(shared: &'a Shared, key: u64, line: Arc<Line>) -> Talker<'a> {
+        let now = Instant::now();
+        Talker {
+            shared,
+            key,
+            line,
+            has: None,
+            refused: None,
+            number: seed(),
+            next_beat: now,
+            next_clock: Some(now + shared.timing.first_clock),
+            meeting: (Meeting::default(), None),
+            is_stuck: false,
+        }
+    }
+
+    /// Until the board's gone or the engine stops.
+    pub fn run(mut self) {
+        while let Some(next) = self.next() {
+            let done = match next {
+                Next::Beat { is_active, stuck } => self.beat(is_active, stuck),
+                Next::Clock => self.tell_time(),
+                Next::Meeting(state) => {
+                    // the keyboard forgets it after 5 s
+                    self.meeting = (state, (state.app != 0).then(|| Instant::now() + 2 * self.shared.timing.heartbeat));
+                    self.line.send(&meeting(state))
+                }
+                Next::Push(app_layer, since) => self.push(app_layer, since),
+            };
+            if done == Err(Gone) {
+                return;
+            }
+        }
+    }
+
+    /// The app layer that the board should have. `None` if that isn't known yet, or if it's fine as it is.
+    fn wanted(&self, desk: &Desk) -> Option<Arc<AppLayer>> {
+        let none = Arc::default();
+        let seat = desk.seats.iter().find(|seat| seat.key == self.key)?;
+        let wanted = match () {
+            // it would stay on without a computer
+            () if desk.is_closing => self.has.is_some().then_some(none)?,
+            // an app layer may still be there from when it was in use, here or on another computer
+            () if seat.is_keyboard() && !desk.is_active(self.key) => none,
+            () if seat.is_keyboard() && seat.loaded.is_none() => return None,
+            () => desk.app_layer.clone()?,
+        };
+        (self.has.as_ref() != Some(&wanted)).then_some(wanted)
+    }
+
+    fn next(&mut self) -> Option<Next> {
+        let mut desk = self.shared.desk();
+        loop {
+            let (now, stuck) = (Instant::now(), self.stuck(&desk));
+            let (is_active_keyboard, is_closing) = (desk.is_active(self.key), desk.is_closing);
+            let seat = desk.seat(self.key)?;
+            let (is_keyboard, is_known) = (seat.is_keyboard(), seat.ident.is_some() && seat.id().is_some());
+            let mut until = now + self.shared.timing.check;
+            if is_known && !seat.is_too_old() {
+                if let Some(wanted) = self.wanted(&desk) {
+                    match &self.refused {
+                        Some((refused, again)) if *refused == wanted && !again.is_some_and(|again| now >= again) => {
+                            until = until.min(again.unwrap_or(until));
+                        }
+                        // the first one isn't due to an app switch
+                        _ => return Some(Next::Push(wanted, desk.since.filter(|_| self.has.is_some()))),
+                    }
+                }
+                if is_closing {
+                    return None;
+                }
+                if is_keyboard {
+                    if now >= self.next_beat {
+                        return Some(Next::Beat { is_active: is_active_keyboard, stuck });
+                    }
+                    until = until.min(self.next_beat);
+                }
+                if let Some(at) = self.next_clock.filter(|_| is_active_keyboard) {
+                    if now >= at {
+                        return Some(Next::Clock);
+                    }
+                    until = until.min(at);
+                }
+                if is_active_keyboard {
+                    let (told, again) = self.meeting;
+                    if desk.meeting != told || again.is_some_and(|again| now >= again) {
+                        return Some(Next::Meeting(desk.meeting));
+                    }
+                    until = until.min(again.unwrap_or(until));
+                }
+            } else if is_closing {
+                return None;
+            }
+            desk = self.shared.wait(desk, until);
+        }
+    }
+
+    /// A part of the program that hasn't done anything for too long. The keyboard shouldn't show that the computer is
+    /// there when it isn't really.
+    fn stuck(&self, desk: &Desk) -> Option<&'static str> {
+        let limit = self.shared.timing.stuck;
+        let ours = [("the thread that reads", self.line.last_read()), ("the thread for files", self.line.last_work())];
+        let signs = desk.signs.iter().map(|(part, last)| (*part, *last)).chain(ours);
+        signs.filter(|(_, last)| last.elapsed() > limit).map(|(part, _)| part).next()
+    }
+
+    fn beat(&mut self, is_active: bool, stuck: Option<&'static str>) -> Result<(), Gone> {
+        self.next_beat = Instant::now() + self.shared.timing.heartbeat;
+        if stuck.is_some() != self.is_stuck {
+            self.is_stuck = stuck.is_some();
+            let text = match stuck {
+                Some(part) => format!("{part} hangs, so the keyboard isn't told that the computer is there"),
+                None => "nothing hangs any more".into(),
+            };
+            self.shared.log(None, Level::Warning, text);
+        }
+        match (stuck, is_active) {
+            (Some(_), _) => Ok(()),
+            (None, true) => self.line.send(&heartbeat()),
+            (None, false) => self.line.send(&inactive()),
+        }
+    }
+
+    fn tell_time(&mut self) -> Result<(), Gone> {
+        let time = self.shared.host.time();
+        self.line.send(&clock(time))?;
+        // when the minute turns
+        let left = 60 - u64::from(time.second.min(59));
+        self.next_clock = Some(Instant::now() + std::time::Duration::from_secs(left));
+        Ok(())
+    }
+
+    fn push(&mut self, app_layer: Arc<AppLayer>, since: Option<Instant>) -> Result<(), Gone> {
+        let timing = &self.shared.timing;
+        let mut taken = None;
+        for again in 0..PUSHES {
+            self.number = self.number.wrapping_add(1);
+            let (number, is_first) = (self.number, self.has.is_none() && again == 0);
+            let wait = if is_first { timing.first_push_answer } else { timing.push_answer };
+            let packets = app_layer.push.packets(number);
+            taken = self.line.ask(&packets, wait, move |reply| read_ack(reply, number))?;
+            // something newer to show doesn't wait for the rest of the tries
+            let is_newer = || self.wanted(&self.shared.desk()).is_some_and(|wanted| wanted != app_layer);
+            if !matches!(taken, None | Some(Taken::Incomplete)) || is_newer() {
+                break;
+            }
+        }
+        match taken {
+            Some(Taken::Applied | Taken::Staged) => {
+                let ms = since.map(|since| since.elapsed().as_secs_f32() * 1000.0);
+                (self.has, self.refused) = (Some(app_layer.clone()), None);
+                let layer = app_layer.name.clone();
+                let id = self.shared.change(|desk| {
+                    let seat = desk.seat(self.key)?;
+                    seat.has = Some(app_layer);
+                    seat.id().map(String::from)
+                });
+                if let Some(board) = id {
+                    self.shared.host.hear(Event::Pushed { board, layer, ms });
+                }
+            }
+            // it won't take it later either
+            Some(Taken::Unsupported) => self.refused = Some((app_layer, None)),
+            None | Some(Taken::Incomplete) => {
+                self.refused = Some((app_layer, Some(Instant::now() + timing.check)));
+            }
+        }
+        Ok(())
+    }
+}

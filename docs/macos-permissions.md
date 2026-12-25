@@ -1,6 +1,6 @@
 # macOS permissions for the background service
 
-Found in phase 0 on macOS 27.0.1 (2026-12-24), with a small signed app and a service that launchd starts. What's still open is at the end.
+Found in phase 0 on macOS 27.0.1 (2026-12-24), with a small signed app and a service that launchd starts. The real service is built the same way (`tools/bundle-macos.sh`, `service.md`). What's still open is at the end.
 
 **The service can hold its own permissions,** Accessibility and Automation both. macOS asks about the service itself, not about whatever started it, and remembers the answer. The app doesn't have to be running.
 
@@ -15,7 +15,12 @@ Found in phase 0 on macOS 27.0.1 (2026-12-24), with a small signed app and a ser
 
 Both work. Apple's engineer was surprised that the first does ([Apple forum](https://developer.apple.com/forums/thread/853725)), so a macOS update could change it. The second is the way out, at the cost of asking the user again.
 
-The app registers the service with `SMAppService.agent(plistName:)`. The plist goes in `Contents/Library/LaunchAgents` and names the program with `BundleProgram`. macOS turned it on at once, with nothing to approve, and starts it at login.
+The app registers the service with `SMAppService.agent(plistName:)`; until there's an app, `arc service on` does. The plist goes in `Contents/Library/LaunchAgents` and names the program with `BundleProgram`. macOS turned it on at once, with nothing to approve, and starts it at login.
+
+Two things about `SMAppService`, found in phase 2:
+
+- **It says "not found" about a service that was never on,** and not only when the plist is missing. `os::login::status` looks for the plist itself.
+- **A program that's started through a link isn't in its app,** as far as macOS can see. `arc service` starts itself again by its real path.
 
 ## What needs a permission
 
@@ -26,17 +31,26 @@ The app registers the service with `SMAppService.agent(plistName:)`. The plist g
 | Reads Chrome's site | Automation, for Chrome | asked once, kept over a restart of the Mac and four updated builds |
 | Works the meeting keys in Zoom, Teams and Slack; reads an app's shortcuts from its menus | Accessibility | the running service noticed it being switched on, and read the window in front in 10-18 ms. Kept over a restart of the Mac and two updated builds. A read can fail while the app in front is still starting, so try again |
 | Works the meeting keys in Meet | Automation, for Chrome | not tried. From the old app: Chrome also needs View > Developer > Allow JavaScript from Apple Events |
+| Shows layers and meetings on WLED | Local Network | not tried. See below |
 | Lets the user pick an app by clicking its window | none | not tried. The old app does it from macOS's window list |
-| Reads or writes in `~/Documents`: the import from the old app, a folder copy kept there | Documents folder | asked at the first read, and the thread that was reading stood still until the answer, 4.4 s later |
+| Writes in `~/Documents`: a folder copy kept there | Documents folder | asked at the first read, and the thread that was reading stood still until the answer, 4.4 s later |
 
 ## Rules
 
-- **Ask when the user turns on or uses something that needs it,** never at startup.
+- **Ask when the user turns on or uses something that needs it,** never at startup. An Apple Event makes macOS ask by itself, so look first whether it's allowed (`AEDeterminePermissionToAutomateTarget`, without asking). The service and the meeting helper both do.
 - **A first read in Documents, Desktop or Downloads starts from a click,** and never on a thread the keyboard waits for.
 - **Read Chrome with Apple Events sent by the service** (`NSAppleEventDescriptor`), never by running `osascript`. Chrome answers in about 40 ms, 180 at worst. A process per poll is what made app launches hang in the old host (its issue 53).
 - **Sign every build with the same certificate,** test builds too. macOS ties a permission to the app's id and its certificate.
 - **Update by renaming the new app into place,** then `launchctl kickstart -k gui/<uid>/<label>`. The old service runs on until then.
-- **Give each permission its reason in `Info.plist`** (`NSAppleEventsUsageDescription`, `NSDocumentsFolderUsageDescription`). The dialog shows it.
+- **Give each permission its reason in `Info.plist`** (`crates/os/macos/Info.plist`). The dialog shows it.
+
+## The local network
+
+From [Apple's technical note](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), not tried yet:
+
+- An ordinary connection to WLED counts, also from a background service that launchd starts.
+- macOS asks at the first one, and that one can fail before the user has answered. The service tries again every second, so nothing's lost.
+- The user's choice is for the whole app. No program can ask what it was: `arc status` only shows that WLED doesn't answer.
 
 ## macOS 27.3
 
@@ -62,5 +76,6 @@ Without `--info --debug` it shows nothing, and `log` alone is something else in 
 
 ## Still open
 
+- **The local network:** whether macOS asks about the service, by which name, and whether the answer lasts over an update.
 - **macOS 27.3:** whether it treats a background service the same way, and what the service sees when it's allowed only some apps.
 - **Asking from a notarised build,** if phase 6 goes that way. Permissions already given held, and raw HID worked, in a build signed the way notarising needs (hardened runtime, with the `com.apple.security.automation.apple-events` entitlement).

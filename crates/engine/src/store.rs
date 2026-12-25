@@ -1,0 +1,214 @@
+//! What the service keeps on this computer: copies of the files that keyboards have, so that they don't have to be read
+//! each time, the last versions of each keyboard's setup for Restore, and which keyboard was in use.
+//!
+//! None of it is ever a source. A copy is used only when the keyboard says that it has exactly that file, and a backup
+//! only when the user restores it.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use model::Pedals;
+use serde_json::{Value, json};
+use wire::packet::crc32;
+use wire::storage::Meta;
+
+/// The copies of files that are kept, over all keyboards.
+const COPIES: usize = 40;
+const BACKUPS: usize = 5;
+
+pub struct Store {
+    folder: PathBuf,
+    remembered: Mutex<Remembered>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Remembered {
+    /// the keyboard that the user picked, and the one that was in use last, by their ids
+    pub picked: Option<String>,
+    pub last: Option<String>,
+    /// the pedals' own keycodes by their layout id, for while they're unplugged
+    pub pedals: Option<(u32, BTreeMap<String, u16>)>,
+}
+
+/// One version of a keyboard's setup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backup {
+    /// in seconds since 1970
+    pub time: u64,
+    /// by name
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
+/// Replaces a file at once, so nobody ever reads half of it.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
+    let new = path.with_added_extension("new");
+    fs::write(&new, bytes)?;
+    fs::rename(new, path)
+}
+
+/// A folder's entries, oldest first by the number that their names start with.
+fn numbered(folder: &Path) -> Vec<(u64, PathBuf)> {
+    let number = |path: &Path| path.file_name()?.to_str()?.split('-').next()?.parse().ok();
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    let mut all: Vec<_> = entries.filter_map(|path| Some((number(&path)?, path))).collect();
+    all.sort();
+    all
+}
+
+impl Remembered {
+    pub fn pedals(self) -> Option<Pedals> {
+        self.pedals.map(|(layout_id, keycodes)| Pedals { layout_id, keycodes })
+    }
+
+    fn read(value: &Value) -> Remembered {
+        let text = |name: &str| value[name].as_str().map(String::from);
+        let pedals = || {
+            let keycodes = value["pedals"]["keycodes"].as_object()?;
+            let keycodes = keycodes.iter().filter_map(|(name, n)| Some((name.clone(), n.as_u64()? as u16)));
+            Some((value["pedals"]["layoutId"].as_u64()? as u32, keycodes.collect()))
+        };
+        Remembered { picked: text("picked"), last: text("last"), pedals: pedals() }
+    }
+
+    fn json(&self) -> Value {
+        let pedals = self.pedals.as_ref().map(|(id, keycodes)| json!({"layoutId": id, "keycodes": keycodes}));
+        json!({"picked": self.picked, "last": self.last, "pedals": pedals})
+    }
+}
+
+impl Store {
+    pub fn open(folder: PathBuf) -> Store {
+        let text = fs::read(folder.join("boards.json")).unwrap_or_default();
+        let remembered = serde_json::from_slice(&text).map_or_else(|_| Remembered::default(), |v| Remembered::read(&v));
+        Store { folder, remembered: Mutex::new(remembered) }
+    }
+
+    pub fn remembered(&self) -> Remembered {
+        self.remembered.lock().expect("nothing in here panics").clone()
+    }
+
+    pub fn remember(&self, change: impl FnOnce(&mut Remembered)) -> io::Result<()> {
+        let mut remembered = self.remembered.lock().expect("nothing in here panics");
+        let before = remembered.clone();
+        change(&mut remembered);
+        if *remembered == before {
+            return Ok(());
+        }
+        write_whole(&self.folder.join("boards.json"), remembered.json().to_string().as_bytes())
+    }
+
+    fn copy_of(&self, name: &str, size: u32, crc: u32) -> PathBuf {
+        self.folder.join("copies").join(format!("{crc:08x}-{size}-{name}"))
+    }
+
+    /// This computer's copy of a file that a keyboard has.
+    pub fn copy(&self, name: &str, meta: &Meta) -> Option<Vec<u8>> {
+        let bytes = fs::read(self.copy_of(name, meta.size, meta.crc)).ok()?;
+        (bytes.len() == meta.size as usize && crc32(&bytes) == meta.crc).then_some(bytes)
+    }
+
+    pub fn keep_copy(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let path = self.copy_of(name, bytes.len() as u32, crc32(bytes));
+        write_whole(&path, bytes)?;
+        let modified = |path: &PathBuf| fs::metadata(path).and_then(|meta| meta.modified()).ok();
+        let mut all: Vec<_> =
+            fs::read_dir(path.parent().expect("it's in a folder"))?.flatten().map(|e| e.path()).collect();
+        all.sort_by_key(modified);
+        let too_many = all.len().saturating_sub(COPIES);
+        all.iter().take(too_many).try_for_each(fs::remove_file)
+    }
+
+    /// A keyboard's last versions, the newest last.
+    pub fn backups(&self, board: &str) -> Vec<Backup> {
+        let read = |(time, folder): (u64, PathBuf)| {
+            let files = fs::read_dir(folder)
+                .ok()?
+                .flatten()
+                .filter_map(|entry| Some((entry.file_name().into_string().ok()?, fs::read(entry.path()).ok()?)));
+            Some(Backup { time, files: files.collect() })
+        };
+        numbered(&self.folder.join("backups").join(board)).into_iter().filter_map(read).collect()
+    }
+
+    /// Keeps a version of a keyboard's setup, unless it's the last one.
+    pub fn back_up(&self, board: &str, files: &BTreeMap<String, Vec<u8>>) -> io::Result<()> {
+        let folder = self.folder.join("backups").join(board);
+        let last = self.backups(board).pop();
+        if last.as_ref().is_some_and(|last| last.files == *files) {
+            return Ok(());
+        }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        let time = now.max(last.map_or(0, |last| last.time + 1));
+        // under another name until all of it is there
+        let new = folder.join("new");
+        if new.exists() {
+            fs::remove_dir_all(&new)?;
+        }
+        files.iter().try_for_each(|(name, bytes)| write_whole(&new.join(name), bytes))?;
+        fs::rename(new, folder.join(time.to_string()))?;
+        let all = numbered(&folder);
+        all.iter().rev().skip(BACKUPS).try_for_each(|(_, old)| fs::remove_dir_all(old))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store(name: &str) -> Store {
+        let folder = std::env::temp_dir().join(format!("arc-host-{name}-{}", std::process::id()));
+        _ = fs::remove_dir_all(&folder);
+        Store::open(folder)
+    }
+
+    fn meta(bytes: &[u8]) -> Meta {
+        Meta { size: bytes.len() as u32, crc: crc32(bytes), mtime: 0, generation: 1, writer: String::new() }
+    }
+
+    #[test]
+    fn only_the_last_versions_are_kept() {
+        let store = store("backups");
+        let files = |text: &str| BTreeMap::from([("layers.json".to_string(), text.as_bytes().to_vec())]);
+        for text in ["1", "1", "2", "3", "4", "5", "6", "5"] {
+            store.back_up("BOARD", &files(text)).unwrap();
+        }
+        let all = store.backups("BOARD");
+        let texts: Vec<_> = all.iter().map(|backup| backup.files["layers.json"].clone()).collect();
+        assert_eq!(texts, ["3", "4", "5", "6", "5"].map(|text| text.as_bytes().to_vec()));
+        assert!(all.is_sorted_by_key(|backup| backup.time));
+        assert_eq!(store.backups("OTHER"), []);
+        fs::remove_dir_all(&store.folder).unwrap();
+    }
+
+    #[test]
+    fn a_copy_is_only_used_for_the_same_file() {
+        let store = store("copies");
+        store.keep_copy("layers.json", b"some layers").unwrap();
+        assert_eq!(store.copy("layers.json", &meta(b"some layers")).unwrap(), b"some layers");
+        assert_eq!(store.copy("layers.json", &meta(b"others")), None);
+        assert_eq!(store.copy("profiles.json", &meta(b"some layers")), None);
+        // one that was damaged on the disk isn't it any more
+        fs::write(store.copy_of("layers.json", 11, crc32(b"some layers")), b"SOME layers").unwrap();
+        assert_eq!(store.copy("layers.json", &meta(b"some layers")), None);
+        for i in 0..COPIES as u32 + 5 {
+            store.keep_copy("layers.json", &i.to_be_bytes()).unwrap();
+        }
+        assert_eq!(fs::read_dir(store.folder.join("copies")).unwrap().count(), COPIES);
+        fs::remove_dir_all(&store.folder).unwrap();
+    }
+
+    #[test]
+    fn what_was_in_use_is_remembered() {
+        let store = store("remembered");
+        let pedals = Some((7, BTreeMap::from([("PD_NEXT".to_string(), 0x7E40)])));
+        let all = Remembered { picked: Some("A".into()), last: Some("B".into()), pedals };
+        store.remember(|remembered| *remembered = all.clone()).unwrap();
+        assert_eq!(Store::open(store.folder.clone()).remembered(), all);
+        fs::remove_dir_all(&store.folder).unwrap();
+    }
+}

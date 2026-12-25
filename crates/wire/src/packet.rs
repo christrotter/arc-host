@@ -2,7 +2,7 @@
 pub type Packet = [u8; 32];
 
 /// The host's packets start with this, where a board's reply has its product id.
-const HOST: [u8; 2] = [0xBA, 0xCE];
+pub(crate) const HOST: [u8; 2] = [0xBA, 0xCE];
 
 /// Which feature a packet is for (`hid_functionality.h`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,6 +12,7 @@ pub enum Kind {
     Profile = 0x0A,
     Files = 0x0C,
     Layers = 0x10,
+    Firmware = 0x11,
     Ident = 0x12,
     PedalLayers = 0x13,
 }

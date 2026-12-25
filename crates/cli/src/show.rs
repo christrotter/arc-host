@@ -1,0 +1,184 @@
+//! What the service answers, written for a person.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+/// A value without the quotes of JSON.
+pub fn text(value: &Value) -> String {
+    value.as_str().map_or_else(|| value.to_string(), String::from)
+}
+
+pub fn allowed(answer: &Value) -> String {
+    match or(answer, "") {
+        "yes" => "it's allowed",
+        "not running" => "open the browser first, as the OS only asks about an app that runs",
+        _ => "it isn't allowed: only you can do that, in the window that the OS shows now or in its privacy settings",
+    }
+    .into()
+}
+
+fn or<'a>(value: &'a Value, other: &'a str) -> &'a str {
+    value.as_str().unwrap_or(other)
+}
+
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+/// Lines with their first columns under each other.
+fn table(lines: Vec<Vec<String>>) -> String {
+    let width = |column: usize| lines.iter().filter_map(|line| line.get(column)).map(|cell| cell.chars().count()).max();
+    let line = |line: &Vec<String>| {
+        let cells = line.iter().enumerate().map(|(column, cell)| {
+            let width = if column + 1 == line.len() { 0 } else { width(column).unwrap_or(0) };
+            format!("{cell:width$}")
+        });
+        cells.collect::<Vec<_>>().join("  ")
+    };
+    lines.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// Where in a setup something is.
+fn place(at: &Value) -> String {
+    let named = |kind: &str| at[kind].as_str().map(|name| format!("{kind} {name}"));
+    let of_layer = ["layer", "part", "field", "file"].iter().filter_map(|kind| at[kind].as_str());
+    named("keycode").or(named("animation")).unwrap_or_else(|| of_layer.collect::<Vec<_>>().join(" "))
+}
+
+pub fn error(why: &Value) -> String {
+    let refused = list(&why["refused"]).map(|one| match one.get("now") {
+        Some(now) => format!("  {}: it's {} there now", place(&one["at"]), text(now)),
+        None => format!("  {}: {}", place(&one["at"]), text(&one["why"])),
+    });
+    [text(&why["error"])].into_iter().chain(refused).collect::<Vec<_>>().join("\n")
+}
+
+fn problems(answer: &Value) -> Vec<String> {
+    list(&answer["problems"]).map(|one| format!("  {}: {}", place(&one["at"]), text(&one["why"]))).collect()
+}
+
+pub fn saved(answer: &Value) -> String {
+    let problems = problems(answer);
+    let first = if problems.is_empty() { "saved" } else { "saved, but the boards can't use this:" };
+    [vec![first.into()], problems].concat().join("\n")
+}
+
+pub fn checked(answer: &Value) -> String {
+    let problems = problems(answer);
+    let first =
+        if problems.is_empty() { "it can be saved" } else { "it can be saved, but the boards couldn't use this:" };
+    [vec![first.into()], problems].concat().join("\n")
+}
+
+fn board(board: &Value) -> Vec<String> {
+    let mut how = vec![match &board["trouble"] {
+        Value::Null => or(&board["stage"], "").to_string(),
+        why => format!("trouble: {}", text(why)),
+    }];
+    how.extend((board["isActive"] == true).then(|| "in use".into()));
+    how.extend(board["appLayer"].as_str().map(|layer| format!("with {layer}")));
+    let storage = &board["storage"];
+    how.extend(storage["usedKb"].as_u64().map(|used| format!("{used} of {} KB used", storage["totalKb"])));
+    how.extend(board["warning"].as_str().map(|warning| format!("but {warning}")));
+    [or(&board["product"], ""), or(&board["version"], "?"), or(&board["serial"], "?"), &how.join(", ")]
+        .map(String::from)
+        .into()
+}
+
+pub fn boards(status: &Value) -> String {
+    let mut lines: Vec<_> = list(&status["boards"]).map(board).collect();
+    if let Some(why) = status["away"].as_str() {
+        lines = vec![vec![format!("no board is used: {why}")]];
+    } else if lines.is_empty() {
+        lines = vec![vec!["no board is plugged in".into()]];
+    }
+    table(lines)
+}
+
+pub fn status(status: &Value) -> String {
+    let front = &status["front"];
+    let app = [&front["name"], &front["bundleId"]].into_iter().find_map(Value::as_str).unwrap_or("nothing");
+    let site = front["site"].as_str().map_or(String::new(), |site| format!(", {site}"));
+    let meeting = &status["meeting"];
+    let in_meeting = |app: &str| format!("{app}, mic {}, camera {}", text(&meeting["mic"]), text(&meeting["camera"]));
+    let wled = &status["wled"];
+    let trouble = |of: &Value| of["trouble"].as_str().map_or(String::new(), |why| format!(": {why}"));
+    let allowed = &status["allowed"];
+    let mut lines = [
+        ["in front", &format!("{app}{site}")],
+        ["meeting", &meeting["app"].as_str().map_or("none".into(), in_meeting)],
+        ["WLED", &format!("{}{}", or(&wled["address"], "none that the keyboard knows of"), trouble(wled))],
+        ["allowed", &format!("site: {}, control: {}", text(&allowed["site"]), text(&allowed["control"]))],
+    ]
+    .map(|line| line.map(String::from).to_vec())
+    .to_vec();
+    if let Some(folder) = status["settings"]["folder"].as_str() {
+        lines.push(vec!["folder".into(), format!("{folder}{}", trouble(&status["copies"]))]);
+    }
+    lines.push(vec!["logs".into(), text(&status["logs"])]);
+    lines.push(vec!["service".into(), text(&status["version"])]);
+    format!("{}\n{}", boards(status), table(lines))
+}
+
+pub fn settings(settings: &Value) -> String {
+    let word = |value: &Value| match value {
+        Value::Null => "none".into(),
+        Value::Bool(is_on) => if *is_on { "on" } else { "off" }.into(),
+        other => text(other),
+    };
+    table(settings.as_object().into_iter().flatten().map(|(name, value)| vec![name.clone(), word(value)]).collect())
+}
+
+pub fn backups(backups: &Value) -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let ago = |time: u64| match now.saturating_sub(time) {
+        seconds @ 0..120 => format!("{seconds} s ago"),
+        seconds @ 120..7200 => format!("{} min ago", seconds / 60),
+        seconds @ 7200..172_800 => format!("{} h ago", seconds / 3600),
+        seconds => format!("{} days ago", seconds / 86_400),
+    };
+    let line = |backup: &Value| {
+        let files = list(&backup["files"]).map(text).collect::<Vec<_>>().join(", ");
+        vec![text(&backup["time"]), ago(backup["time"].as_u64().unwrap_or(0)), files]
+    };
+    let lines: Vec<_> = list(backups).map(line).collect();
+    if lines.is_empty() { "none".into() } else { table(lines) }
+}
+
+pub fn service(service: &Value) -> String {
+    let runs = if service["runs"] == true { "it runs" } else { "it doesn't run" };
+    let at_login = match or(&service["atLogin"], "") {
+        "on" => "it starts at login",
+        "off" => "it doesn't start at login",
+        "needs the user" => "it's turned off in the OS's settings for what starts at login, so turn it on there",
+        _ => "this arc isn't in the app, so it can't say whether it starts at login",
+    };
+    format!("{runs}, and {at_login}")
+}
+
+pub fn savetest(result: &Value) -> String {
+    let after = |ms: &Value| match ms.as_f64() {
+        None => "never".into(),
+        Some(ms) if ms < 1000.0 => format!("after {ms:.0} ms"),
+        Some(ms) => format!("after {:.1} s", ms / 1000.0),
+    };
+    let save = |save: &Value| {
+        let failed = save["failedCopies"].as_u64().filter(|failed| *failed > 0);
+        let failed = failed.map_or(String::new(), |failed| format!(" (it failed {failed} times first)"));
+        let line = format!(
+            "{}: shown {}, its files there {}, on the other half {}{failed}, back to normal {}; at least {} scans/s",
+            if save["now"].is_null() { "no colour".into() } else { text(&save["now"]) },
+            after(&save["shownMs"]),
+            after(&save["filesMs"]),
+            after(&save["otherHalfMs"]),
+            after(&save["normalMs"]),
+            save["lowest"],
+        );
+        let why = save["why"].as_str().map(|why| format!("  not good enough: {why}"));
+        [Some(line), why].into_iter().flatten().collect::<Vec<_>>().join("\n")
+    };
+    let normal = format!("normally {} scans/s", result["normal"]);
+    let end = if result["passed"] == true { "passed" } else { "failed" };
+    [normal].into_iter().chain(list(&result["saves"]).map(save)).chain([end.into()]).collect::<Vec<_>>().join("\n")
+}

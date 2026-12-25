@@ -36,6 +36,10 @@ macro_rules! fields {
             pub fn name(self) -> &'static str {
                 match self { $( $Field::$Variant => $name, )* }
             }
+
+            pub fn from_name(name: &str) -> Option<$Field> {
+                Self::ALL.iter().copied().find(|field| field.name() == name)
+            }
         }
 
         impl $Value {

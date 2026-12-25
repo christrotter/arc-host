@@ -1,6 +1,6 @@
 # The core
 
-`crates/model` says what a keyboard's setup is, and `crates/wire` turns it into the keyboard's files and packets and back. Neither does any I/O. Built in phase 1 (2026-12-24). What a setup consists of is in `data-model.md`; this page is how the rest works, how it's checked, and where it differs from the old host.
+`crates/model` says what a keyboard's setup is, and `crates/wire` turns it into the keyboard's files and packets and back. Neither does any I/O. Built in phase 1 (2026-12-24), with the changes of a save and the boards' own packets added in phase 2. What a setup consists of is in `data-model.md`, and what's done with all this in `service.md`; this page is how the core works, how it's checked, and where it differs from the old host.
 
 ## From files to packets
 
@@ -12,7 +12,9 @@
 | an app layer's push | `wire::push` |
 | the pedals' block | `wire::pedals` |
 | a live edit | `wire::memory` for its cells, `wire::layers::LiveEdit` for its packets |
-| files on the keyboard, `_IDENT` | `wire::storage`, `wire::ident` |
+| files on the keyboard, `_IDENT`, a keyboard's two halves | `wire::storage`, `wire::ident`, `wire::firmware` |
+| a save's list of changes, and the setup as the app gets it | `wire::files`: `Change`, `apply`, `setup_json` |
+| the heartbeat, the clock, meetings, and what a board says by itself | `wire::signals` |
 
 Whatever makes something for a board gives two things: what it made, and a list of what it left out and why (`Built`). One bad value never stops the rest.
 

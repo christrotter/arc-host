@@ -1,6 +1,6 @@
 # The service
 
-`arc-service` is the background program: the only thing that touches a board or asks the OS anything. `arc` is the command line for it. Built in phase 2 (2026-12-25) and tested on pretend boards. What still needs a real one is at the end.
+`arc-service` is the background program: the only thing that touches a board or asks the OS anything. `arc` is the command line for it. Built in phase 2 and tested on pretend boards, and in use on the user's own since 2026-12-25. What hasn't been checked on those is at the end.
 
 | Crate | What's in it |
 |---|---|
@@ -50,7 +50,7 @@ The design is in `plan.md`, "Saving". What a save does:
 
 Both come from the firmware, and the old host has them too.
 
-- **The other half gets a save's files about 20 s later.** If the cable moves to that half sooner, the older setup is there.
+- **The other half gets a save's files about half a minute later.** If the cable moves to that half sooner, the older setup is there.
 - **A power cut between `layers.json` and `layers.bin`,** within the same second, starts the keyboard with its built-in layers. The next computer with the service puts that right.
 
 ## Files on the computer
@@ -128,8 +128,10 @@ Changes made meanwhile are on the keyboard, and the old app then offers to bring
 | Both of the plan's tests for saving | `a_change_goes_with_the_keyboard` and `a_save_is_never_half_done` in `crates/engine/tests/all/saves.rs`. The second pulls the cable at every packet of a save |
 | That OS code stays in `crates/os` | `crates/model/tests/os_code.rs` |
 | Memory and speed on pretend boards (2026-12-25) | 15 MB. From macOS saying which app is in front to the app layer being there: 0.5 ms, or 13 ms for Chrome with its site |
+| The user's keyboard and pedals (2026-12-25, the first 18 minutes) | 3,079 scans in a normal second, as with the old host. Never under 1,797, also while every file was read; the old host was never under 2,033 in 5 hours. The slowest seconds are the keyboard's own checks, once a minute, and the slowest of all came after `arc savetest`. An app switch took 4 to 14 ms, USB included, and Chrome 33 and 70 ms, as its site is read first |
+| `arc savetest` on that keyboard (2026-12-25) | passed: 3,076 scans a second normally, never under 1,998 during a save, and 2,570 while it's copied to the other half. An edit showed after 84 ms, its files were there after 4.5 s and on the other half after 36 s. Afterwards `layers.json` was the same as before, byte for byte |
 
-**Not checked on a board yet:** the scan rate during a save, the time of an app switch over USB, that the other half follows, the pedals, sleep and the screensaver, the meeting keys, WLED from the service, and the local network permission.
+**Not checked on a real board yet:** what the pedals and WLED show, sleep and the screensaver, the meeting keys, and a cable that's pulled out during a save.
 
 ## Different from the old host on purpose
 

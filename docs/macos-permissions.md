@@ -31,7 +31,7 @@ Two things about `SMAppService`, found in phase 2:
 | Reads Chrome's site | Automation, for Chrome | asked once, kept over a restart of the Mac and four updated builds |
 | Works the meeting keys in Zoom, Teams and Slack; reads an app's shortcuts from its menus | Accessibility | the running service noticed it being switched on, and read the window in front in 10-18 ms. Kept over a restart of the Mac and two updated builds. A read can fail while the app in front is still starting, so try again |
 | Works the meeting keys in Meet | Automation, for Chrome | not tried. From the old app: Chrome also needs View > Developer > Allow JavaScript from Apple Events |
-| Shows layers and meetings on WLED | Local Network | not tried. See below |
+| Shows layers and meetings on WLED | Local Network | asked by macOS at the first try, and kept over two updated builds. See below |
 | Lets the user pick an app by clicking its window | none | not tried. The old app does it from macOS's window list |
 | Writes in `~/Documents`: a folder copy kept there | Documents folder | asked at the first read, and the thread that was reading stood still until the answer, 4.4 s later |
 
@@ -46,10 +46,10 @@ Two things about `SMAppService`, found in phase 2:
 
 ## The local network
 
-From [Apple's technical note](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), not tried yet:
+From [Apple's technical note](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), and as it went on 2026-12-25 (macOS 27.0.1):
 
 - An ordinary connection to WLED counts, also from a background service that launchd starts.
-- macOS asks at the first one, and that one can fail before the user has answered. The service tries again every second, so nothing's lost.
+- macOS asks at the first one, with no app window open. Until the user answers, each try fails with `No route to host` (65). The service tries again every second, so WLED had everything a second after the answer.
 - The user's choice is for the whole app. No program can ask what it was: `arc status` only shows that WLED doesn't answer.
 
 ## macOS 27.3
@@ -76,6 +76,5 @@ Without `--info --debug` it shows nothing, and `log` alone is something else in 
 
 ## Still open
 
-- **The local network:** whether macOS asks about the service, by which name, and whether the answer lasts over an update.
 - **macOS 27.3:** whether it treats a background service the same way, and what the service sees when it's allowed only some apps.
 - **Asking from a notarised build,** if phase 6 goes that way. Permissions already given held, and raw HID worked, in a build signed the way notarising needs (hardened runtime, with the `com.apple.security.automation.apple-events` entitlement).

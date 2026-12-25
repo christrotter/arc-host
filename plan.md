@@ -18,7 +18,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 |---|---|
 | 0. Spikes | done 2026-12-24 |
 | 1. Core | done 2026-12-24 |
-| 2. Service | built 2026-12-25, checked on pretend boards. It waits for the user's day with it |
+| 2. Service | built 2026-12-25, and `arc savetest` passes on the user's keyboard. Their day with it began the same day |
 | 3. Keyboard page | |
 | 4. Rest of the app | |
 | 5. Flashing | |
@@ -168,7 +168,7 @@ Decided on the way:
 
 Left for later phases, as only the app needs them: the haptic preview (`_HAPTIC`), the demo (`_DEMO`) and the colours for the app's themes (`_PALETTE`) in phases 3 and 4; the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED in phase 5.
 
-**Done when** it can replace the old host for a day on macOS, `arc savetest` passes on a real keyboard, and the saving tests above pass (they do). **The user** runs it for a day: `docs/service.md`, "In place of the old app".
+**Done when** it can replace the old host for a day on macOS, `arc savetest` passes on a real keyboard (it did on 2026-12-25), and the saving tests above pass (they do). **The user** runs it for a day: `docs/service.md`, "In place of the old app".
 
 ### 3. Keyboard page
 

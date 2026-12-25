@@ -269,7 +269,7 @@ The firmware's `improvements.md` ("Host integration") lists every feature the ol
 
 ## Faults in the old host not to rebuild
 
-From its `issues.md`; the numbers are that file's. Its `wont-do.md` has what was tried or ruled out.
+Faults in arc-host itself go in this repo's `issues.md`. These are from the old host's `issues.md`; the numbers are that file's. Its `wont-do.md` has what was tried or ruled out.
 
 | Old issue | Fault | Rule here |
 |---|---|---|

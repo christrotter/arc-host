@@ -16,7 +16,7 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 
 - `~/git/qmk-hid-host` is frozen (the user, 2026-12-24): read it for reference, change nothing.
 - The old app is still the user's daily one, running at login, until phase 6. Ask before stopping, replacing or uninstalling it: the user types through it.
-- The firmware, `~/git/qmk_firmware/keyboards/handwired/arcboard_mk22` and `../arcpedals_mk2`, is a fixed contract until phase 7. Read it, don't change it. The one exception is its `improvements.md`, the shared list of features and ideas: put an idea the user mentions there right away.
+- The firmware, `~/git/qmk_firmware/keyboards/handwired/arcboard_mk22` and `../arcpedals_mk2`, is a fixed contract until phase 7. Read it, don't change it. The one exception is its `improvements.md` (see "Issues and ideas").
 
 ## Rules for the code
 
@@ -25,6 +25,16 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 - The app holds no keyboard knowledge. Names, checks and defaults come from the core through the API.
 - OS-specific code goes only in `crates/os` and the Tauri shell.
 - Until phase 6, files written to the keyboard must still work with the old host.
+
+## Issues and ideas
+
+The same workflow as the other mk22 repos, with the same skills (`/idea`, `/ok-whats-next`, `/log-triage`, `/commit-improvements`, in `~/.claude/skills/`).
+
+- `issues.md`: open issues, P1 first. Mention any open P1 when starting work here, and check it before changing a subsystem. **Read its header before adding, fixing or closing one.**
+- `issues-fixed.md`: fixed ones. A behaviour or protocol fix moves there only after the user confirms it on the keyboard.
+- `wont-do.md`: changes decided against, and why. Read it, and the old host's, before proposing or starting a fix.
+- **Ideas and features** go in the firmware's `improvements.md`, shared by all the mk22 repos; there's no list of them here. Add an idea the user mentions, or one you suggest that they don't reject, to its Ideas right away, and update it in the same change when a feature is added, changed or removed. After editing it, end the reply by offering `/commit-improvements`. An idea that changes only wled-pipeline goes in that repo's `improvements.md`.
+- Keep diffs to what was asked. Log other problems in `issues.md` and mention them instead of fixing them. Don't work through that list unless asked.
 
 ## Working here
 

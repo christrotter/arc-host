@@ -69,7 +69,7 @@ impl Product {
     pub fn oldest(self) -> [u8; 3] {
         match self {
             Product::Keyboard => [5, 48, 0],
-            Product::Pedals => [1, 8, 0],
+            Product::Pedals => [1, 7, 0],
         }
     }
 }

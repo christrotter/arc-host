@@ -149,7 +149,7 @@ Rust is installed (Homebrew, 1.100). Tauri is at 2.13.1, which needs 1.92 or new
 
 - It reads and writes the on-keyboard files as they are now: `layers.json`, `profiles.json`, `layers.bin` (format 4) and the names and factory files. Fields the new model doesn't use stay, `homeBase` included, because the old host still reads these files.
 - The new model sits above them. `layers.json` and `profiles.json` become one list of layers when read, and are split again when written.
-- It supports keyboard firmware 5.48 and later and pedals 1.8 and later only. The layers overlay, the older `layers.bin` formats and everything for firmware without `_IDENT` are left out.
+- It supports keyboard firmware 5.48 and later and pedals 1.7 and later only. The layers overlay, the older `layers.bin` formats and everything for firmware without `_IDENT` are left out.
 - It also makes and reads the packets for live edits, the pedals' block, files on the keyboard and `_IDENT`.
 - What it makes is compared with what a copy of the old host makes from the same files. That test lives outside both repos, in `~/git/arc-host-spikes/reference`, because it uses real files. Run it after a change to `wire`, until phase 6.
 

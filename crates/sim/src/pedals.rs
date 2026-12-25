@@ -40,7 +40,7 @@ struct Running {
 
 impl Pedals {
     pub fn new(known: Known, chip: [u8; 12], times: Times) -> Pedals {
-        Pedals { version: [1, 8, 0], known, times, chip, block: vec![], on: None }
+        Pedals { version: [1, 7, 0], known, times, chip, block: vec![], on: None }
     }
 
     pub fn serial(&self) -> String {
@@ -124,8 +124,8 @@ impl Pedals {
             0x14 => running.follows = Some((u32_at(packet, 4), now)),
             _ if kind(Kind::Ident) && packet[3] == 1 && is_from_host(packet) => {
                 running.is_asked = true;
-                // its features' versions, as 1.8 has them
-                const FEATURES: [u8; 15] = [5, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3];
+                // its features' versions, as 1.7 has them
+                const FEATURES: [u8; 15] = [5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
                 put(6, &[1]);
                 put(7, &self.version);
                 put(10, &[3, FEATURES.len() as u8]);

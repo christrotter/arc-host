@@ -34,6 +34,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | Old app work has stopped completely | no features and no fixes in qmk-hid-host. It stays installed as the daily app, and the way back, until phase 6. Faults in it are only a list of things not to rebuild (below) |
 | Windows waits | it's for a friend, not the user. No Windows code now, only the few rules that keep it cheap later |
 | Home base goes, the need behind it stays | one of the user's computers runs the app but can't keep or commit changes. Changes made there must be saved to the keyboard |
+| "When" has a fourth kind, "the trackball moves" | it's what turns the mouse layer on. A base layer's "when" is shown in the app but not edited, because it follows from the keys and the automouse |
 | Node is fine for the UI | it builds the TypeScript and React app and is never part of the installed one. Not installed on this Mac yet; needed from phase 3 |
 
 ## Saving: the keyboard is where the setup lives
@@ -56,6 +57,8 @@ This replaces home base and away.
 - By hand in phase 6: a change made on the second Mac shows up on the first, and in its folder copy.
 
 ## The pieces
+
+A fuller diagram is in `docs/architecture.md`. Keep the two in step.
 
 ```
   App (window, tray)      Command line      Browser extension (later)
@@ -92,12 +95,14 @@ devices/   themes/   docs/
 
 ## One kind of layer
 
+The full data model, and how it maps to today's files, are in `docs/data-model.md`.
+
 There is one entity, a **layer**. A base layer and an app profile differ only in *when* they apply.
 
 ```
 Layer
   name, label, colour
-  when:      always | a key turns it on | this app or site is in front
+  when:      always | a key turns it on | the trackball moves | this app or site is in front
   settings:  animation, trackball, haptics
   parts:     "L_R1_C1", "L_RING", "PEDAL_L_TOE", ...
                each: key(s), led(s), animation, haptic

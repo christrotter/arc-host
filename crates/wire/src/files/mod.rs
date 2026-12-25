@@ -7,16 +7,21 @@
 
 mod apps;
 mod changes;
+mod edits;
 mod json;
 mod layers;
 mod names;
 mod values;
 
 pub use apps::AppsFile;
-pub use changes::{Change, Refused, apply, place_json, setup_json};
+pub use changes::{
+    Change, Refused, apply, part_json, place_json, read_part, read_setting, setting_json, settle, setup_json, when_json,
+};
+pub use edits::{as_written, edit, not_there, rebase};
 pub use layers::LayersFile;
 pub(crate) use layers::cell_name;
 pub use names::{names_text, read_names};
+pub use values::{BASE, OFF, read_matches};
 
 use model::{LayerField, LayerValue, Place, Problem, Settings};
 use serde_json::{Map, Value};

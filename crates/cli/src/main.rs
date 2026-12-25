@@ -1,6 +1,5 @@
 //! `arc`, the command line. It asks the service for everything, as the app does.
 
-mod client;
 mod savetest;
 mod show;
 
@@ -12,10 +11,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 use std::{env, fs, path};
 
+use client::{Client, Heard, error};
 use os::{Login, login};
 use serde_json::{Value, json};
-
-use crate::client::{Client, Heard, error};
 
 const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
 
@@ -44,6 +42,10 @@ pub fn say(line: &str) {
     if writeln!(io::stdout(), "{line}").is_err() {
         exit(0);
     }
+}
+
+fn connect() -> Result<Client, Value> {
+    Client::connect().map_err(|why| error(format!("the service doesn't run (arc service on): {why}")))
 }
 
 /// The board with this serial, plugged in or not, as the service knows it.
@@ -96,7 +98,7 @@ fn value_at<'a>(setup: &'a Value, layer: &str, part: Option<&str>, field: &str) 
 fn watch(seconds: Option<f64>) -> Result<(), Value> {
     let until = seconds.map(|seconds| Instant::now() + Duration::from_secs_f64(seconds));
     let (to, heard) = channel();
-    Client::connect()?.watch(to, |heard| heard)?;
+    connect()?.watch(to, |heard| heard)?;
     loop {
         let wait = until.map_or(Duration::MAX, |until| until.saturating_duration_since(Instant::now()));
         match heard.recv_timeout(wait) {
@@ -109,8 +111,10 @@ fn watch(seconds: Option<f64>) -> Result<(), Value> {
 
 fn service(turn: Option<bool>) -> Result<Value, Value> {
     login::leave_link().map_err(error)?;
-    if let Some(is_on) = turn {
-        login::set(is_on).map_err(error)?;
+    match turn {
+        Some(true) => login::start().map_err(error)?,
+        Some(false) => login::stop().map_err(error)?,
+        None => {}
     }
     let is_wanted = turn == Some(true) && login::status() == Login::On;
     let until = Instant::now() + Duration::from_secs(5);
@@ -130,11 +134,11 @@ fn service(turn: Option<bool>) -> Result<Value, Value> {
 fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
     /// Asks something of the service about a board.
     fn of(serial: &str, mut request: Value) -> Result<Value, Value> {
-        let mut client = Client::connect()?;
+        let mut client = connect()?;
         request["board"] = id_of(&mut client, serial)?.into();
         client.ask(request)
     }
-    let ask = |request: Value| Client::connect().and_then(|mut client| client.ask(request));
+    let ask = |request: Value| connect().and_then(|mut client| client.ask(request));
     let set = |board: &str, layer: &str, part: Option<&str>, field: &str, now: &str| {
         let setup = of(board, json!({"do": "setup"}))?;
         let was = value_at(&setup["setup"], layer, part, field);
@@ -165,7 +169,7 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
         ["pick", "none"] => (ask(json!({"do": "pick", "board": null})), show::boards),
         ["pick", board] => {
             let pick = || {
-                let mut client = Client::connect()?;
+                let mut client = connect()?;
                 let found = find(&mut client, board)?.ok_or_else(|| error("it isn't plugged in"))?;
                 client.ask(json!({"do": "pick", "board": found["id"]}))
             };

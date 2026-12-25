@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key>
-	<string>arc</string>
+	<string>arc-host</string>
+	<key>CFBundleIconFile</key>
+	<string>icon</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.arc-host</string>
 	<key>CFBundleName</key>
@@ -12,6 +14,7 @@
 	<string>APPL</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
+	<!-- it has an icon in the menu bar, and none in the Dock -->
 	<key>LSUIElement</key>
 	<true/>
 	<!-- why it asks, as macOS shows it to the user -->

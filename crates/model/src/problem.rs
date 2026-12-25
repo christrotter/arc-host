@@ -27,6 +27,16 @@ pub enum Place {
     File(String),
 }
 
+impl Place {
+    /// The layer that it's on, if it's on one.
+    pub fn layer(&self) -> Option<&str> {
+        match self {
+            Place::Layer(layer) | Place::When(layer) | Place::Setting(layer, _) | Place::Part(layer, ..) => Some(layer),
+            Place::Keycode(_) | Place::Animation(_) | Place::File(_) => None,
+        }
+    }
+}
+
 impl Problem {
     pub fn new(at: Place, why: impl Into<String>) -> Problem {
         Problem { at, why: why.into() }

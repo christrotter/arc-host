@@ -1,0 +1,110 @@
+# The app
+
+`app/` is the window, and the icon in the menu bar. Phase 3 built it with the keyboard page (2026-12-25); phase 4 adds the rest. It holds no keyboard knowledge: names, words, checks and defaults come from the service (`service.md`).
+
+| Part | What's in it |
+|---|---|
+| `app/src` | the shell (Rust, Tauri 2): the window, the icon, the page's way to the service, and what only a program on the computer can do, such as listing its apps |
+| `app/ui` | the page (TypeScript, React). `shell.ts` is its only way out, and `store.ts` has its state |
+| `crates/view` | what the page shows, in words and colours, and what each edit means. It's part of the core, and the service runs it |
+| `crates/client` | the way to the service, for the app and for `arc` |
+| `devices/`, `themes/` | where a board's parts are, and how everything looks |
+
+## How it works
+
+- **The service makes the page.** The page sends the layer, what's open, the unsaved changes and what the user just did. It gets back all there is to draw, and the new list of changes (`look` in `service.md`, 7-9 ms with 19 layers).
+- **Unsaved changes stay with their keyboard,** also while it's unplugged and after quitting. Undo goes back 200 steps, and starts again with the app.
+- **They never block.** The user can go on while a save runs. What's changed meanwhile stays unsaved.
+- **What the keyboard has already isn't listed as unsaved,** even if the app never heard that the save was done. Values are compared as the keyboard's files have them, as a few are written in other words: `CORAL` as `[11, 176]`, until the old host is gone.
+- **The search for a keycode** takes its names, what's on the key, its words and its group: `KC_VOLU`, `vol`, "volume" and "sound" all find the same one. What fits equally well stays in the list's order, so what nobody wrote words for comes last. The key's own keycode is marked, also if the file has it under another name (`MO(4)` for `MO(_NAV)`).
+- **If another computer changed the same thing,** the list of changes asks: "Keep mine" or "Use theirs". Saving waits for that.
+- **Closing the window hides it,** and it goes on following the keyboard.
+- **Quitting hides the window at once, and ends a little later:** after a save that's still running, and 0.7 s for WebKit, which writes what a page keeps up to half a second late. Without that, the last change was lost in 4 of 14 tries. Opening the app again meanwhile brings it back.
+- **The window shows once there's something in it,** after 1.5 s at the latest.
+- **"Add an app" asks the computer:** which apps run, and whose window was clicked. Neither needs a permission. Sites and recent apps come from the service.
+- **Its own settings are in the service's `settings.json`,** under `app`: the theme, the user's own colours, the last haptics.
+- **What goes wrong in it is in the service's log,** as "the app: …".
+
+## A theme
+
+One file in `themes/`, with no code. The next build has it in the list.
+
+```json
+{
+  "name": "8-bit",
+  "board": { "pixels": true, "legend": 15.4 },
+  "fonts": { "VT323": "VT323-Regular.ttf" },
+  "both": { "radius": "0px" },
+  "light": { "window": "#e0f8d0" },
+  "dark": { "window": "#0a0804" }
+}
+```
+
+`pixels` draws the boards on a grid of big pixels, and `legend` is the size of their letters, in points. The fonts are files in `themes/fonts`. `both`, `light` and `dark` set these names, each to anything that CSS takes:
+
+| Name | What it is |
+|---|---|
+| `window`, `sidebar`, `panel` | backgrounds. **Needed** |
+| `text`, `secondary`, `faint` | text, from strong to weak. **Needed** |
+| `line` | lines and borders. **Needed** |
+| `accent`, `selection` | the main button and the like, and what's picked. **Needed** |
+| `changed`, `highlight` | on the boards: the sign for a part that's changed, and the edge of the one that's pointed at. **Needed** |
+| `on-accent`, `on-selection` | text on those two. Black or white if it's left out |
+| `font`, `text-size`, `title-size`, `small-size`, `leading`, `weight` | lettering |
+| `radius`, `border`, `raised` | corners, the width of lines, and a button's shadow |
+| `cap`, `shell`, `legend` and the rest of `:root` in `app/ui/src/style.css` | the boards, and a few more. Worked out from the names above if they're left out |
+
+`--keyboard-1` to `--keyboard-3` are the keyboard's own colours, which it sends when they change. "Keyboard palette" is made from them.
+
+## A device file
+
+`devices/` has one for each board, in the pixels of the photo that it was measured from. The left half is the mirror image of the right one, so each part is there once with both names. They say where things are and nothing about what they do. A test in `crates/view` fails if a part is missing or there twice.
+
+## Building it
+
+Node 26 (`brew install node`) builds the page. It isn't in the app.
+
+| | |
+|---|---|
+| once | `cd app/ui && npm ci --ignore-scripts` |
+| everything, as a signed app | `tools/bundle-macos.sh`. With `install` it goes to `~/Applications` |
+| only the page | `npm run build` in `app/ui`. The shell takes in what's in `app/ui/dist`, so build that first |
+| the icons | `swift tools/icons.swift` draws them |
+
+A plain `cargo build` or `cargo test` leaves the app out, as it takes long to build and needs the page. `-p app` has it.
+
+## Looking at it
+
+Neither of these shows a window or takes the keyboard, so they can run while somebody works. Both need a service: `cargo run -p service --example pretend` prints the `SOCKET` of one with a pretend keyboard.
+
+| | |
+|---|---|
+| the page alone | `tools/page.sh SOCKET OUT SCRIPT.js [WIDTHxHEIGHT]` runs a script in the page and saves pictures of it. It builds the page first if it's old |
+| the whole app | `cargo run --release -p app --example check SCRIPT.js [OUT]`, with `ARC_HOST_SOCKET`. Its script can also press real keys, close and show the window, quit, and pick an app with the crosshair |
+
+A script is the body of an async function. `tools/page.js` has what it can use: `click`, `press`, `type`, `until`. This one opens a key and takes a picture:
+
+```js
+await until('.board');
+await click('[data-part="R_R1_C4"]');
+await until('.popover');
+await shot('key');
+```
+
+In the whole app a picture is `native.shot('key')`. The top of `app/examples/check.rs` lists the rest.
+
+## How it's checked
+
+| What | How |
+|---|---|
+| every row of every editor, and every keycode, colour and haptic in the lists, on every kind of layer: it gets to the keyboard, and nothing's left to save | `cargo test -p view -p service` |
+| the page's state, drawing, search and arrow keys | `npm test` in `app/ui`, and `npx tsc` for its types |
+| everything else | by looking at it, with the two tools above |
+
+On the pretend keyboard, on an M3 Pro (2026-12-25):
+
+| | |
+|---|---|
+| From starting the app to the board being there | 0.42-0.49 s; 0.57 s the first time a new build runs |
+| Showing the hidden window | 0.05 s |
+| Memory with the window open | app 106 MB, page 88 MB, drawing 40 MB, network 15 MB |

@@ -177,5 +177,5 @@ What today's firmware or its files can't do for a layer is in one table, `GAPS` 
 | Layers | Can't be done |
 |---|---|
 | App layers | an encoder's or a pedal's leds off; more than 8 different animations (the other layers share 32) |
-| Base layers | a name for what an encoder does; a new layer, or another order |
+| Base layers | a name for what an encoder does; a new layer, or another order; an animation on a key, a dpad or a pedal whose colour is the layer below's |
 | Every layer | a text, a macro or a tap / hold on a pedal; white by its name on a key, which shows the base effect |

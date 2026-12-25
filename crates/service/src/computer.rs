@@ -21,8 +21,8 @@ pub trait Computer: Send + Sync {
     fn os(&self) -> Os;
     fn name(&self) -> String;
     fn time(&self) -> Time;
-    /// Whether it's the one whose site can be read.
-    fn is_browser(&self, app: &App) -> bool;
+    /// The id of the app whose site can be read.
+    fn browser(&self) -> &'static str;
     /// Only once it's allowed: the OS would ask the user.
     fn site(&self) -> Option<String>;
     fn allows(&self, what: May) -> Allowed;
@@ -62,8 +62,8 @@ impl Computer for ThisComputer {
         os::time()
     }
 
-    fn is_browser(&self, app: &App) -> bool {
-        app.bundle_id.as_deref() == Some(os::BROWSER)
+    fn browser(&self) -> &'static str {
+        os::BROWSER
     }
 
     fn site(&self) -> Option<String> {

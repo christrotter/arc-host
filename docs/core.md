@@ -1,6 +1,6 @@
 # The core
 
-`crates/model` says what a keyboard's setup is, and `crates/wire` turns it into the keyboard's files and packets and back. Neither does any I/O. Built in phase 1 (2026-12-24), with the changes of a save and the boards' own packets added in phase 2. What a setup consists of is in `data-model.md`, and what's done with all this in `service.md`; this page is how the core works, how it's checked, and where it differs from the old host.
+`crates/model` says what a keyboard's setup is, `crates/wire` turns it into the keyboard's files and packets and back, and `crates/view` turns it into what the app shows. None does any I/O. Built in phase 1 (2026-12-24), with the changes of a save and the boards' own packets added in phase 2. What a setup consists of is in `data-model.md`, and what's done with all this in `service.md`; this page is how the core works, how it's checked, and where it differs from the old host.
 
 ## From files to packets
 
@@ -13,7 +13,9 @@
 | the pedals' block | `wire::pedals` |
 | a live edit | `wire::memory` for its cells, `wire::layers::LiveEdit` for its packets |
 | files on the keyboard, `_IDENT`, a keyboard's two halves | `wire::storage`, `wire::ident`, `wire::firmware` |
-| a save's list of changes, and the setup as the app gets it | `wire::files`: `Change`, `apply`, `setup_json` |
+| a save's list of changes, and the setup as the API gives it | `wire::files`: `Change`, `apply`, `setup_json` |
+| what the user does in the app, as changes, and what's left of them after a save | `wire::files`: `edit`, `as_written`, `not_there`, `rebase` |
+| a layer as the app draws it, and what there is to pick from | `view`: `look`, `about` |
 | the heartbeat, the clock, meetings, and what a board says by itself | `wire::signals` |
 
 Whatever makes something for a board gives two things: what it made, and a list of what it left out and why (`Built`). One bad value never stops the rest.
@@ -62,6 +64,7 @@ Everything else is the same, byte for byte.
 | One value on an app layer's key can't be used | drops the key's other settings too | drops only that value |
 | A name for a colour or a keycode | which names work depends on the kind of layer, and on pedals | every name works everywhere |
 | A label or colour that the template has and `layers.json` doesn't | the template's stays | the layer's name, or white, as in the firmware's own generator. A wing panel's led is the layer below's |
+| A keycode that the board lists, while the setup has its name stand for one that the board doesn't list (`DRG_TOG`) | the key stays as the factory made it | the board's own number is used |
 | More than 255 settings on an app layer | the layer isn't sent | the first 255 are, and it says how many aren't |
 | An app layer with the same name as a base layer | both are used | reported, kept in the file and not used |
 | A live edit that removes an animation | shows once the files are saved | shows at once |

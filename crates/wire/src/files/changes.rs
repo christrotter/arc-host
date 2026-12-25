@@ -6,14 +6,14 @@
 //! base effect, on any kind of layer.
 
 use model::{
-    App, AppPlace, Layer, LayerField, LayerValue, Lookup, PartField, PartId, Place, Problem, Settings, Setup, When,
-    is_keycode_name,
+    App, AppPlace, Layer, LayerField, LayerValue, Lookup, PartField, PartId, PartValue, Place, Problem, Settings,
+    Setup, When, is_keycode_name,
 };
 use serde_json::{Map, Value, json};
 
 use super::values::{self, File, Object, Writer};
 
-type Result<T, E = String> = std::result::Result<T, E>;
+pub(super) type Result<T, E = String> = std::result::Result<T, E>;
 
 /// One thing that a save changes: a field of a part, a layer's own field, when an app layer is on, a whole app layer, a
 /// named keycode or an animation.
@@ -49,7 +49,7 @@ pub fn place_json(place: &Place) -> Value {
 
 const WHEN: &str = "when";
 
-fn read_place(fields: &mut Object) -> Result<Place> {
+pub(super) fn read_place(fields: &mut Object) -> Result<Place> {
     let mut text = |name: &str| fields.take(name).map(values::text).transpose();
     let (keycode, animation, layer, part, field) =
         (text("keycode")?, text("animation")?, text("layer")?, text("part")?, text("field")?);
@@ -95,19 +95,6 @@ impl Change {
         fields.insert("was".into(), json!(self.was));
         fields.insert("now".into(), json!(self.now));
         out
-    }
-}
-
-fn when_json(when: &When) -> Value {
-    match when {
-        When::Always => json!("always"),
-        When::Key => json!("key"),
-        When::Trackball => json!("trackball"),
-        When::App(App { matches, shortcuts_url }) => {
-            let mut out = Map::from_iter([("match".into(), values::write_matches(matches))]);
-            out.extend(shortcuts_url.iter().map(|url| ("shortcutsUrl".into(), json!(url))));
-            out.into()
-        }
     }
 }
 
@@ -207,7 +194,7 @@ fn app_layer<'a>(setup: &'a Setup, name: &str) -> Result<Option<&'a Layer>> {
 }
 
 /// What's there now.
-fn value_at(writer: &Writer, setup: &Setup, at: &Place) -> Result<Option<Value>> {
+pub(super) fn value_at(writer: &Writer, setup: &Setup, at: &Place) -> Result<Option<Value>> {
     let layer = |name: &str| setup.layer(name).ok_or_else(|| format!("there's no layer {name}"));
     Ok(match at {
         Place::Keycode(name) => setup.keycodes.get(name).map(|named| writer.named(named)),
@@ -226,7 +213,7 @@ fn value_at(writer: &Writer, setup: &Setup, at: &Place) -> Result<Option<Value>>
     })
 }
 
-fn put(setup: &mut Setup, at: &Place, now: Option<&Value>) -> Result<()> {
+pub(super) fn put(setup: &mut Setup, at: &Place, now: Option<&Value>) -> Result<()> {
     fn entry<T>(now: Option<&Value>, read: fn(&Value) -> values::Entry<'_, T>) -> Result<Option<T>> {
         let Some((value, left)) = now.map(read).transpose()? else { return Ok(None) };
         left.first().map_or(Ok(Some(value)), |field| Err(format!("this version doesn't know {field}")))
@@ -289,11 +276,20 @@ fn put(setup: &mut Setup, at: &Place, now: Option<&Value>) -> Result<()> {
 
 /// Puts a save's changes in the keyboard's setup. If one can't go in, none do.
 pub fn apply(look: &Lookup, changes: &[Change]) -> Result<Setup, Vec<(Place, Refused)>> {
-    let writer = Writer { look, file: File::Api };
-    let (mut setup, mut refused) = (look.setup.clone(), Vec::new());
+    let (setup, refused) = settle(look, changes);
+    if refused.is_empty() { Ok(setup) } else { Err(refused) }
+}
+
+/// Puts the changes in that can go in, and says why the others can't.
+pub fn settle(look: &Lookup, changes: &[Change]) -> (Setup, Vec<(Place, Refused)>) {
+    settle_in(look.setup.clone(), &Writer { look, file: File::Api }, changes)
+}
+
+pub(super) fn settle_in(mut setup: Setup, writer: &Writer, changes: &[Change]) -> (Setup, Vec<(Place, Refused)>) {
+    let mut refused = Vec::new();
     for Change { at, was, now } in changes {
         let mut take = || {
-            let there = value_at(&writer, &setup, at).map_err(Refused::Wrong)?;
+            let there = value_at(writer, &setup, at).map_err(Refused::Wrong)?;
             // it can be there already: saved twice, or the same on both computers
             if there != *was && there != *now {
                 return Err(Refused::Changed(there));
@@ -305,5 +301,38 @@ pub fn apply(look: &Lookup, changes: &[Change]) -> Result<Setup, Vec<(Place, Ref
         };
         refused.extend(take().err().map(|why| (at.clone(), why)));
     }
-    if refused.is_empty() { Ok(setup) } else { Err(refused) }
+    (setup, refused)
+}
+
+/// A value of a part's as [`setup_json`] has it.
+pub fn part_json(look: &Lookup, part: PartId, value: &PartValue) -> Value {
+    Writer { look, file: File::Api }.part(part, value).expect("every value can be written for the app")
+}
+
+/// A layer's own value as [`setup_json`] has it.
+pub fn setting_json(look: &Lookup, value: &LayerValue) -> Value {
+    Writer { look, file: File::Api }.setting(value)
+}
+
+/// A value as [`setup_json`] has it, or the layer below's.
+pub fn read_part(part: PartId, field: PartField, value: &Value) -> Result<Option<PartValue>> {
+    values::read_part(File::Api, part, field, value)
+}
+
+pub fn read_setting(field: LayerField, value: &Value) -> Result<Option<LayerValue>> {
+    values::read_setting(field, value)
+}
+
+/// When a layer is on, as [`setup_json`] has it.
+pub fn when_json(when: &When) -> Value {
+    match when {
+        When::Always => json!("always"),
+        When::Key => json!("key"),
+        When::Trackball => json!("trackball"),
+        When::App(App { matches, shortcuts_url }) => {
+            let mut out = Map::from_iter([("match".into(), values::write_matches(matches))]);
+            out.extend(shortcuts_url.iter().map(|url| ("shortcutsUrl".into(), json!(url))));
+            out.into()
+        }
+    }
 }

@@ -116,6 +116,8 @@ pub struct Seat {
 #[derive(Default)]
 pub struct Desk {
     pub seats: Vec<Seat>,
+    /// the setup that each keyboard had last, by its id, plugged in or not
+    pub setups: BTreeMap<String, Arc<Loaded>>,
     /// the id of the keyboard in use
     pub active: Option<String>,
     pub front: Front,

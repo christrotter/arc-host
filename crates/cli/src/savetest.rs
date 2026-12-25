@@ -11,10 +11,10 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use client::{Client, Heard, error};
 use serde_json::{Value, json};
 
-use crate::client::{Client, Heard, error};
-use crate::{find, show, value_at};
+use crate::{connect, find, show, value_at};
 
 /// The least scans in a second.
 const LEAST: u64 = 1000;
@@ -192,7 +192,7 @@ impl Test {
             eprintln!("putting the old colour back");
             // a new connection, as the other one may be what failed. It's all right if it's there already
             let request = json!({"do": "save", "board": self.board, "changes": [back]});
-            let is_back = Client::connect().and_then(|mut client| client.ask(request));
+            let is_back = connect().and_then(|mut client| client.ask(request));
             is_back.map_err(|why| {
                 error(format!("{PART} of {layer} is still {now}, and was {was} before: {}", show::error(&why)))
             })?;
@@ -206,7 +206,7 @@ impl Test {
 /// Says what the test found, as `savetest.jsonl` has it.
 pub fn run(serial: &str) -> Result<Value, Value> {
     let stop = os::Stop::catch();
-    let mut client = Client::connect()?;
+    let mut client = connect()?;
     let board = find(&mut client, serial)?.ok_or_else(|| error("it isn't plugged in"))?;
     if board["product"] != "keyboard" || board["isActive"] != true || board["stage"] != "ready" {
         return Err(error("it has to be a keyboard that's ready and in use: see arc status, and arc pick"));
@@ -217,7 +217,7 @@ pub fn run(serial: &str) -> Result<Value, Value> {
         stop.wait();
         _ = stopped.send(Said::Stop);
     });
-    let status = Client::connect()?.watch(to, Said::Service)?;
+    let status = connect()?.watch(to, Said::Service)?;
     let id = board["id"].as_str().unwrap_or_default().to_string();
     let mut test = Test { client, heard, board: id, saved: Value::Null };
     eprintln!("measuring how fast it normally scans");

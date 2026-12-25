@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::{fs, mem};
 
+use engine::Level;
 use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
@@ -134,6 +135,15 @@ fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
         }
         "check" => saved(engine.check(board()?, &changes(request)?)),
         "save" => saved(engine.save(board()?, changes(request)?)),
+        "look" => parts.look(board()?, request).map_err(error),
+        "about" => parts.about(board()?, request).map_err(error),
+        "keycode" => parts.keycode(board()?, request).map_err(error),
+        "play" => parts.play(board()?, request).map_err(error),
+        "recent" => Ok(parts.recent()),
+        "note" => {
+            parts.log.write(Level::Warning, None, &format!("the app: {}", text(request, "text")?), &[]);
+            Ok(Value::Null)
+        }
         "pick" => {
             engine.pick(if request["board"].is_null() { None } else { Some(board()?.into()) });
             Ok(parts.boards())

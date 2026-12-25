@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are built, and haven't talked to a real board yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, which the user hasn't used yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -18,8 +18,8 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 |---|---|
 | 0. Spikes | done 2026-12-24 |
 | 1. Core | done 2026-12-24 |
-| 2. Service | built 2026-12-25, and `arc savetest` passes on the user's keyboard. Their day with it began the same day |
-| 3. Keyboard page | |
+| 2. Service | done 2026-12-25: `arc savetest` passes on the user's keyboard, and the user says it all works. It has been their daily one since |
+| 3. Keyboard page | built 2026-12-25, and checked on a pretend keyboard. Next, the user's daily use |
 | 4. Rest of the app | |
 | 5. Flashing | |
 | 6. Package, move both Macs, retire the old app | |
@@ -35,7 +35,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | Windows waits | it's for a friend, not the user. No Windows code now, only the few rules that keep it cheap later |
 | Home base goes, the need behind it stays | one of the user's computers runs the app but can't keep or commit changes. Changes made there must be saved to the keyboard |
 | "When" has a fourth kind, "the trackball moves" | it's what turns the mouse layer on. A base layer's "when" is shown in the app but not edited, because it follows from the keys and the automouse |
-| Node is fine for the UI | it builds the TypeScript and React app and is never part of the installed one. Not installed on this Mac yet; needed from phase 3 |
+| Node is fine for the UI | it builds the TypeScript and React app and is never part of the installed one. On this Mac since 2026-12-25 (Homebrew) |
 
 ## Saving: the keyboard is where the setup lives
 
@@ -58,7 +58,7 @@ This replaces home base and away.
 
 ## The pieces
 
-A fuller diagram is in `docs/architecture.md`, and the service is described in `docs/service.md`. Keep them in step.
+A fuller diagram is in `docs/architecture.md`. The service is described in `docs/service.md`, and the app in `docs/app.md`. Keep them in step.
 
 ```
   App (window, tray)      Command line      Browser extension (later)
@@ -73,8 +73,8 @@ A fuller diagram is in `docs/architecture.md`, and the service is described in `
                   keyboard(s)  ·  foot pedals
 ```
 
-- **The service** is the only thing that touches the keyboard or asks the OS anything. It starts at login with no window.
-- **The app** shows state and sends requests. It holds no keyboard knowledge: every check, name and default comes from the core. Closing or crashing it doesn't affect the keyboard.
+- **The service** is the only thing that touches the keyboard. It starts at login with no window.
+- **The app** shows state and sends requests. It holds no keyboard knowledge: every check, name and default comes from the core. Closing or crashing it doesn't affect the keyboard. It asks the OS only which apps run and whose window the user clicked, for "Add an app".
 - **The command line** uses the same API and replaces the old Swift and Python test tools. It has no flash command.
 - **The API** is a Unix socket open to this user only, with events, so nothing polls files. The old app and host used 27 JSON files. It isn't a localhost port: this API can rewrite keys and start flashes, and any web page can try a localhost port.
 - **The service accepts a flash only from a button press in the app.** A person always starts one.
@@ -82,9 +82,11 @@ A fuller diagram is in `docs/architecture.md`, and the service is described in `
 ```
 crates/   model     layers, parts, keycodes, templates            (no I/O)
           wire      packets, layers.bin, app layers, files        (no I/O)
+          view      what the app shows, and what its edits mean   (no I/O)
           engine    board sessions, app layers, saving, later flashing
           os        the same functions on each OS; macos/, later windows/ and linux/
           service   the background program: the rest, and the API
+          client    the way to the API, for the app and arc
           cli       the command line, arc
           sim       pretend keyboards and pedals
 app/      Tauri shell and web UI
@@ -166,25 +168,31 @@ Decided on the way:
 - **The keyboard's sleep comes from its layer state packet too,** every 2 s. The old host only knew it from one packet, which could get lost.
 - **WLED needs macOS's Local Network permission,** which nothing can ask about or check (`docs/macos-permissions.md`).
 
-Left for later phases, as only the app needs them: the haptic preview (`_HAPTIC`), the demo (`_DEMO`) and the colours for the app's themes (`_PALETTE`) in phases 3 and 4; the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED in phase 5.
+Left for later phases, as only the app needs them: the demo (`_DEMO`) in phase 4, and the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED in phase 5.
 
 **Done when** it can replace the old host for a day on macOS, `arc savetest` passes on a real keyboard (it did on 2026-12-25), and the saving tests above pass (they do). **The user** runs it for a day: `docs/service.md`, "In place of the old app".
 
 ### 3. Keyboard page
 
-The board view, the one layer list, the key editor, the app picker (crosshair, running apps, recent apps), themes.
+The board view, the one layer list, the key editor, the app picker (crosshair, running apps, recent apps), themes. How it works, how to build it and how to look at it are in `docs/app.md`, and the board in `docs/board-view.md`.
 
-- Themes are data files: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. Start with System, 8-bit and Keyboard palette. A new theme is a new file with no code.
-- Carry over what works: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
-- Offer white as numbers, never as the name `WHITE`: by name it shows the base effect (`docs/core.md`, "Led numbers that aren't a colour").
-- Start the board from phase 0's `board.js` (`docs/board-view.md`).
-- Closing the window hides it. Opening it again then takes under 0.1 s, where a launch takes 0.45 s with only the board in it.
+- Themes are data files: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. It starts with System, 8-bit and Keyboard palette. A new theme is a new file with no code.
+- Carried over, as it worked: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
+- White is offered as numbers, never as the name `WHITE`: by name it shows the base effect (`docs/core.md`, "Led numbers that aren't a colour").
+- Closing the window hides it.
 
-**Done when** any key, led, encoder, haptic, trackball or pedal can be changed on any layer. **The user** uses it daily from here.
+Decided on the way:
+
+- **The core makes the page,** not the app: words, colours, choices, and why something can't be done (`crates/view`). An edit goes to the service as what the user did, and comes back as changes. So the page has nothing to keep in step with the keyboard.
+- **The tests hold it to "one kind of layer".** They set, save and reset every row of every editor on every kind of layer.
+- **Unsaved edits are the app's,** and the service keeps none. They stay with their keyboard while it's unplugged and after quitting.
+- **The app starts the service** if it doesn't run.
+
+**Done when** any key, led, encoder, haptic, trackball or pedal can be changed on any layer: it can, on the pretend keyboard. **The user** uses it daily from here.
 
 ### 4. Rest of the app
 
-Keycodes, settings, devices, logs, backups and restore, the optional folder copy, board templates and their upgrades.
+Keycodes, settings, devices, logs, backups and restore, the optional folder copy, board templates and their upgrades, the demo.
 
 **Done when** nothing needs the old app except flashing. **The user** does one full pass.
 
@@ -200,7 +208,7 @@ Installing a build and making a build become separate things.
 
 ### 6. Package, move both Macs, retire the old app
 
-An installable app with the service, start at login, and updates. The second Mac is why this comes before retiring anything: it must be able to install the app and run it with no repo.
+An installable app with the service, start at login, and updates. The service starts at login already. The app's icon should too, without its window (`app::build(false)`). The second Mac is why this comes before retiring anything: it must be able to install the app and run it with no repo.
 
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
@@ -295,7 +303,7 @@ Faults in arc-host itself go in this repo's `issues.md`. These are from the old 
 |---|---|
 | Where released firmware builds are published. QMK is GPL, so each needs a link to its source | phase 5 |
 | Whether reading an app's shortcuts is worth its permission. From macOS 27.3 the user has to add each app to be read | phase 3 |
-| Whether an led named `WHITE` should become a real white. It shows the base effect today, and one of the user's app layers has one | phase 3 |
+| Whether an led named `WHITE` should become a real white. By that name a key, or an encoder of a base layer, shows the base effect. The app writes white as numbers, and offers that where a file has the name. The user's only one is on an app layer's encoder, which shows it as white already | phase 3 |
 | How the second Mac gets the app: a signed package, or built there as today | phase 6 |
 | Whether the browser extension also replaces AppleScript on macOS | Windows |
 

@@ -1,0 +1,46 @@
+{
+  "name": "8-bit",
+  "board": { "pixels": true, "legend": 15.4 },
+  "fonts": { "VT323": "VT323-Regular.ttf" },
+  "both": {
+    "font": "VT323, 'Apple Symbols', monospace",
+    "text-size": "19px",
+    "title-size": "23px",
+    "small-size": "17px",
+    "leading": "1.05",
+    "weight": "400",
+    "radius": "0px",
+    "border": "3px",
+    "raised": "3px 3px 0 var(--faint)"
+  },
+  "light": {
+    "window": "#e0f8d0",
+    "sidebar": "#d0eebe",
+    "panel": "#e8fbdc",
+    "text": "#081820",
+    "secondary": "#346856",
+    "faint": "#5a8a6e",
+    "line": "#346856",
+    "accent": "#081820",
+    "on-accent": "#e0f8d0",
+    "selection": "#346856",
+    "on-selection": "#e0f8d0",
+    "changed": "#88c070",
+    "highlight": "#081820"
+  },
+  "dark": {
+    "window": "#0a0804",
+    "sidebar": "#110d06",
+    "panel": "#16110a",
+    "text": "#ffb000",
+    "secondary": "#c98e1a",
+    "faint": "#8a6414",
+    "line": "#8a6414",
+    "accent": "#ffb000",
+    "on-accent": "#0a0804",
+    "selection": "#ffb000",
+    "on-selection": "#0a0804",
+    "changed": "#5a4210",
+    "highlight": "#ffe08a"
+  }
+}

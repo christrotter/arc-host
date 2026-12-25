@@ -1,7 +1,7 @@
 #!/bin/bash
-# bundle-macos.sh [install]: builds the service, the command line and the meeting helper, and puts them in a signed app,
-# target/bundle/Arc Host.app. With "install" that goes to ~/Applications, in place of the one there, and the service is
-# started again if it was on. It doesn't turn the service on: `arc service on` does.
+# bundle-macos.sh [install]: builds the app with its page, the service, the command line and the meeting helper, and puts
+# them in a signed app, target/bundle/Arc Host.app. With "install" that goes to ~/Applications, in place of the one there,
+# and the service is started again if it was on. It doesn't turn the service on: the app or `arc service on` does.
 #
 # macOS ties what the user has allowed to the certificate, so it has to be the same one each time. It's the only one in
 # the keychain, or the one that ARC_HOST_SIGN names.
@@ -17,19 +17,32 @@ if [ "$(wc -w <<<"$sign")" -ne 1 ]; then
   exit 1
 fi
 
-cargo build --release --quiet -p service -p cli
+(
+  cd app/ui
+  # exactly what's in the lock file, and no scripts of theirs
+  [ -d node_modules ] || npm ci --ignore-scripts --silent
+  npm run --silent build >/dev/null
+)
+cargo build --release --quiet -p service -p cli -p app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Library/LaunchAgents"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchAgents"
 swiftc -O -o "$app/Contents/MacOS/arc-meeting" $from/meeting.swift
-cp target/release/arc target/release/arc-service "$app/Contents/MacOS/"
+cp target/release/arc-host target/release/arc target/release/arc-service "$app/Contents/MacOS/"
+icons=target/bundle/icon.iconset
+mkdir -p $icons
+for side in 16 32 128 256; do
+  sips -z $side $side app/icons/app.png --out $icons/icon_${side}x$side.png >/dev/null
+  sips -z $((2 * side)) $((2 * side)) app/icons/app.png --out $icons/icon_${side}x$side@2x.png >/dev/null
+done
+iconutil -c icns $icons -o "$app/Contents/Resources/icon.icns"
 cp $from/$label.plist "$app/Contents/Library/LaunchAgents/"
 cp $from/Info.plist "$app/Contents/"
 version=$(target/release/arc --version)
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -insert CFBundleVersion -string "$version" "$app/Contents/Info.plist"
-for program in service meeting; do
-  codesign --force --timestamp=none --sign "$sign" --identifier local.arc-host.$program \
-    "$app/Contents/MacOS/arc-$program" 2>/dev/null
+for program in arc arc-service arc-meeting; do
+  codesign --force --timestamp=none --sign "$sign" --identifier local.arc-host.${program#arc-} \
+    "$app/Contents/MacOS/$program" 2>/dev/null
 done
 codesign --force --timestamp=none --sign "$sign" "$app" 2>/dev/null
 codesign --verify --deep --strict "$app"
@@ -48,5 +61,8 @@ if [ "${1:-}" = install ]; then
     echo "installed, and the service was started again"
   else
     echo "installed: \"$installed/Contents/MacOS/arc\" service on"
+  fi
+  if pgrep -qf "^$installed/Contents/MacOS/arc-host"; then
+    echo "Arc Host is open: quit it and open it again for the new one"
   fi
 fi

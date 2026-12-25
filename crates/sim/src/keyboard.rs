@@ -68,6 +68,7 @@ struct Running {
     said_second: Instant,
     second: u16,
     clock: Option<Packet>,
+    played: Option<(u8, u8)>,
     meeting: Meeting,
     copy: OtherHalf,
 }
@@ -144,6 +145,11 @@ impl Keyboard {
         self.running().clock
     }
 
+    /// The haptic effect that it was last asked to play, and on which half.
+    pub fn played(&self) -> Option<(u8, u8)> {
+        self.running().played
+    }
+
     pub fn meeting(&self) -> Meeting {
         self.running().meeting
     }
@@ -192,6 +198,7 @@ impl Keyboard {
             said_second: now,
             second: 0,
             clock: None,
+            played: None,
             meeting: Meeting::default(),
             copy: OtherHalf { state: Copy::Unknown, due: None, until: None, has: None },
         });
@@ -365,6 +372,7 @@ impl Keyboard {
             0x02 if matches!(packet[3], 0x10 | 0x11) => return self.pedal_key(packet[3] == 0x10, packet[4], packet[5]),
             0x06 => running.heartbeat = Some(now),
             0x18 => running.inactive = Some(now),
+            0x17 if packet[3] == 1 => running.played = Some((packet[4], packet[5])),
             0x09 => running.clock = Some(*packet),
             0x0E => {
                 let [mic, camera] = [packet[4], packet[5]].map(OnOff::read);

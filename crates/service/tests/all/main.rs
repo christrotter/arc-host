@@ -4,6 +4,7 @@
 mod api;
 mod computer;
 mod lights;
+mod page;
 mod wled;
 
 use std::io::{self, BufRead, BufReader, Write};
@@ -59,8 +60,8 @@ impl Computer for Pretend {
         Time { year: 2026, month: 12, day: 25, weekday: 5, hour: 9, minute: 30, second: 15 }
     }
 
-    fn is_browser(&self, app: &App) -> bool {
-        app.bundle_id.as_deref() == Some(BROWSER)
+    fn browser(&self) -> &'static str {
+        BROWSER
     }
 
     fn site(&self) -> Option<String> {

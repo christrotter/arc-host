@@ -1,0 +1,16 @@
+[package]
+name = "view"
+description = "What the app shows of a setup, in words and colours, and what it offers. No I/O"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+model.workspace = true
+wire.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

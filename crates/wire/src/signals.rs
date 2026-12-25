@@ -18,6 +18,7 @@ const DRAG_SCROLL: u8 = 0x0D;
 const MEETING: u8 = 0x0E;
 const PALETTE: u8 = 0x0F;
 const LAYER_STATE: u8 = 0x14;
+const HAPTIC: u8 = 0x17;
 const TELEMETRY: u8 = 0x15;
 const INACTIVE: u8 = 0x18;
 
@@ -196,6 +197,20 @@ pub fn clock(time: Time) -> Packet {
 /// On a change, and every 2 s in a meeting: the keyboard forgets it after 5.
 pub fn meeting(Meeting { app, mic, camera }: Meeting) -> Packet {
     from_host(MEETING, 0, &[mic as u8, camera as u8, app])
+}
+
+/// Where to play a haptic effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Half {
+    Left,
+    Right,
+    Both,
+}
+
+/// Plays a haptic effect once, by its number, to try it out. The keyboard only does it while its haptics are on.
+pub fn haptic(effect: u8, half: Half) -> Packet {
+    from_host(HAPTIC, 1, &[effect, half as u8])
 }
 
 fn read_palette(bytes: &[u8]) -> Palette {
@@ -391,6 +406,7 @@ mod tests {
         assert_eq!(meeting(state), packet(&[0xBA, 0xCE, 0x0E, 0, 2, 1, 4]));
         assert_eq!(heartbeat(), packet(&[0xBA, 0xCE, 6]));
         assert_eq!(inactive(), packet(&[0xBA, 0xCE, 0x18]));
+        assert_eq!(haptic(27, Half::Both), packet(&[0xBA, 0xCE, 0x17, 1, 27, 2]));
 
         let look = packet(&[0xF0, 0x22, 5, 4, 1, 2, 3, 2, 0x07, 0xD0, 60, 4, 7, 8, 9]);
         let animation =

@@ -1,17 +1,23 @@
 //! macOS. What needs a permission, and how it's asked for, is in `docs/macos-permissions.md`.
 
+mod apps;
+mod crosshair;
 mod events;
 mod front;
 pub mod login;
 mod process;
+mod window;
 
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;
 
+pub use apps::{app_at, app_with_id, app_with_name, open_address, running_apps};
+pub use crosshair::pick_app;
 pub use events::{BROWSER, allow_control, allow_site, site};
 pub use front::watch_front;
 pub use process::{Stop, is_running, time};
+pub use window::keep_frame;
 
 use crate::{Folders, short_name};
 

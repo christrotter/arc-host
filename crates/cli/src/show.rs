@@ -127,7 +127,9 @@ pub fn settings(settings: &Value) -> String {
         Value::Bool(is_on) => if *is_on { "on" } else { "off" }.into(),
         other => text(other),
     };
-    table(settings.as_object().into_iter().flatten().map(|(name, value)| vec![name.clone(), word(value)]).collect())
+    // the app's own aren't for people to read
+    let all = settings.as_object().into_iter().flatten().filter(|(_, value)| !value.is_object());
+    table(all.map(|(name, value)| vec![name.clone(), word(value)]).collect())
 }
 
 pub fn backups(backups: &Value) -> String {

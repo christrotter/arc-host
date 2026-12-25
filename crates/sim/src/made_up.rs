@@ -1,4 +1,4 @@
-//! A made-up keyboard and pedals to start with. Their files are one of `wire`'s test cases.
+//! A made-up keyboard and pedals to start with. Their files are one of `wire`'s test cases, or a folder with the same ones.
 
 use std::collections::BTreeMap;
 
@@ -7,14 +7,23 @@ use serde_json::Value;
 
 use crate::{Firmware, Keyboard, Pedals, Times};
 
-macro_rules! file {
-    ($name:literal) => {
-        include_bytes!(concat!("../../wire/tests/cases/few-cells/", $name)).as_slice()
-    };
+/// Gives a case's file by its name.
+pub type Case<'a> = &'a dyn Fn(&str) -> Vec<u8>;
+
+fn ours(name: &str) -> Vec<u8> {
+    macro_rules! files {
+        ($($file:literal),*) => {
+            match name {
+                $($file => include_bytes!(concat!("../../wire/tests/cases/few-cells/", $file)).into(),)*
+                _ => panic!("there's no {name}"),
+            }
+        };
+    }
+    files!("device.json", "layers-factory.json", "layer-names.json", "layers.json", "profiles.json")
 }
 
-fn device(which: &str) -> Value {
-    let mut device: Value = serde_json::from_slice(file!("device.json")).expect("it's JSON");
+fn device(case: Case, which: &str) -> Value {
+    let mut device: Value = serde_json::from_slice(&case("device.json")).expect("it's JSON");
     device[which].take()
 }
 
@@ -34,7 +43,11 @@ fn chip(number: u8) -> [u8; 12] {
 
 /// A keyboard with some layers and app layers of its own. Each number gives another one.
 pub fn keyboard(number: u8, times: Times) -> Keyboard {
-    let device = device("keyboard");
+    keyboard_of(&ours, number, times)
+}
+
+pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
+    let device = device(case, "keyboard");
     let layer = |layer: &Value| LayerName {
         name: layer["name"].as_str().expect("it has a name").into(),
         is_app_place: layer["host"] == true,
@@ -47,17 +60,21 @@ pub fn keyboard(number: u8, times: Times) -> Keyboard {
             keycodes: keycodes(&device),
             pedals: None,
         },
-        factory: file!("layers-factory.json").into(),
-        names: file!("layer-names.json").into(),
+        factory: case("layers-factory.json"),
+        names: case("layer-names.json"),
     };
     let mut keyboard = Keyboard::new(firmware, [chip(2 * number), chip(2 * number + 1)], times);
-    for (name, bytes) in [("layers.json", file!("layers.json")), ("profiles.json", file!("profiles.json"))] {
-        keyboard.storage_mut().put(name, bytes.into(), 1, b"madeup");
+    for name in ["layers.json", "profiles.json"] {
+        keyboard.storage_mut().put(name, case(name), 1, b"madeup");
     }
     keyboard
 }
 
 pub fn pedals(times: Times) -> Pedals {
-    let device = device("pedals");
+    pedals_of(&ours, times)
+}
+
+pub fn pedals_of(case: Case, times: Times) -> Pedals {
+    let device = device(case, "pedals");
     Pedals::new(Known { layout_id: layout_id(&device), keycodes: keycodes(&device) }, chip(0xF0), times)
 }

@@ -20,7 +20,7 @@ use wire::push::ask_keycode;
 use crate::desk::{Event, Level, Shared, Stage};
 use crate::files::Files;
 use crate::line::{Line, seed};
-use crate::loaded::{Loaded, Texts};
+use crate::loaded::{LOCKS_OUT, Loaded, Texts};
 use crate::start::{Again, Trouble, halves, need, own_keycodes, too_old, while_it};
 
 pub const LAYERS: &str = "layers.json";
@@ -230,7 +230,9 @@ impl<'a> Keeper<'a> {
             let seat = desk.seat(self.key)?;
             seat.loaded = Some(loaded.clone());
             seat.stage = Stage::Ready;
-            seat.id().map(String::from)
+            let id = seat.id().map(String::from);
+            desk.setups.extend(id.clone().map(|id| (id, loaded.clone())));
+            id
         });
         if let Some(board) = id {
             self.shared.host.hear(Event::Setup { board });
@@ -291,8 +293,7 @@ impl<'a> Keeper<'a> {
 
     fn put(&mut self, new: Loaded, loaded: &mut Arc<Loaded>) -> Result<Result<Saved, NotSaved>, Trouble> {
         if new.locks_out() {
-            let why = "no key would lead to the bootloader or to _MGMT any more, and the keyboard doesn't take that";
-            return Ok(Err(NotSaved::Failed(why.into())));
+            return Ok(Err(NotSaved::Failed(LOCKS_OUT.into())));
         }
         let new = Arc::new(new);
         if new.texts != loaded.texts

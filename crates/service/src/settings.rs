@@ -12,6 +12,8 @@ use crate::worker::lock;
 
 const FOLDER: &str = "folder";
 const MEETING_KEYS: &str = "meetingKeys";
+/// How the user wants the app itself: its theme and such. It's the app's business what's in there.
+const APP: &str = "app";
 
 /// What this version doesn't know stays as it is, for a newer one.
 pub struct Settings {
@@ -34,7 +36,8 @@ impl Settings {
     }
 
     pub fn json(&self) -> Value {
-        json!({FOLDER: self.folder(), MEETING_KEYS: self.has_meeting_keys()})
+        let app = lock(&self.all).get(APP).cloned().unwrap_or_else(|| json!({}));
+        json!({FOLDER: self.folder(), MEETING_KEYS: self.has_meeting_keys(), APP: app})
     }
 
     /// Changes the ones that are given. If one can't be, none are.
@@ -44,6 +47,7 @@ impl Settings {
                 (FOLDER, Value::Null) => true,
                 (FOLDER, Value::String(folder)) => Path::new(folder).is_absolute(),
                 (MEETING_KEYS, value) => value.is_boolean(),
+                (APP, value) => value.is_object(),
                 _ => return Err(format!("there's no setting {name}")),
             };
             if !is_right {
@@ -69,15 +73,20 @@ mod tests {
         let path = std::env::temp_dir().join(format!("arc-host-settings-{}.json", std::process::id()));
         fs::write(&path, r#"{"later": [1]}"#).unwrap();
         let settings = Settings::open(path.clone());
-        assert_eq!(settings.json(), json!({"folder": null, "meetingKeys": true}));
+        assert_eq!(settings.json(), json!({"folder": null, "meetingKeys": true, "app": {}}));
         let change = |changes: Value| settings.change(changes.as_object().unwrap());
-        change(json!({"folder": "/some/where", "meetingKeys": false})).unwrap();
-        for wrong in [json!({"folder": "some/where"}), json!({"meetingKeys": 1}), json!({"folder": null, "colour": 1})]
-        {
+        change(json!({"folder": "/some/where", "meetingKeys": false, "app": {"theme": "8-bit"}})).unwrap();
+        for wrong in [
+            json!({"folder": "some/where"}),
+            json!({"meetingKeys": 1}),
+            json!({"app": 1}),
+            json!({"folder": null, "colour": 1}),
+        ] {
             change(wrong).unwrap_err();
         }
         let again = Settings::open(path.clone());
-        assert_eq!(again.json(), json!({"folder": "/some/where", "meetingKeys": false}));
+        let kept = json!({"folder": "/some/where", "meetingKeys": false, "app": {"theme": "8-bit"}});
+        assert_eq!(again.json(), kept);
         assert_eq!(lock(&again.all)["later"], json!([1]));
         fs::remove_file(path).unwrap();
     }

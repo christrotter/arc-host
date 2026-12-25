@@ -1,0 +1,461 @@
+//! The page on the made-up setup that `wire`'s tests have.
+
+use std::collections::BTreeSet;
+
+use model::{
+    Board, Colour, Hs, Keycode, Layer, LayerAnimation, LayerField, LayerName, LayerValue, Led, Lookup, Mod, Names, Os,
+    PartAnimation, PartField, PartId, PartKind, PartValue, Pedals, Setup, Target, Tuning, When,
+};
+use serde_json::{Value, json};
+use view::{Now, about, look, read_open, recorded, typed};
+use wire::files::{AppsFile, Change, LayersFile, edit, read_names, read_part, settle};
+
+struct Case {
+    setup: Setup,
+    template: Setup,
+    names: Names,
+    board: Board,
+}
+
+fn file(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/../wire/tests/cases/few-cells/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+impl Case {
+    fn new() -> Case {
+        let device: Value = serde_json::from_slice(&file("device.json")).unwrap();
+        let keycodes = |of: &Value| {
+            let all = of["keycodes"].as_object().unwrap().iter();
+            all.map(|(name, number)| (name.clone(), number.as_u64().unwrap() as u16)).collect()
+        };
+        let layer = |layer: &Value| LayerName {
+            name: layer["name"].as_str().unwrap().into(),
+            is_app_place: layer["host"] == true,
+        };
+        let board = Board {
+            layout_id: 1,
+            layers: device["keyboard"]["layers"].as_array().unwrap().iter().map(layer).collect(),
+            keycodes: keycodes(&device["keyboard"]),
+            pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]) }),
+        };
+        let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
+        AppsFile::read(&file("profiles.json"), &mut setup).unwrap();
+        let (_, template) = LayersFile::read(&file("layers-factory.json")).unwrap();
+        Case { setup, template, names: read_names(&file("layer-names.json")).unwrap(), board }
+    }
+
+    fn with<T>(&self, run: impl FnOnce(&Lookup) -> T) -> T {
+        run(&Lookup::new(&self.setup, &self.names, &self.board, Os::MacOs))
+    }
+
+    /// The page with some changes that aren't saved.
+    fn page(&self, layer: &str, open: &Value, changes: &[Change]) -> Value {
+        let (setup, refused) = self.with(|ours| settle(ours, changes));
+        let ours = Lookup::new(&setup, &self.names, &self.board, Os::MacOs);
+        let now = Now { look: &ours, template: &self.template, changes, refused: &refused, problems: &[] };
+        json!(look(&now, layer, read_open(open).unwrap()).unwrap())
+    }
+
+    fn edit(&self, changes: Vec<Change>, what: Value) -> Vec<Change> {
+        self.with(|ours| edit(ours, &self.template, changes, &what)).unwrap_or_else(|why| panic!("{what}: {why}"))
+    }
+
+    fn led(&self, layer: &str, part: &str) -> Value {
+        self.page(layer, &Value::Null, &[])["parts"][part]["leds"][0].take()
+    }
+}
+
+fn fields(editor: &Value) -> Vec<Value> {
+    let all = |of: &Value, what: &str| of[what].as_array().unwrap().clone();
+    let tabs = all(editor, "sections").into_iter().flat_map(|section| all(&section, "tabs"));
+    tabs.flat_map(|tab| all(&tab, "fields")).collect()
+}
+
+/// A value that fits a row.
+fn sample(input: &Value) -> Option<Value> {
+    Some(match input["type"].as_str().unwrap() {
+        "keycode" => json!("KC_B"),
+        "led" => json!("BLUE"),
+        "colour" => json!([12, 200]),
+        "animation" => json!("wobble"),
+        "haptic" => json!("SHARP_CLICK_60"),
+        "choice" => input["options"].as_array().unwrap().last().unwrap()["value"].clone(),
+        "choices" => json!([input["options"][2]["value"]]),
+        "number" => json!(input["least"].as_u64().unwrap() + input["step"].as_u64().unwrap()),
+        "text" => json!("abc"),
+        "matches" => json!([{"name": "Atlas"}]),
+        "address" => json!("https://example.com/keys"),
+        "name" | "fixed" => return None,
+        other => panic!("there's no value for {other}"),
+    })
+}
+
+/// The layer, a trackball and a part of every sort. The others are the same.
+fn opens() -> impl Iterator<Item = Value> {
+    let parts = [
+        "L_R1_C1",
+        "R_THUMB_1",
+        "L_PADDLE_1",
+        "R_DPAD_UP",
+        "L_DPAD_PRESS",
+        "L_TOP_LOWER",
+        "R_TOP_UPPER",
+        "R_RING",
+        "L_PANEL_LOGO",
+        "R_PANEL_SURROUND",
+        "PEDAL_L_TOE",
+    ];
+    let parts = parts.into_iter().map(|part| json!({"part": part}));
+    [json!("layer"), json!({"ball": "left"}), json!({"ball": "right"})].into_iter().chain(parts)
+}
+
+#[test]
+fn every_field_is_in_an_editor_once_on_every_kind_of_layer() {
+    let case = Case::new();
+    for layer in ["_QWERTY", "_NAV", "_MOUSE", "Drift"] {
+        for part in PartId::all() {
+            let page = case.page(layer, &json!({"part": part.name()}), &[]);
+            let shown = fields(&page["editor"]).into_iter().map(|field| field["at"].clone());
+            let shown: Vec<_> = shown.map(|at| at["field"].as_str().unwrap().to_string()).collect();
+            assert_eq!(shown.len(), part.fields().len(), "{part}: {shown:?}");
+            assert!(part.fields().iter().all(|field| shown.contains(&field.name().into())), "{part}: {shown:?}");
+        }
+        let page = case.page(layer, &json!("layer"), &[]);
+        let shown: BTreeSet<_> =
+            fields(&page["editor"]).iter().map(|field| field["at"]["field"].clone().to_string()).collect();
+        let all = LayerField::ALL.iter().map(|field| json!(field.name()).to_string());
+        assert_eq!(shown, all.chain(["null".into(), "\"when\"".into()]).collect());
+    }
+}
+
+#[test]
+fn every_row_can_be_set_and_reset_on_every_kind_of_layer() {
+    let mut case = Case::new();
+    let preset = |effect| model::Preset { effect, tuning: Tuning::default() };
+    case.setup.animations.insert("wobble".into(), preset(model::Effect::Breathe));
+    let mut done = 0;
+    for layer in ["_QWERTY", "_NAV", "Drift"] {
+        for open in opens() {
+            let before = case.page(layer, &open, &[]);
+            for field in fields(&before["editor"]) {
+                if !field["cannot"].is_null() {
+                    // the reason is there instead
+                    assert!(field["cannot"].is_string());
+                    continue;
+                }
+                let at = &field["at"];
+                let find = |page: &Value| {
+                    fields(&page["editor"]).into_iter().find(|field| field["at"] == *at).expect("it's still there")
+                };
+                // an animation's other rows come with its preset
+                let is_animation = at["field"] == "animation";
+                let first = if is_animation {
+                    case.edit(vec![], json!({"do": "set", "at": at, "path": ["preset"], "now": "wobble"}))
+                } else {
+                    vec![]
+                };
+                let rows = find(&case.page(layer, &open, &first))["rows"].as_array().unwrap().clone();
+                assert!(!is_animation || rows.len() >= 6);
+                for (number, row) in rows.iter().enumerate() {
+                    let Some(value) = sample(&row["input"]) else { continue };
+                    let set = json!({"do": "set", "at": at, "path": row["path"], "now": value});
+                    let changes = case.edit(first.clone(), set);
+                    let page = case.page(layer, &open, &changes);
+                    let field = find(&page);
+                    assert_eq!(field["rows"][number]["own"], value, "{at} {}", row["path"]);
+                    assert_eq!(field["rows"][number]["now"], value);
+                    assert_eq!(field["rows"][number]["from"], Value::Null);
+                    assert!(!field["rows"][number]["words"].as_str().unwrap().is_empty());
+                    assert_eq!(field["isEdited"], !changes.is_empty(), "{at}");
+                    if let Some(part) = at["part"].as_str() {
+                        assert_eq!(page["parts"][part]["isEdited"], !changes.is_empty());
+                    }
+                    let without = json!({"do": "set", "at": at, "path": row["path"]});
+                    if row["input"]["type"] != "matches" {
+                        let field = find(&case.page(layer, &open, &case.edit(changes.clone(), without)));
+                        assert!(field["rows"][number]["own"].is_null(), "{at} {}", row["path"]);
+                    }
+                    let whole = &page["editor"]["reset"];
+                    if !whole.is_null() {
+                        let after = case.page(layer, &open, &case.edit(changes.clone(), whole.clone()));
+                        assert_eq!(after["editor"]["reset"], Value::Null, "{open}");
+                    }
+                    if at["field"] != "when" {
+                        assert!(field["isChanged"] != true || !whole.is_null(), "{at}");
+                        let reset = case.edit(changes, json!({"do": "reset", "at": at}));
+                        assert!(!find(&case.page(layer, &open, &reset))["isChanged"].as_bool().unwrap(), "{at}");
+                    }
+                    done += 1;
+                }
+            }
+        }
+    }
+    assert!(done > 200, "only {done} rows");
+}
+
+#[test]
+fn leds_as_the_keyboard_works_them_out() {
+    let mut case = Case::new();
+    let (red, blue) = (Led::Colour(Colour::Named("RED".into())), Led::Colour(Colour::Hs(Hs(170, 255))));
+    let id = |name: &str| PartId::from_name(name).unwrap();
+    let plays = |preset: &str| PartValue::Animation(PartAnimation { preset: preset.into(), tuning: Tuning::default() });
+    let preset = |effect| model::Preset { effect, tuning: Tuning::default() };
+    case.setup.animations =
+        [("slow".into(), preset(model::Effect::Breathe)), ("works".into(), preset(model::Effect::Construction))].into();
+    let own = |preset: &str, targets| {
+        LayerValue::Animation(LayerAnimation { preset: preset.into(), tuning: Tuning::default(), targets })
+    };
+    let app = model::App { matches: vec![model::Match::Name("Atlas".into())], shortcuts_url: None };
+    let mut layers = [
+        Layer::new("_QWERTY", When::Always),
+        Layer::new("_NAV", When::Key),
+        Layer::new("_MOUSE", When::Trackball),
+        Layer::new("Atlas", When::App(app)),
+    ];
+    let mut set = |layer: usize, part: &str, value: PartValue| layers[layer].set(id(part), value).unwrap();
+    set(0, "L_R1_C1", PartValue::Led(red.clone()));
+    set(0, "L_R1_C2", PartValue::Led(red.clone()));
+    set(0, "L_R1_C2", plays("slow"));
+    for layer in [1, 3] {
+        set(layer, "L_R1_C1", plays("slow"));
+        set(layer, "L_R1_C3", PartValue::Led(Led::Off));
+        set(layer, "L_R1_C3", plays("slow"));
+        set(layer, "L_R1_C4", PartValue::Led(blue.clone()));
+        set(layer, "L_R1_C5", PartValue::Led(Led::Colour(Colour::Named("WHITE".into()))));
+        set(layer, "L_R1_C6", PartValue::Led(Led::Colour(Colour::Hs(Hs(1, 0)))));
+        set(layer, "L_RING", plays("slow"));
+        set(layer, "R_RING", PartValue::Led(Led::Colour(Colour::Named("WHITE".into()))));
+        set(layer, "PEDAL_L_TOE", PartValue::Led(Led::Colour(Colour::Named("WHITE".into()))));
+    }
+    layers[1].settings.set(own("works", None));
+    layers[2].settings.set(LayerValue::Colour(Colour::Named("GREEN".into())));
+    layers[3].settings.set(own("works", Some(vec![Target::Fin])));
+    layers[0].settings.set(LayerValue::Colour(Colour::Named("RED".into())));
+    case.setup.layers = layers.into();
+
+    for (layer, part, colour, is_below, moves) in [
+        ("_NAV", "L_R1_C1", Some("#ff0000"), true, "stripes"), // its own animation isn't played, as it has no colour there
+        ("Atlas", "L_R1_C1", Some("#ff0000"), true, "moves"),
+        ("_NAV", "L_R1_C2", Some("#ff0000"), true, "moves"), // as the layer below has it
+        ("Atlas", "L_R1_C2", Some("#ff0000"), true, "moves"),
+        ("_NAV", "L_R1_C3", None, false, "still"),
+        ("_NAV", "L_R1_C4", Some("#0000ff"), false, "still"),
+        ("Atlas", "L_R1_C4", Some("#0000ff"), false, "still"),
+        ("_NAV", "L_R1_C5", None, false, "still"), // white by name is the base effect
+        ("Atlas", "L_R1_C5", None, false, "still"),
+        ("_NAV", "L_R1_C6", Some("#ffffff"), false, "still"),
+        ("_NAV", "L_RING", Some("#3737ff"), true, "moves"),
+        ("Atlas", "L_RING", Some("#3737ff"), true, "moves"),
+        ("_NAV", "R_RING", Some("#3737ff"), false, "still"), // and the template's colour on an encoder
+        ("Atlas", "R_RING", Some("#ffffff"), false, "still"), // but not from an app layer
+        ("_NAV", "PEDAL_L_TOE", Some("#ffffff"), false, "still"),
+        ("_QWERTY", "L_R2_C1", None, true, "still"),
+        ("_NAV", "L_PANEL_LOGO", Some("#00fcff"), true, "still"),
+        ("_NAV", "L_PANEL_SURROUND", None, true, "still"),
+    ] {
+        let led = case.led(layer, part);
+        let shown = match (&led["moves"], &led["moves"]["isStriped"]) {
+            (Value::Null, _) => "still",
+            (_, Value::Bool(true)) => "stripes",
+            _ => "moves",
+        };
+        assert_eq!(led["colour"], json!(colour), "{layer} {part}: {led}");
+        assert_eq!((&led["isBelow"], shown), (&json!(is_below), moves), "{layer} {part}: {led}");
+        let is_dark = colour.is_none() && part == "L_R1_C3";
+        assert_eq!(led["isBase"], json!(colour.is_none() && !is_dark), "{layer} {part}: {led}");
+    }
+
+    let fins = |layer: &str| case.page(layer, &Value::Null, &[])["fins"].take();
+    assert_eq!(fins("_NAV")[0]["colour"], "#ffffff");
+    assert!(!fins("_NAV")[0]["moves"].is_null(), "construction has a colour of its own");
+    assert_eq!((&fins("_MOUSE")[0]["colour"], &fins("_MOUSE")[3]["colour"]), (&json!("#ff0000"), &json!("#0000ff")));
+}
+
+#[test]
+fn an_animations_colours() {
+    let case = Case::new();
+    let moves = |effect: &str, more: Value| {
+        let mut case = Case {
+            setup: case.setup.clone(),
+            template: case.template.clone(),
+            names: case.names.clone(),
+            board: case.board.clone(),
+        };
+        let mut preset = json!({"effect": effect});
+        preset.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let changes = case.edit(vec![], json!({"do": "set", "at": {"animation": "it"}, "now": preset}));
+        case.setup = case.with(|ours| settle(ours, &changes)).0;
+        let mut page = Case::with(&case, |ours| json!(about(ours)));
+        let all = page["animations"].as_array_mut().unwrap();
+        all.iter_mut().find(|one| one["name"] == "it").unwrap()["moves"].take()
+    };
+    let at = |moves: &Value, part: f32| moves["colours"][(part * 48.0) as usize].clone();
+    // the colour it's shown on is cyan
+    let breathe = moves("breathe", json!({"depth": 100}));
+    assert_eq!(
+        (at(&breathe, 0.0), at(&breathe, 0.5), &breathe["period"]),
+        (json!("#00fcff"), json!("#000000"), &json!(3000))
+    );
+    let towards = moves("blink", json!({"colour": "RED", "colour2": [170, 255], "depth": 50}));
+    assert_eq!((at(&towards, 0.0), at(&towards, 0.9)), (json!("#ff0000"), json!("#800080")));
+    let pulse = moves("pulse", json!({"depth": 100}));
+    assert_eq!((at(&pulse, 0.0), at(&pulse, 0.125)), (json!("#000000"), json!("#00fcff")));
+    let rainbow = moves("rainbow", json!({}));
+    assert_eq!(rainbow["colours"].as_array().unwrap().iter().collect::<Vec<_>>().len(), 48);
+    let works = moves("construction", json!({}));
+    assert_eq!((at(&works, 0.0), at(&works, 0.5)), (json!("#fcff00"), json!("#000000")));
+}
+
+#[test]
+fn words_for_what_keys_do() {
+    let mut case = Case::new();
+    let named = |does| model::NamedKeycode { does, on: Default::default(), led: None, detail: None };
+    let both = model::TapHold {
+        tap: Some(Keycode("KC_ESC".into())),
+        hold: Some(Keycode("MO(_NAV)".into())),
+        ..Default::default()
+    };
+    let l = Keycode("KC_L".into());
+    let circle = |name: &str| model::Does::Macro(vec![model::Step::Tap(Keycode(name.into()))]);
+    case.setup.keycodes = [
+        ("BOTH".into(), named(model::Does::TapHold(both))),
+        ("HELLO".into(), named(model::Does::Text("Hello\n".into()))),
+        ("ONE".into(), named(circle("TWO"))),
+        ("TWO".into(), named(circle("ONE"))),
+        ("KC_BSPC".into(), named(model::Does::Qmk)),
+        ("HOME_L".into(), named(model::Does::ModTap { mods: vec![Mod::Option], tap: l, hold_mode: None })),
+    ]
+    .into();
+    // the firmware's list has a definition for one, and nothing to say about the other
+    case.names.keycodes.push(("HOME_L".into(), "MT(MOD_LALT, KC_L)".into()));
+    case.names.defines.push(("HOME_L".into(), "MT(MOD_LALT, KC_L)".into()));
+    case.names.keycodes.push(("KC_NOTHING".into(), "the keymap's own keycode".into()));
+    case.board.keycodes.insert("KC_NOTHING".into(), 0x7EFF);
+    case.with(|ours| {
+        let words = |text: &str| {
+            let typed = typed(ours, text, model::Device::Keyboard).unwrap();
+            (typed.words.cap, typed.words.title)
+        };
+        for (text, cap, title) in [
+            ("KC_A", "A", "A"),
+            ("LGUI(LSFT(KC_4))", "⇧⌘4", "⇧⌘ 4"),
+            ("LGUI_T(KC_SPC)", "␣", "Space when tapped, ⌘ when held"),
+            ("LT(_NAV, KC_TAB)", "⇥", "Tab when tapped, NAV when held"),
+            ("MO(_NAV)", "MO NAV", "NAV while it's held"),
+            ("BOTH", "BOTH", "Escape when tapped, NAV when held"),
+            ("HELLO", "HELLO", "Types “Hello⏎”"),
+            ("ONE", "ONE", "TWO"),
+            ("KC_BSPC", "⌫", "Backspace"),
+            ("HOME_L", "HOME L", "L when tapped, ⌥ when held"),
+            ("KC_NOTHING", "NOTHING", "NOTHING"),
+            ("KC_TRNS", "", "What the layer below has"),
+        ] {
+            assert_eq!(words(text), (cap.into(), title.into()), "{text}");
+        }
+        assert!(typed(ours, "QK_BOOT", model::Device::Keyboard).unwrap().note.is_some());
+        assert!(typed(ours, "KC_NOPE", model::Device::Keyboard).is_err());
+        assert!(typed(ours, "HELLO", model::Device::Pedals).is_err());
+    });
+    assert_eq!(recorded("KeyC", &["command"]), Ok("LGUI(KC_C)".into()));
+    assert_eq!(recorded("Digit4", &["shift", "command", "control"]), Ok("LCTL(LSFT(LGUI(KC_4)))".into()));
+    assert!(recorded("Nope", &[]).is_err());
+}
+
+/// App layers have their colours as numbers in the files, until the old host is gone.
+#[test]
+fn a_colour_has_its_name_also_as_numbers() {
+    let case = Case::new();
+    let words = |led: Value| {
+        let at = json!({"layer": "_NAV", "part": "R_R1_C4", "field": "led"});
+        let changes = case.edit(vec![], json!({"do": "set", "at": at, "now": led}));
+        case.page("_NAV", &Value::Null, &changes)["edits"][0]["now"].take()
+    };
+    for (led, said) in [
+        (json!("CYAN"), "cyan"),
+        (json!([128, 255]), "cyan"),
+        (json!([1, 0]), "white"),
+        (json!([20, 77]), "#ffd6b2"),
+        (json!("___o___"), "off"),
+        (json!("___b___"), "the base effect"),
+    ] {
+        assert_eq!(words(led.clone()), said, "{led}");
+    }
+}
+
+/// Everything in the lists can go on a key or a pedal.
+#[test]
+fn every_choice_is_a_real_one() {
+    let case = Case::new();
+    case.with(|ours| {
+        let about = json!(about(ours));
+        for (list, on) in [("keycodes", model::Device::Keyboard), ("pedalKeycodes", model::Device::Pedals)] {
+            let mut seen = BTreeSet::new();
+            for group in about[list].as_array().unwrap() {
+                for code in group["codes"].as_array().unwrap() {
+                    let name = code["name"].as_str().unwrap();
+                    let filled = name.replace('…', if name.starts_with("LM(") { "MOD_LSFT" } else { "KC_A" });
+                    assert!(typed(ours, &filled, on).is_ok(), "{name} in {list}: {:?}", typed(ours, &filled, on));
+                    assert!(seen.insert(name), "{name} is in {list} twice");
+                    assert_eq!(code["number"].is_null(), name.contains('…'), "{code}");
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        for colour in about["colours"].as_array().unwrap() {
+            let led = read_part(PartId::from_name("L_R1_C1").unwrap(), PartField::Led, &colour["value"]);
+            let is_colour = matches!(led, Ok(Some(PartValue::Led(Led::Colour(_)))));
+            assert_eq!(is_colour, colour["colour"].is_string(), "{colour}");
+            assert!(colour["title"] != "" && seen.insert(colour["title"].as_str().unwrap()), "{colour}");
+        }
+    });
+}
+
+/// A layer's file can have a keycode under another name than the list, and the setup's own names are in the list too.
+#[test]
+fn a_key_finds_its_keycode_in_the_list() {
+    let mut case = Case::new();
+    let ours = model::NamedKeycode { does: model::Does::Qmk, on: Default::default(), led: None, detail: None };
+    case.setup.keycodes.insert("KC_ENTER".into(), ours);
+    let listed = case.with(|ours| json!(about(ours).keycodes));
+    let codes: Vec<_> = listed.as_array().unwrap().iter().flat_map(|of| of["codes"].as_array().unwrap()).collect();
+    // without one of its own a key does what the layer below has, so this has to be a choice
+    assert_eq!((&codes[0]["name"], &codes[0]["title"]), (&json!("KC_NO"), &json!("Nothing")));
+    let ours = codes.iter().find(|code| code["name"] == "KC_ENTER").unwrap();
+    assert_eq!(ours["also"], json!(["KC_ENT"]), "the page tells by this that they're one keycode");
+    let key = |layer: &str, changes: &[Change]| {
+        let page = case.page(layer, &json!({"part": "L_R1_C1"}), changes);
+        fields(&page["editor"]).into_iter().find(|field| field["at"]["field"] == "key").unwrap()
+    };
+    for (name, same) in [
+        ("KC_ENT", vec!["KC_ENTER", "KC_ENT"]),
+        ("KC_BACKSPACE", vec!["KC_BSPC"]),
+        ("MO(4)", vec!["MO(_NAV)", "NAV_HOLD"]),
+        ("LSFT(KC_4)", vec!["KC_DLR"]),
+        ("LGUI(LSFT(KC_4))", vec![]),
+    ] {
+        let set = json!({"do": "set", "at": key("_QWERTY", &[])["at"], "path": [], "now": name});
+        let own = &key("_QWERTY", &case.edit(vec![], set))["rows"][0]["number"];
+        assert!(own.is_number(), "{name}");
+        let found: Vec<_> = codes.iter().filter(|code| code["number"] == *own).map(|code| &code["name"]).collect();
+        assert_eq!(found, same, "{name}");
+    }
+    let clear = json!({"do": "set", "at": key("_NAV", &[])["at"], "path": []});
+    let below = &key("_NAV", &case.edit(vec![], clear))["rows"][0];
+    assert!(below["now"].is_string() && below["number"].is_null(), "{below}");
+}
+
+/// The files in `devices/` say where a board's parts are, and nothing in the page knows which there should be.
+#[test]
+fn every_part_is_drawn_once_and_on_its_own_board() {
+    for (board, has_pedals) in [("arcboard_mk22", false), ("arcpedals_mk2", true)] {
+        let path = format!("{}/../../devices/{board}.json", env!("CARGO_MANIFEST_DIR"));
+        let board: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let sides = board["parts"].as_array().unwrap().iter().flat_map(|part| part["names"].as_array().unwrap());
+        let mut drawn: Vec<_> = sides.map(|name| name.as_str().unwrap()).collect();
+        let is_on_it = |part: &PartId| (part.kind() == PartKind::Pedal) == has_pedals;
+        let mut parts: Vec<_> = PartId::all().filter(is_on_it).map(PartId::name).collect();
+        drawn.sort();
+        parts.sort();
+        assert_eq!(drawn, parts);
+    }
+}

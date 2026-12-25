@@ -48,10 +48,33 @@ pub fn status() -> Login {
     }
 }
 
-/// Starts it now and at every login, or stops it.
-pub fn set(is_on: bool) -> Result<(), String> {
-    let service = service();
-    // SAFETY: neither takes anything
-    let done = unsafe { if is_on { service.registerAndReturnError() } else { service.unregisterAndReturnError() } };
-    done.map_err(|why| why.localizedDescription().to_string())
+/// Starts it if it doesn't run, now and at every login. If only the user can, this shows them where.
+pub fn start() -> Result<(), String> {
+    if status() == Login::Off {
+        // SAFETY: it takes nothing
+        unsafe { service().registerAndReturnError() }.map_err(|why| why.localizedDescription().to_string())?;
+    }
+    match status() {
+        // it was on before, and has ended
+        Login::On => {
+            // SAFETY: it can't fail
+            let service = format!("gui/{}/{NAME}", unsafe { libc::getuid() });
+            let started = Command::new("/bin/launchctl").args(["kickstart", &service]).output();
+            let started = started.map_err(|why| why.to_string())?;
+            if started.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&started.stderr).trim().into()) }
+        }
+        Login::Off => Err("macOS didn't start it".into()),
+        Login::NeedsUser => {
+            // SAFETY: it only opens the settings
+            unsafe { SMAppService::openSystemSettingsLoginItems() };
+            Err("macOS has it turned off. Turn Arc Host on in the settings that have just opened".into())
+        }
+        Login::NotFound => Err("this app has no service in it".into()),
+    }
+}
+
+/// Ends it, and it isn't started at login any more.
+pub fn stop() -> Result<(), String> {
+    // SAFETY: it takes nothing
+    unsafe { service().unregisterAndReturnError() }.map_err(|why| why.localizedDescription().to_string())
 }

@@ -33,6 +33,7 @@ pub enum Layers {
 }
 
 const PLAIN_COLOUR: &str = "from an app layer, the keyboard takes any value here as a colour";
+pub const ITS_OWN_LAYERS: &str = "the keyboard's layers and their order are part of its firmware";
 
 /// The most of these the keyboard and the pedals take.
 pub const MAX_ANIMATIONS: usize = 32;
@@ -114,8 +115,20 @@ pub const GAPS: &[Gap] = &[
     },
     Gap {
         on: Layers::Others,
+        what: "an animation on a key, a dpad or a pedal whose colour is a lower layer's",
+        why: "the boards play it only where its layer sets the colour too. From an app layer they play it either way",
+        of: Of::Other,
+    },
+    Gap {
+        on: Layers::Others,
+        what: "a colour of the user's on the lights between the pedals",
+        why: "the pedals show the one that's built into their firmware, and nothing sends them another",
+        of: Of::Other,
+    },
+    Gap {
+        on: Layers::Others,
         what: "adding, removing or moving a layer, or having an app turn it on",
-        why: "the keyboard's layers and their order are part of its firmware",
+        why: ITS_OWN_LAYERS,
         of: Of::Other,
     },
     Gap {

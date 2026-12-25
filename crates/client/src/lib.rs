@@ -1,6 +1,6 @@
-//! The service, over its socket.
+//! The service, over its socket. `docs/service.md` has what it can be asked.
 
-use std::io::{BufRead, BufReader, Lines, Write};
+use std::io::{self, BufRead, BufReader, Lines, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
@@ -27,14 +27,11 @@ pub enum Heard {
 }
 
 impl Client {
-    pub fn connect() -> Result<Client, Value> {
+    /// To the service on this computer, or to the one whose socket is in `ARC_HOST_SOCKET`.
+    pub fn connect() -> io::Result<Client> {
         let other = env::var_os("ARC_HOST_SOCKET").map(PathBuf::from);
-        let socket = other.unwrap_or_else(|| os::folders().data.join(os::SOCKET));
-        let open = || {
-            let out = Connection::to(&socket)?;
-            Ok(Client { lines: BufReader::new(out.try_clone()?).lines(), out })
-        };
-        open().map_err(|why: std::io::Error| error(format!("the service doesn't run (arc service on): {why}")))
+        let out = Connection::to(&other.unwrap_or_else(|| os::folders().data.join(os::SOCKET)))?;
+        Ok(Client { lines: BufReader::new(out.try_clone()?).lines(), out })
     }
 
     /// What it answers.

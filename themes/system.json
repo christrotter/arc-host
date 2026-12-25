@@ -1,0 +1,34 @@
+{
+  "name": "System",
+  "board": { "pixels": false, "legend": 11 },
+  "both": {
+    "font": "system-ui, sans-serif",
+    "text-size": "13px",
+    "title-size": "15px",
+    "small-size": "11px",
+    "accent": "AccentColor",
+    "selection": "AccentColor"
+  },
+  "light": {
+    "window": "#ececec",
+    "sidebar": "#e2e2e4",
+    "panel": "#ffffff",
+    "text": "#1f1f1f",
+    "secondary": "#5f5f63",
+    "faint": "#8c8c91",
+    "line": "#c9c9cd",
+    "changed": "#ffb340",
+    "highlight": "#0a6cff"
+  },
+  "dark": {
+    "window": "#1e1e20",
+    "sidebar": "#28282b",
+    "panel": "#2c2c2f",
+    "text": "#ececee",
+    "secondary": "#a8a8ad",
+    "faint": "#77777c",
+    "line": "#47474b",
+    "changed": "#ffb340",
+    "highlight": "#ffffff"
+  }
+}

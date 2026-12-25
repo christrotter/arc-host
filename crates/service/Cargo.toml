@@ -14,6 +14,7 @@ path = "src/main.rs"
 engine.workspace = true
 model.workspace = true
 os.workspace = true
+view.workspace = true
 wire.workspace = true
 serde_json.workspace = true
 

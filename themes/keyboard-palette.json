@@ -1,0 +1,41 @@
+{
+  "name": "Keyboard palette",
+  "board": { "pixels": true, "legend": 15.4 },
+  "fonts": { "VT323": "VT323-Regular.ttf" },
+  "both": {
+    "font": "VT323, 'Apple Symbols', monospace",
+    "text-size": "19px",
+    "title-size": "23px",
+    "small-size": "17px",
+    "leading": "1.05",
+    "weight": "400",
+    "radius": "0px",
+    "border": "3px",
+    "raised": "3px 3px 0 var(--line)",
+    "changed": "var(--keyboard-2)"
+  },
+  "light": {
+    "window": "color-mix(in srgb, var(--keyboard-1) 10%, white)",
+    "sidebar": "color-mix(in srgb, var(--keyboard-1) 16%, white)",
+    "panel": "color-mix(in srgb, var(--keyboard-1) 5%, white)",
+    "text": "#141414",
+    "secondary": "#4a4a4a",
+    "faint": "#7a7a7a",
+    "line": "color-mix(in srgb, var(--keyboard-1) 55%, black)",
+    "accent": "color-mix(in srgb, var(--keyboard-2) 70%, black)",
+    "selection": "color-mix(in srgb, var(--keyboard-1) 65%, black)",
+    "highlight": "color-mix(in srgb, var(--keyboard-3) 75%, black)"
+  },
+  "dark": {
+    "window": "color-mix(in srgb, var(--keyboard-1) 10%, black)",
+    "sidebar": "color-mix(in srgb, var(--keyboard-1) 14%, black)",
+    "panel": "color-mix(in srgb, var(--keyboard-1) 5%, black)",
+    "text": "#f2f2f2",
+    "secondary": "#b4b4b4",
+    "faint": "#7e7e7e",
+    "line": "color-mix(in srgb, var(--keyboard-1) 75%, black)",
+    "accent": "var(--keyboard-2)",
+    "selection": "var(--keyboard-1)",
+    "highlight": "var(--keyboard-3)"
+  }
+}

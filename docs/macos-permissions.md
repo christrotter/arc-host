@@ -15,7 +15,7 @@ Found in phase 0 on macOS 27.0.1 (2026-12-24), with a small signed app and a ser
 
 Both work. Apple's engineer was surprised that the first does ([Apple forum](https://developer.apple.com/forums/thread/853725)), so a macOS update could change it. The second is the way out, at the cost of asking the user again.
 
-The app registers the service with `SMAppService.agent(plistName:)`; until there's an app, `arc service on` does. The plist goes in `Contents/Library/LaunchAgents` and names the program with `BundleProgram`. macOS turned it on at once, with nothing to approve, and starts it at login.
+The app registers the service with `SMAppService.agent(plistName:)`, and so does `arc service on`. The plist goes in `Contents/Library/LaunchAgents` and names the program with `BundleProgram`. macOS turned it on at once, with nothing to approve, and starts it at login.
 
 Two things about `SMAppService`, found in phase 2:
 
@@ -32,7 +32,7 @@ Two things about `SMAppService`, found in phase 2:
 | Works the meeting keys in Zoom, Teams and Slack; reads an app's shortcuts from its menus | Accessibility | the running service noticed it being switched on, and read the window in front in 10-18 ms. Kept over a restart of the Mac and two updated builds. A read can fail while the app in front is still starting, so try again |
 | Works the meeting keys in Meet | Automation, for Chrome | not tried. From the old app: Chrome also needs View > Developer > Allow JavaScript from Apple Events |
 | Shows layers and meetings on WLED | Local Network | asked by macOS at the first try, and kept over two updated builds. See below |
-| Lets the user pick an app by clicking its window | none | not tried. The old app does it from macOS's window list |
+| Lets the user pick an app by clicking its window | none | the app does it as the old one did, from macOS's window list, which takes 5 ms |
 | Writes in `~/Documents`: a folder copy kept there | Documents folder | asked at the first read, and the thread that was reading stood still until the answer, 4.4 s later |
 
 ## Rules

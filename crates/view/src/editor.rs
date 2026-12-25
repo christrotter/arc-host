@@ -1,0 +1,707 @@
+//! What can be set on a part, a trackball or a layer, as rows for the app to draw. The app knows a few kinds of input and
+//! nothing about what they're for.
+
+use model::{
+    Animation, BallMode, Device, HapticEffect, HapticWhen, Hs, Keycode, Layer, LayerField, LayerHaptic, LayerValue,
+    Led, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Setup, Target, Turn, When,
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use wire::files::{BASE, Change, OFF, part_json, place_json, read_matches, setting_json, when_json};
+use wire::gaps::{Gap, ITS_OWN_LAYERS, Of, gap as gap_of};
+
+use crate::stack::{LEDS, Stack};
+use crate::{qmk, words};
+
+/// What's open in the app: a part or a trackball on the layer, or the layer itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Open {
+    Part(PartId),
+    Ball { is_left: bool },
+    Layer,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Editor {
+    pub title: String,
+    pub sections: Vec<Section>,
+    /// the edit that puts back all of it as the template has it, if that would change anything
+    pub reset: Option<Value>,
+}
+
+/// Fields that belong together, on one tab or on a few.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Section {
+    pub title: &'static str,
+    pub tabs: Vec<Tab>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Tab {
+    pub title: &'static str,
+    pub fields: Vec<Field>,
+}
+
+/// One thing that a change is about.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Field {
+    pub at: Value,
+    pub title: &'static str,
+    pub rows: Vec<Row>,
+    /// why this layer can't have it
+    pub cannot: Option<String>,
+    /// what keeps its value from working
+    pub problem: Option<String>,
+    pub is_edited: bool,
+    /// whether Reset would change it
+    pub is_changed: bool,
+}
+
+/// A value, or something in one.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Row {
+    /// where it is in the field's value
+    pub path: Vec<&'static str>,
+    pub title: &'static str,
+    pub input: Input,
+    /// what the layer itself says, or null
+    pub own: Value,
+    /// what counts, whether the layer says so or not. Null if only the board knows
+    pub now: Value,
+    /// that in words
+    pub words: String,
+    /// and as short as it is on a key
+    pub cap: Option<String>,
+    /// and as a colour
+    pub colour: Option<String>,
+    /// which keycode the layer itself has, to find it in the list if its name isn't there
+    pub number: Option<u16>,
+    /// where it's from, if the layer doesn't say it
+    pub from: Option<String>,
+    /// something to know about it
+    pub note: Option<String>,
+    /// what would do what the user means, if this doesn't
+    pub instead: Option<Choice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Choice {
+    pub value: Value,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Input {
+    Keycode {
+        /// whether it's for the pedals, which know fewer
+        pedals: bool,
+    },
+    /// a colour, off or the base effect
+    Led {
+        /// which of them the layer can't have here, each with the reason
+        cannot: Vec<Choice>,
+    },
+    Colour,
+    /// one of the setup's animations
+    Animation,
+    Haptic {
+        /// the half to play it on; both without one
+        half: Option<&'static str>,
+    },
+    Choice {
+        options: Vec<Choice>,
+    },
+    /// some of these, and at least one
+    Choices {
+        options: Vec<Choice>,
+    },
+    Number {
+        least: u32,
+        most: u32,
+        step: u32,
+        unit: &'static str,
+    },
+    Text,
+    /// the apps and sites that the layer is for
+    Matches,
+    Address,
+    /// an app layer's name, which it gets from an edit of its own
+    Name,
+    /// nothing that can be changed
+    Fixed,
+}
+
+/// A row before anything is in it.
+struct Shape {
+    path: Vec<&'static str>,
+    title: &'static str,
+    input: Input,
+    /// what counts when no layer says anything
+    otherwise: &'static str,
+}
+
+fn shape(path: &[&'static str], title: &'static str, input: Input, otherwise: &'static str) -> Shape {
+    Shape { path: path.into(), title, input, otherwise }
+}
+
+const SETTINGS: &str = "the keyboard's setting";
+const PRESET: &str = "preset";
+
+fn options<T>(all: &[(&'static str, T)], titles: &[&str]) -> Vec<Choice> {
+    all.iter().zip(titles).map(|((name, _), title)| Choice { value: json!(name), title: (*title).into() }).collect()
+}
+
+fn yes_or_no() -> Input {
+    let option = |value: bool, title: &str| Choice { value: json!(value), title: title.into() };
+    Input::Choice { options: vec![option(true, "yes"), option(false, "no")] }
+}
+
+fn haptic_when() -> Input {
+    Input::Choice { options: options(&HapticWhen::ALL, &["when it's pressed", "both ways", "when it's let go"]) }
+}
+
+/// An animation's rows. All but the first change something about the preset.
+fn animation_shapes(is_layers: bool) -> Vec<Shape> {
+    let mut all = vec![
+        shape(&[PRESET], "Plays", Input::Animation, "nothing"),
+        shape(&["period"], "One cycle", Input::Number { least: 200, most: 20_000, step: 100, unit: "ms" }, ""),
+        shape(&["depth"], "Depth", Input::Number { least: 0, most: 100, step: 5, unit: "%" }, ""),
+        shape(&["colour"], "In", Input::Colour, "the led's own colour"),
+        shape(&["colour2"], "Towards", Input::Colour, "dark"),
+        shape(&["stagger"], "One led after another", yes_or_no(), ""),
+    ];
+    if is_layers {
+        let titles = ["leds that it leaves to the layer below", "its fin and the lights between the pedals", "WLED"];
+        all.push(shape(&["targets"], "On", Input::Choices { options: options(&Target::ALL, &titles) }, ""));
+    }
+    all
+}
+
+fn part_shapes(stack: &Stack, part: PartId, field: PartField) -> Vec<Shape> {
+    let one = |input, otherwise| vec![shape(&[], "", input, otherwise)];
+    let half = Some(if side(part) { "left" } else { "right" });
+    match field {
+        PartField::Key | PartField::Ccw | PartField::Cw => {
+            one(Input::Keycode { pedals: part.kind() == PartKind::Pedal }, "nothing")
+        }
+        PartField::Led | PartField::CcwLed | PartField::CwLed => {
+            let cannot = [(Led::Off, OFF), (Led::Base, BASE)].into_iter().filter_map(|(led, value)| {
+                let gap = gap_of(stack.look, &stack.layers[0].when, part, &led_value(field, led))?;
+                Some(Choice { value: json!(value), title: gap.why.into() })
+            });
+            let otherwise = match part.kind() {
+                PartKind::Encoder => "the template's colour",
+                PartKind::Panel if part.name().ends_with("LOGO") => "the firmware's cyan",
+                _ => words::BASE,
+            };
+            one(Input::Led { cannot: cannot.collect() }, otherwise)
+        }
+        PartField::Animation => animation_shapes(false),
+        PartField::Turn => one(
+            Input::Choice { options: options(&Turn::ALL, &["on the side it turns to", "as a meter"]) },
+            "on the side it turns to",
+        ),
+        PartField::Haptic => vec![
+            shape(&["effect"], "Feels like", Input::Haptic { half }, SETTINGS),
+            shape(&["when"], "Plays", haptic_when(), SETTINGS),
+        ],
+        PartField::CcwHaptic | PartField::CwHaptic => one(Input::Haptic { half }, SETTINGS),
+        PartField::Label => one(Input::Text, ""),
+    }
+}
+
+/// Whether it's on the left half, or the left foot's.
+fn side(part: PartId) -> bool {
+    part.name().trim_start_matches("PEDAL_").starts_with('L')
+}
+
+fn led_value(field: PartField, led: Led) -> PartValue {
+    match field {
+        PartField::CcwLed => PartValue::CcwLed(led),
+        PartField::CwLed => PartValue::CwLed(led),
+        _ => PartValue::Led(led),
+    }
+}
+
+fn ball_shapes(is_left: bool) -> Vec<Shape> {
+    let side = if is_left { "left" } else { "right" };
+    let moves = Input::Choice { options: options(&BallMode::ALL, &["the pointer", "the page", "nothing"]) };
+    vec![
+        shape(&[side, "mode"], "Moves", moves, SETTINGS),
+        shape(&[side, "cpi"], "Speed", Input::Number { least: 100, most: 12_000, step: 100, unit: "CPI" }, SETTINGS),
+        shape(
+            &[side, "divisor"],
+            "Turn for a scroll step",
+            Input::Number { least: 1, most: 64, step: 1, unit: "" },
+            SETTINGS,
+        ),
+        shape(&[side, "invertX"], "Left and right swapped", yes_or_no(), SETTINGS),
+        shape(&[side, "invertY"], "Up and down swapped", yes_or_no(), SETTINGS),
+        shape(&[side, "swapXY"], "Turned by a quarter", yes_or_no(), SETTINGS),
+    ]
+}
+
+fn automouse_shapes() -> Vec<Shape> {
+    let timeout = Input::Number { least: 100, most: 10_000, step: 50, unit: "ms" };
+    vec![
+        shape(&["automouse", "on"], "Turns the mouse layer on", yes_or_no(), SETTINGS),
+        shape(&["automouse", "timeout"], "Off again after", timeout, SETTINGS),
+    ]
+}
+
+fn layer_shapes(field: LayerField) -> Vec<Shape> {
+    let effect = |name, title| shape(&[name], title, Input::Haptic { half: None }, SETTINGS);
+    match field {
+        LayerField::Label => vec![shape(&[], "", Input::Text, "")],
+        LayerField::Colour => vec![shape(&[], "", Input::Colour, "white")],
+        LayerField::Animation => animation_shapes(true),
+        LayerField::Trackball => {
+            [ball_shapes(true), ball_shapes(false), automouse_shapes()].into_iter().flatten().collect()
+        }
+        LayerField::Haptic => vec![
+            effect("keys", "Keys"),
+            shape(&["when"], "Keys play", haptic_when(), SETTINGS),
+            effect("ring", "Rings"),
+            effect("upper", "Upper encoders"),
+            effect("lower", "Lower encoders"),
+        ],
+    }
+}
+
+/// What it's called where nothing around it says what it is.
+pub fn title(field: PartField) -> &'static str {
+    match field {
+        PartField::Key => "Keycode",
+        PartField::Ccw => "Turned ⟲",
+        PartField::Cw => "Turned ⟳",
+        PartField::Led => "Led",
+        PartField::CcwLed => "Leds, turned ⟲",
+        PartField::CwLed => "Leds, turned ⟳",
+        PartField::Animation => "Animation",
+        PartField::Turn => "Shows a turn",
+        PartField::Haptic => "Haptic",
+        PartField::CcwHaptic => "Haptic, turned ⟲",
+        PartField::CwHaptic => "Haptic, turned ⟳",
+        PartField::Label => "Name",
+    }
+}
+
+pub fn layer_title(field: LayerField) -> &'static str {
+    match field {
+        LayerField::Label => "Label",
+        LayerField::Colour => "Colour",
+        LayerField::Animation => "Animation",
+        LayerField::Trackball => "Trackballs",
+        LayerField::Haptic => "Haptics",
+    }
+}
+
+/// A value in words, by the input it's for.
+fn said(stack: &Stack, input: &Input, value: &Value) -> String {
+    let look = stack.look;
+    let text = value.as_str().unwrap_or_default();
+    let option = |options: &[Choice], value: &Value| {
+        options
+            .iter()
+            .find(|option| option.value == *value)
+            .map_or_else(|| value.to_string(), |option| option.title.clone())
+    };
+    match input {
+        Input::Keycode { pedals } => {
+            let on = if *pedals { Device::Pedals } else { Device::Keyboard };
+            words::keycode(look, &Keycode(text.into()), on).title
+        }
+        Input::Led { .. } if text == OFF => words::OFF.into(),
+        Input::Led { .. } if text == BASE => words::BASE.into(),
+        Input::Led { .. } | Input::Colour => {
+            colour_of(value).map_or_else(|| value.to_string(), |of| words::colour(look, &of))
+        }
+        Input::Haptic { .. } => words::lower_first(&words::effect(&HapticEffect(text.into()))),
+        Input::Choice { options } => option(options, value),
+        Input::Choices { options } => {
+            let some: Vec<_> = value.as_array().into_iter().flatten().map(|one| option(options, one)).collect();
+            words::list(&some, "and")
+        }
+        Input::Number { unit, .. } => format!("{value} {unit}").trim_end().into(),
+        Input::Matches => {
+            let all: Vec<_> = read_matches(value).unwrap_or_default().iter().map(words::matched).collect();
+            words::list(&all, "or")
+        }
+        Input::Animation | Input::Text | Input::Address | Input::Name | Input::Fixed => text.into(),
+    }
+}
+
+fn colour_of(value: &Value) -> Option<model::Colour> {
+    match wire::files::read_setting(LayerField::Colour, value) {
+        Ok(Some(LayerValue::Colour(colour))) => Some(colour),
+        _ => None,
+    }
+}
+
+/// A field's whole value in words.
+fn all_said(stack: &Stack, shapes: &[Shape], value: &Value) -> String {
+    let some = shapes.iter().filter_map(|shape| {
+        let one = within(value, &shape.path);
+        let words = said(stack, &shape.input, one);
+        let is_named = shape.title.is_empty() || shape.path == [PRESET];
+        (!one.is_null()).then(|| if is_named { words } else { format!("{} {words}", words::lower_first(shape.title)) })
+    });
+    some.collect::<Vec<_>>().join(", ")
+}
+
+fn within<'v>(value: &'v Value, path: &[&str]) -> &'v Value {
+    path.iter().fold(value, |value, name| &value[*name])
+}
+
+/// Something that a value could come from, and what that's called.
+type Source = (Value, String);
+
+/// A layer on show, and everything that its parts and editors look at.
+pub struct View<'a> {
+    /// with the changes that aren't saved
+    pub stack: Stack<'a>,
+    pub template: &'a Setup,
+    pub changes: &'a [Change],
+    pub problems: &'a [Problem],
+}
+
+impl View<'_> {
+    pub fn layer(&self) -> &Layer {
+        self.stack.layers[0]
+    }
+
+    pub fn is_edited(&self, at: &Place) -> bool {
+        self.changes.iter().any(|change| change.at == *at)
+    }
+
+    /// The layer as the template has it, which is what Reset puts back.
+    fn templates(&self) -> Option<&Layer> {
+        self.template.layer(&self.layer().name)
+    }
+
+    /// Whether Reset would change this.
+    pub fn is_changed(&self, part: PartId, field: PartField) -> bool {
+        self.layer().get(part, field) != self.templates().and_then(|layer| layer.get(part, field))
+    }
+
+    /// The same for one of the trackballs.
+    pub fn is_ball_changed(&self, side: &str) -> bool {
+        let of = |layer: &Layer| {
+            let value = layer.settings.get(LayerField::Trackball);
+            value.map_or(Value::Null, |value| setting_json(self.stack.look, &value)[side].take())
+        };
+        of(self.layer()) != self.templates().map_or(Value::Null, of)
+    }
+
+    /// The layers that a value can come from, and what each has.
+    fn sources(&self, of: impl Fn(&Layer) -> Option<Value>) -> Vec<Source> {
+        self.stack.layers.iter().map(|layer| (of(layer).unwrap_or_default(), words::layer(layer))).collect()
+    }
+
+    /// Rows with what's in them. The layer's own value is the first source.
+    fn rows(&self, shapes: Vec<Shape>, sources: &[Source]) -> Vec<Row> {
+        let row = |Shape { path, title, input, otherwise }| {
+            let own = sources.first().map(|(value, _)| within(value, &path).clone()).unwrap_or_default();
+            let found = sources.iter().find(|(value, _)| !within(value, &path).is_null());
+            let now = found.map(|(value, _)| within(value, &path).clone()).unwrap_or_default();
+            let mut row = Row {
+                words: if now.is_null() { otherwise.into() } else { said(&self.stack, &input, &now) },
+                from: found.filter(|(_, from)| own.is_null() && !from.is_empty()).map(|(_, from)| from.clone()),
+                cap: None,
+                colour: None,
+                number: None,
+                note: None,
+                instead: None,
+                path,
+                title,
+                own,
+                now,
+                input,
+            };
+            self.add_looks(&mut row);
+            row
+        };
+        shapes.into_iter().map(row).collect()
+    }
+
+    /// A keycode's cap, and a colour's.
+    fn add_looks(&self, row: &mut Row) {
+        let look = self.stack.look;
+        match (&row.input, &row.now) {
+            (Input::Keycode { pedals }, Value::String(text)) => {
+                let (keycode, on) = (Keycode(text.clone()), if *pedals { Device::Pedals } else { Device::Keyboard });
+                let number = look.keycode(&keycode, on).ok();
+                row.cap = Some(words::keycode(look, &keycode, on).cap);
+                row.number = number.filter(|_| !row.own.is_null());
+                row.note = number.and_then(qmk::warning).map(String::from);
+            }
+            (Input::Colour, now) => {
+                row.colour = colour_of(now).and_then(|colour| look.colour(&colour).ok()).map(words::hex);
+            }
+            _ => {}
+        }
+    }
+
+    fn field(&self, at: Place, title: &'static str, rows: Vec<Row>) -> Field {
+        let problem = self.problems.iter().find(|problem| problem.at == at);
+        Field {
+            at: place_json(&at),
+            title,
+            rows,
+            cannot: None,
+            problem: problem.map(|problem| problem.why.clone()),
+            is_edited: self.is_edited(&at),
+            is_changed: false,
+        }
+    }
+
+    pub fn part(&self, part: PartId, field: PartField) -> Field {
+        let look = self.stack.look;
+        let value = self.layer().get(part, field);
+        let own = self.sources(|layer| layer.get(part, field).map(|value| part_json(look, part, &value)));
+        let mut shapes = part_shapes(&self.stack, part, field);
+        let sources = match (field, &value) {
+            (PartField::Haptic | PartField::CcwHaptic | PartField::CwHaptic, _) => self.haptics(own, part),
+            (_, Some(PartValue::Animation(PartAnimation { preset, tuning }))) => {
+                self.tuned(own, look.animation(preset, tuning).ok())
+            }
+            (PartField::Animation, _) => {
+                shapes.truncate(1);
+                vec![Source::default(), self.playing(part)]
+            }
+            _ => own,
+        };
+        let mut rows = self.rows(shapes, &sources);
+        if let ([row, ..], Some(value)) = (&mut rows[..], &value) {
+            self.add_note(row, part, value);
+        }
+        if LEDS.contains(&field) {
+            rows[0].colour = self.stack.led(part, field).colour;
+        }
+        let gap = (field == PartField::Label).then(|| PartValue::Label(String::new()));
+        let gap = gap.and_then(|any| gap_of(look, &self.layer().when, part, &any));
+        Field {
+            cannot: gap.map(|gap| gap.why.into()),
+            is_changed: self.is_changed(part, field),
+            ..self.field(Place::Part(self.layer().name.clone(), part, field), title(field), rows)
+        }
+    }
+
+    /// What a layer has for a part comes before what it has for all of them.
+    fn haptics(&self, own: Vec<Source>, part: PartId) -> Vec<Source> {
+        let for_all = self.sources(|layer| {
+            let LayerHaptic { ring, upper, lower, keys, when } = layer.settings.haptic.clone()?;
+            // an encoder's place among a half's, in the keymap's order
+            let effect = match (part.kind(), part.index() % 3) {
+                (PartKind::Key, _) => {
+                    return Some(json!({"effect": keys.map(|e| e.0), "when": when.map(name_of_when)}));
+                }
+                (_, 0) => lower,
+                (_, 1) => upper,
+                _ => ring,
+            };
+            effect.map(|effect| json!(effect.0))
+        });
+        let for_all = for_all.into_iter().enumerate().map(|(at, (value, layer))| {
+            (value, if at == 0 { "the layer's haptics".into() } else { format!("{layer}'s haptics") })
+        });
+        own.into_iter().zip(for_all).flat_map(|(own, for_all)| [own, for_all]).collect()
+    }
+
+    /// An animation's tuning is over its preset's, and never over a lower layer's.
+    fn tuned(&self, own: Vec<Source>, whole: Option<Animation>) -> Vec<Source> {
+        let of = |Animation { effect: _, period, depth, colour, colour2, stagger }| {
+            let hs = |colour: Option<Hs>| colour.map(|Hs(h, s)| [h, s]);
+            json!({
+                "period": period, "depth": depth, "stagger": stagger, "colour": hs(colour), "colour2": hs(colour2),
+                "targets": ["leds", "fin"],
+            })
+        };
+        let whole = whole.map(|whole| (of(whole), "the preset".into()));
+        own.into_iter().take(1).chain(whole).collect()
+    }
+
+    /// The animation that a led plays without one of its own on this layer.
+    fn playing(&self, part: PartId) -> Source {
+        let Some(at) = self.stack.led(part, PartField::Led).animated_by else { return Source::default() };
+        let layer = self.stack.layers[at];
+        let (preset, from) = match (layer.get(part, PartField::Animation), &layer.settings.animation) {
+            (Some(PartValue::Animation(theirs)), _) => (theirs.preset, words::layer(layer)),
+            (_, Some(own)) => (own.preset.clone(), "the layer's own animation".into()),
+            _ => return Source::default(),
+        };
+        (json!({PRESET: preset}), from)
+    }
+
+    /// What a value on a part does other than it says.
+    fn add_note(&self, row: &mut Row, part: PartId, value: &PartValue) {
+        let look = self.stack.look;
+        if let Some(Gap { why, of: Of::Changed(_), .. }) = gap_of(look, &self.layer().when, part, value) {
+            row.note = Some(format!("{}.", words::upper_first(why)));
+            // white in numbers isn't the number that means base effect
+            row.instead = Some(match &row.own {
+                Value::String(name) if name == "BLACK" => Choice { value: json!(OFF), title: "Off".into() },
+                _ => Choice { value: json!([1, 0]), title: "White as numbers".into() },
+            });
+        }
+        if matches!(value, PartValue::Animation(_)) && self.stack.led(part, PartField::Led).animated_by != Some(0) {
+            let why = "It doesn't play: an animation needs its layer to set the led's colour too.";
+            row.note = Some(if self.stack.led(part, PartField::Led).colour.is_none() {
+                "It doesn't play, as the led has no colour.".into()
+            } else {
+                why.into()
+            });
+        }
+    }
+
+    pub fn own(&self, field: LayerField) -> Field {
+        let (look, layer) = (self.stack.look, self.layer());
+        let value = layer.settings.get(field);
+        let own = self.sources(|layer| layer.settings.get(field).map(|value| setting_json(look, &value)));
+        let mut shapes = layer_shapes(field);
+        let sources = match (field, &value) {
+            (LayerField::Label, _) => {
+                own.into_iter().take(1).chain([(json!(layer.screen_label()), "its name".into())]).collect()
+            }
+            (LayerField::Colour, _) => {
+                let place = look.setup.app_place.as_ref().filter(|_| layer.when.is_app());
+                let colour = place.and_then(|place| place.colour.clone()).map(LayerValue::Colour);
+                let theirs = colour.map(|colour| (setting_json(look, &colour), "app layers that have none".into()));
+                own.into_iter().take(1).chain(theirs).collect()
+            }
+            (_, Some(LayerValue::Animation(own_one))) => {
+                self.tuned(own, look.animation(&own_one.preset, &own_one.tuning).ok())
+            }
+            (LayerField::Animation, _) => {
+                shapes.truncate(1);
+                vec![]
+            }
+            (LayerField::Trackball | LayerField::Haptic, _) => own,
+        };
+        let mut rows = self.rows(shapes, &sources);
+        if let Some(LayerValue::Label(label)) = &value
+            && *label != layer.screen_label()
+        {
+            rows[0].note = Some(format!("The keyboard's screens show “{}”.", layer.screen_label()));
+        }
+        Field {
+            is_changed: value != self.templates().and_then(|layer| layer.settings.get(field)),
+            ..self.field(Place::Setting(layer.name.clone(), field), layer_title(field), rows)
+        }
+    }
+
+    /// The layer's name, and when it's on. The firmware has its own layers' built in.
+    fn names(&self) -> [Field; 2] {
+        let layer = self.layer();
+        let is_app = layer.when.is_app();
+        let name = shape(&[], "", if is_app { Input::Name } else { Input::Fixed }, "");
+        let when = if is_app {
+            let matches = shape(&["match"], "One of these is in front", Input::Matches, "nothing yet");
+            let page = shape(&["shortcutsUrl"], "Its shortcuts are listed at", Input::Address, "");
+            self.rows(vec![matches, page], &[(when_json(&layer.when), String::new())])
+        } else {
+            let words = words::when(self.stack.look, layer);
+            self.rows(vec![shape(&[], "", Input::Fixed, "")], &[(json!(words), String::new())])
+        };
+        [
+            self.field(
+                Place::Layer(layer.name.clone()),
+                "Name",
+                self.rows(vec![name], &[(json!(layer.name), String::new())]),
+            ),
+            self.field(Place::When(layer.name.clone()), "On when", when),
+        ]
+        .map(|field| Field { cannot: (!is_app).then(|| ITS_OWN_LAYERS.into()), ..field })
+    }
+
+    pub fn editor(&self, open: Open) -> Editor {
+        let name = &self.layer().name;
+        let reset = |is_changed: bool, at: Value, path: &[&str]| {
+            is_changed.then(|| json!({"do": "reset", "at": at, "path": path}))
+        };
+        let tab = |title, fields| Tab { title, fields };
+        let section = |title, tabs| Section { title, tabs };
+        let plain = |fields| section("", vec![tab("", fields)]);
+        // one of the trackballs, or what both have
+        let only = |of: &str| {
+            let mut field = self.own(LayerField::Trackball);
+            field.title = "";
+            field.rows.retain(|row| row.path[0] == of);
+            field.is_changed = self.is_ball_changed(of);
+            field
+        };
+        match open {
+            Open::Part(id) => {
+                let of = |fields: &[PartField]| fields.iter().map(|field| self.part(id, *field)).collect();
+                use PartField::*;
+                let sections = match id.kind() {
+                    PartKind::Encoder => vec![
+                        section("Turn", vec![tab("⟲", of(&[Ccw, CcwHaptic])), tab("⟳", of(&[Cw, CwHaptic]))]),
+                        section(
+                            "Leds",
+                            vec![tab("Still", of(&[Led, Animation])), tab("⟲", of(&[CcwLed])), tab("⟳", of(&[CwLed]))],
+                        ),
+                        plain(of(&[Turn, Label])),
+                    ],
+                    _ => vec![plain(of(id.fields()))],
+                };
+                let is_changed = id.fields().iter().any(|field| self.is_changed(id, *field));
+                let reset = reset(is_changed, json!({"layer": name, "part": id.name()}), &[]);
+                Editor { title: words::part(id), sections, reset }
+            }
+            Open::Ball { is_left } => {
+                let (side, title) = if is_left { ("left", "Left trackball") } else { ("right", "Right trackball") };
+                let sections = vec![
+                    plain(vec![only(side)]),
+                    section("When either ball moves", vec![tab("", vec![only("automouse")])]),
+                ];
+                let at = place_json(&Place::Setting(name.clone(), LayerField::Trackball));
+                Editor { title: title.into(), sections, reset: reset(self.is_ball_changed(side), at, &[side]) }
+            }
+            Open::Layer => {
+                let own = |fields: &[LayerField]| fields.iter().map(|field| self.own(*field)).collect();
+                let names = self.names().into_iter();
+                let first = names.chain([LayerField::Label, LayerField::Colour].map(|field| self.own(field)));
+                let balls = [("Left", "left"), ("Right", "right"), ("Either", "automouse")];
+                let sections = vec![
+                    plain(first.collect()),
+                    plain(own(&[LayerField::Animation])),
+                    plain(own(&[LayerField::Haptic])),
+                    section("Trackballs", balls.map(|(title, of)| tab(title, vec![only(of)])).into()),
+                ];
+                let theirs = |field: &LayerField| self.templates().and_then(|layer| layer.settings.get(*field));
+                let is_changed = LayerField::ALL.iter().any(|field| self.layer().settings.get(*field) != theirs(field));
+                Editor {
+                    title: words::layer(self.layer()),
+                    sections,
+                    reset: reset(is_changed, json!({"layer": name}), &[]),
+                }
+            }
+        }
+    }
+
+    /// What's at a place in words, for a change.
+    pub fn said_at(&self, at: &Place, value: Option<&Value>) -> String {
+        let Some(value) = value else {
+            let is_bottom =
+                |layer: &str| self.stack.look.setup.layer(layer).is_some_and(|one| one.when == When::Always);
+            return match at {
+                Place::Part(layer, ..) if !is_bottom(layer) => "the layer below's".into(),
+                _ => "nothing".into(),
+            };
+        };
+        match at {
+            Place::Part(_, part, field) => all_said(&self.stack, &part_shapes(&self.stack, *part, *field), value),
+            Place::Setting(_, field) => all_said(&self.stack, &layer_shapes(*field), value),
+            Place::When(_) => said(&self.stack, &Input::Matches, &value["match"]),
+            Place::Layer(_) => "an app layer".into(),
+            Place::Keycode(_) | Place::Animation(_) | Place::File(_) => value.to_string(),
+        }
+    }
+}
+
+fn name_of_when(when: HapticWhen) -> &'static str {
+    HapticWhen::ALL.iter().find(|(_, one)| *one == when).expect("every one is listed").0
+}

@@ -5,7 +5,7 @@ use model::{Front, Problem};
 use serde_json::{Value, json};
 use wire::files::{Refused, place_json};
 use wire::ident::Product;
-use wire::signals::{Copy, Meeting, OnOff, Telemetry};
+use wire::signals::{Copy, Meeting, OnOff, Palette, Telemetry};
 
 use crate::computer::Allowed;
 
@@ -41,6 +41,12 @@ pub fn ms(ms: Option<f32>) -> Value {
 
 pub fn front(Front { bundle_id, name, site }: &Front) -> Value {
     json!({"bundleId": bundle_id, "name": name, "site": site})
+}
+
+/// The keyboard's own colours, as its screens have them.
+pub fn palette(Palette { is_rainbow, colours }: &Palette) -> Value {
+    let hex = colours.map(|[red, green, blue]| format!("#{red:02x}{green:02x}{blue:02x}"));
+    json!({"colours": hex, "isRainbow": is_rainbow})
 }
 
 /// `null` without a meeting.

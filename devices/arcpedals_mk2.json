@@ -1,0 +1,18 @@
+{
+ "title": "ARCPEDALS MK2",
+ "measured": "from a photo of the right foot's from above, in its pixels. The left foot's is its mirror image. Only the toe end is shown",
+ "extent": [130, 95, 1040, 905],
+ "gap": 140,
+ "titleBar": 64,
+ "case": {
+  "plate": [335, 215, 480, 1230],
+  "rails": [[160, 120, 195, 1320], [815, 120, 195, 1320]],
+  "posts": [[205, 252, 100, 70], [195, 715, 112, 78], [845, 252, 100, 66], [855, 712, 112, 80]]
+ },
+ "parts": [
+  {"names": ["PEDAL_L_LEFT", "PEDAL_R_RIGHT"], "kind": "side", "rect": [800, 524, 30, 200], "hit": [800, 524, 210, 200]},
+  {"names": ["PEDAL_L_TOE", "PEDAL_R_TOE"], "kind": "main", "rect": [400, 375, 172, 122]},
+  {"names": ["PEDAL_L_BALL", "PEDAL_R_BALL"], "kind": "secondary", "rect": [400, 565, 205, 172]},
+  {"names": ["PEDAL_L_RIGHT", "PEDAL_R_LEFT"], "kind": "side", "rect": [336, 528, 30, 200], "hit": [160, 528, 206, 200]}
+ ]
+}

@@ -1,5 +1,5 @@
-//! What the service needs from the OS. Everything that's different on another OS is in this crate and nowhere else. Each OS
-//! has a module with the same functions, and only macOS's is written.
+//! What the service and the app need from the OS. Everything that's different on another OS is in this crate and nowhere
+//! else. Each OS has a module with the same functions, and only macOS's is written.
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use macos as this;
 pub use socket::{Connection, Listener, SOCKET};
 pub use this::{
-    BROWSER, OS, Stop, allow_control, allow_site, computer_name, folders, is_running, login, site, start_screensaver,
-    time, watch_front,
+    BROWSER, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, computer_name, folders,
+    is_running, keep_frame, login, open_address, pick_app, running_apps, site, start_screensaver, time, watch_front,
 };
 pub use usb::Hid;
 
@@ -22,6 +22,15 @@ pub use usb::Hid;
 pub struct App {
     pub bundle_id: Option<String>,
     pub name: Option<String>,
+}
+
+/// An app on this computer, as people know it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Known {
+    pub bundle_id: String,
+    pub name: String,
+    /// a PNG
+    pub picture: Option<Vec<u8>>,
 }
 
 /// Whether the user lets this program do something.

@@ -1,0 +1,1049 @@
+/* What everything looks like. The colours, fonts and shapes are a theme's (themes/); what a theme leaves out is worked out
+   here from what it has. docs/app.md lists the names. */
+
+:root {
+  --font: system-ui, sans-serif;
+  --text-size: 13px;
+  --title-size: 15px;
+  --small-size: 11px;
+  --leading: 1.25;
+  --weight: 500;
+  --radius: 6px;
+  --border: 1px;
+  --raised: none;
+  --gap: 8px;
+  --danger: #d63a31;
+  --on-danger: #ffffff;
+  --on-accent: #ffffff;
+  --on-selection: #ffffff;
+  --field: var(--panel);
+  --button: var(--panel);
+  /* the board's: a dark cap whatever the look, with its led showing through */
+  --cap: color-mix(in srgb, var(--window) 19%, black);
+  --cap-edge: color-mix(in srgb, var(--text) 44%, var(--cap));
+  --cap-face: color-mix(in srgb, var(--legend) 8%, var(--cap));
+  --legend: color-mix(in srgb, white 61%, var(--window));
+  --legend-faint: color-mix(in srgb, var(--cap) 49%, var(--legend));
+  --cap-accent: var(--changed);
+  --cap-highlight: var(--changed);
+  --shell: color-mix(in srgb, var(--text) 30%, var(--window));
+  --shell-edge: color-mix(in srgb, var(--text) 39%, var(--shell));
+  --under: color-mix(in srgb, black 80%, var(--window));
+  --under-edge: color-mix(in srgb, var(--shell-edge) 33%, var(--under));
+  --face-plate: color-mix(in srgb, black 55%, var(--shell));
+  --well: color-mix(in srgb, black 48%, var(--shell));
+  --unlit: color-mix(in srgb, white 37%, var(--shell));
+  --unlit-edge: color-mix(in srgb, black 43%, var(--unlit));
+  --shine: color-mix(in srgb, white 41%, var(--unlit));
+  color-scheme: light;
+}
+
+:root[data-mode='dark'] {
+  --cap: color-mix(in srgb, var(--text) 10%, color-mix(in srgb, black 85%, var(--window)));
+  --cap-edge: color-mix(in srgb, var(--text) 53%, var(--cap));
+  --legend: var(--text);
+  --cap-accent: var(--accent);
+  --cap-highlight: var(--highlight);
+  --shell: color-mix(in srgb, var(--text) 35%, var(--window));
+  --shell-edge: color-mix(in srgb, var(--text) 48%, var(--shell));
+  --under: color-mix(in srgb, black 60%, var(--window));
+  --under-edge: color-mix(in srgb, var(--shell-edge) 36%, var(--under));
+  --face-plate: color-mix(in srgb, black 68%, var(--shell));
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+b {
+  font-weight: 600;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--window);
+  color: var(--text);
+  font: 400 var(--text-size) / var(--leading) var(--font);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-pixels='true'] body {
+  -webkit-font-smoothing: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  list-style: none;
+}
+
+/* they take up room, as macOS has them with a mouse, and this keyboard is one */
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: calc(var(--radius) * 1.2);
+  background: var(--faint) padding-box;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---- the window */
+
+.window {
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) auto / 236px minmax(0, 1fr);
+  height: 100%;
+}
+
+.top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* the window's own buttons are at its left */
+  padding: 0 12px 0 84px;
+  background: var(--sidebar);
+  border-bottom: var(--border) solid var(--line);
+}
+
+.top .name {
+  font-size: var(--title-size);
+  font-weight: 600;
+}
+
+.grow {
+  flex: 1;
+}
+
+.state {
+  color: var(--secondary);
+}
+
+.state::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: var(--radius);
+  background: var(--faint);
+}
+
+.state.ready::before {
+  background: #2fb457;
+}
+
+.state.trouble::before {
+  background: var(--danger);
+}
+
+.layers {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--sidebar);
+  border-right: var(--border) solid var(--line);
+}
+
+.layers .list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.layers h2 {
+  padding: 10px 8px 4px;
+  color: var(--secondary);
+  font-size: var(--small-size);
+}
+
+.layer {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 9px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.layer:hover {
+  background: color-mix(in srgb, var(--selection) 14%, transparent);
+}
+
+.layer.on {
+  background: var(--selection);
+  color: var(--on-selection);
+}
+
+.layer .picture {
+  grid-row: span 2;
+  width: 28px;
+  height: 28px;
+}
+
+.picture.colour::before {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 6px;
+  border: 1px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: calc(var(--radius) * 0.6);
+  background: var(--led, transparent);
+}
+
+.layers .none {
+  padding: 2px 8px;
+  color: var(--secondary);
+}
+
+.sign {
+  margin-left: 4px;
+  font-size: var(--small-size);
+}
+
+.layer.on .sign.bad,
+.layer.on .edited::after {
+  color: inherit;
+}
+
+.sign.live {
+  padding: 0 5px;
+  border-radius: var(--radius);
+  background: #2fb457;
+  color: white;
+}
+
+.layer .title,
+.layer .when {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer .when {
+  grid-column: 2;
+  color: var(--secondary);
+  font-size: var(--small-size);
+}
+
+.layer.on .when {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.layer .signs {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.layers .add {
+  padding: 8px;
+  border-top: var(--border) solid var(--line);
+}
+
+.layers .add .button {
+  width: 100%;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 16px 0;
+  gap: 12px;
+}
+
+.main > header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.main > header h1 {
+  font-size: var(--title-size);
+  font-weight: 600;
+}
+
+.main > header .when {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--sidebar);
+  border-top: var(--border) solid var(--line);
+}
+
+.foot .notice {
+  overflow: hidden;
+  color: var(--secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot progress {
+  width: 100%;
+  max-width: 240px;
+  accent-color: var(--accent);
+}
+
+.foot .notice.bad,
+.bad {
+  color: var(--danger);
+}
+
+.empty {
+  margin: auto;
+  max-width: 420px;
+  text-align: center;
+  color: var(--secondary);
+}
+
+.empty h1 {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: var(--title-size);
+  font-weight: 600;
+}
+
+.empty .button {
+  margin-top: 14px;
+}
+
+/* ---- controls */
+
+.button {
+  padding: 4px 12px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--button);
+  box-shadow: var(--raised);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.button:hover:enabled {
+  border-color: var(--accent);
+}
+
+.button:active:enabled {
+  box-shadow: none;
+  translate: 0 1px;
+}
+
+.button:disabled {
+  opacity: 0.45;
+}
+
+.button.main-one {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.button.small {
+  padding: 1px 8px;
+  font-size: var(--small-size);
+}
+
+.button.bad {
+  color: var(--danger);
+}
+
+.button.plain {
+  padding: 2px 6px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+.button.on {
+  background: var(--selection);
+  color: var(--on-selection);
+}
+
+.segments {
+  display: inline-flex;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--button);
+  box-shadow: var(--raised);
+}
+
+.segments button {
+  flex: 1 0 auto;
+  padding: 3px 11px;
+  border: 0;
+  border-left: var(--border) solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.segments button:first-child {
+  border-left: 0;
+}
+
+.segments button:hover {
+  background: color-mix(in srgb, var(--selection) 14%, transparent);
+}
+
+.segments button.on {
+  background: var(--selection);
+  color: var(--on-selection);
+}
+
+/* what counts without the layer saying so */
+.segments button.below {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--selection) 55%, transparent);
+}
+
+.segments.tabs {
+  display: flex;
+}
+
+.field-text {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field-text::placeholder {
+  color: var(--faint);
+}
+
+.field-text:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius);
+  background: var(--line);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  width: 14px;
+  height: 18px;
+  margin-top: -7px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--accent);
+  -webkit-appearance: none;
+}
+
+input[type='range'].below::-webkit-slider-thumb {
+  background: var(--panel);
+}
+
+/* nobody knows where it would be */
+input[type='range'].unset::-webkit-slider-thumb {
+  visibility: hidden;
+}
+
+/* ---- the editor */
+
+.popover {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  /* wider for wider letters */
+  width: calc(var(--text-size) * 16 + 204px);
+  max-width: calc(100vw - 20px);
+  border: var(--border) solid var(--line);
+  border-radius: calc(var(--radius) * 1.6);
+  background: var(--panel);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 38%);
+}
+
+.popover > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 10px;
+}
+
+.popover > header h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--title-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popover > header small {
+  display: block;
+  white-space: normal;
+  color: var(--secondary);
+  font-size: var(--small-size);
+  font-weight: 400;
+}
+
+.popover .body {
+  overflow: hidden auto;
+  padding: 0 14px 14px;
+}
+
+.section + .section {
+  margin-top: 14px;
+}
+
+.section > h2 {
+  margin-bottom: 6px;
+  color: var(--secondary);
+}
+
+.section > .segments {
+  margin-bottom: 10px;
+}
+
+.field + .field {
+  margin-top: 14px;
+}
+
+.field > h3 {
+  margin-bottom: 5px;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.row + .row {
+  margin-top: 9px;
+}
+
+.said {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.said .what {
+  flex-shrink: 0;
+}
+
+.said .words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.said .words.below,
+.said .from {
+  color: var(--secondary);
+}
+
+.said .from {
+  flex: 1 1000 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.said .button {
+  margin: -2px 0 -2px auto;
+}
+
+.line-up {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+
+.note {
+  color: var(--secondary);
+}
+
+.note .button {
+  margin-left: 6px;
+}
+
+.edited::after {
+  content: '●';
+  margin-left: 5px;
+  color: var(--accent);
+  font-size: 0.6em;
+  vertical-align: middle;
+}
+
+/* the lists of keycodes and haptics */
+
+.choices {
+  max-height: 190px;
+  overflow-y: auto;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.choices h4 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 5px 9px 2px;
+  background: var(--field);
+  color: var(--secondary);
+  font: inherit;
+  font-size: var(--small-size);
+}
+
+.choice {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  width: 100%;
+  padding: 3px 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.choice .cap {
+  flex: 0 0 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice .words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice .code {
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--small-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice.at {
+  background: color-mix(in srgb, var(--selection) 22%, transparent);
+}
+
+.choice.on {
+  background: var(--selection);
+  color: var(--on-selection);
+}
+
+.choice.on .code {
+  color: inherit;
+}
+
+.choices .none {
+  padding: 8px 9px;
+  color: var(--secondary);
+}
+
+/* animations */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips .button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chips .button.below {
+  border-style: dashed;
+}
+
+.moving {
+  width: 12px;
+  height: 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+  border-radius: calc(var(--radius) * 0.5);
+}
+
+/* apps and sites */
+
+.picture {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.choice:has(.picture) {
+  align-items: center;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.matches li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 0;
+}
+
+.matches .words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* what's behind the buttons in the bars */
+
+.review li,
+.boards-there li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 0;
+  border-top: var(--border) solid var(--line);
+}
+
+.boards-there li {
+  flex-flow: row wrap;
+  gap: 3px 10px;
+}
+
+.review li:first-child,
+.boards-there li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.was-now {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.was-now b {
+  color: var(--text);
+}
+
+.go {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+
+.body > .line-up {
+  margin-top: 12px;
+}
+
+/* swatches */
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.swatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+  border-radius: calc(var(--radius) * 0.7);
+  background: var(--led, var(--field));
+  color: var(--text);
+  font: inherit;
+  line-height: 1;
+}
+
+.swatch.clear {
+  border-style: dashed;
+}
+
+.swatch.off {
+  background: black;
+}
+
+.swatch.base {
+  background: linear-gradient(90deg, #ff3b30 33%, #30c758 33% 67%, #0a84ff 67%);
+}
+
+button.swatch:hover:enabled {
+  border-color: var(--text);
+}
+
+.swatch.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.swatch.below {
+  outline: 2px dashed var(--faint);
+  outline-offset: 2px;
+}
+
+.swatch:disabled {
+  opacity: 0.3;
+}
+
+.pad {
+  position: relative;
+  height: 110px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(to bottom, transparent, white),
+    linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.pad i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border: 2px solid black;
+  outline: 1px solid white;
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+/* ---- the boards */
+
+.boards {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.board {
+  position: relative;
+  flex: none;
+  --light: var(--led);
+}
+
+.board-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 8px;
+  overflow: hidden;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--line);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.board-title {
+  flex-shrink: 0;
+  white-space: pre;
+}
+
+.board-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--secondary);
+}
+
+.board-words b {
+  margin-right: 6px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.board svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.pixels path {
+  shape-rendering: crispEdges;
+}
+
+.board path {
+  fill: var(--paint);
+}
+
+/* a line round something: whole pixels on the grid, a stroke without it */
+.smooth .line {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 1;
+}
+
+.under { --paint: var(--under); }
+.under-edge { --paint: var(--under-edge); }
+.shell { --paint: var(--shell); }
+.shell-edge { --paint: var(--shell-edge); }
+.face-plate { --paint: var(--face-plate); }
+.well { --paint: var(--well); }
+.post { --paint: var(--unlit); }
+.glass { --paint: black; }
+.plain-edge { --paint: var(--line); }
+
+.fin .light { --paint: var(--unlit); }
+.fin .edge { --paint: var(--unlit-edge); }
+.fin.lit .light { --paint: var(--led); }
+.fin.lit .edge { --paint: color-mix(in srgb, var(--led), black); }
+
+.posts .light { --paint: var(--unlit-edge); }
+.posts.lit .light { --paint: var(--led); }
+.posts .glow { opacity: 0; }
+.posts.lit .glow { --paint: var(--led); opacity: 0.35; }
+
+.part {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+  /* a colour that's the layer below's, halfway to grey */
+  --shown: var(--led);
+}
+
+.part.below { --shown: color-mix(in srgb, var(--led), #4d4d4d); }
+stop { stop-color: var(--led); }
+stop.dimmed { stop-color: color-mix(in srgb, var(--led), #4d4d4d); }
+
+.part .hit { fill: transparent; }
+.part .body { --paint: var(--cap); }
+.part .face { --paint: var(--cap-face); }
+.part .edge { --paint: var(--cap-edge); }
+.part .light { --paint: var(--shown); }
+.part .glow { --paint: var(--shown); opacity: 0.35; }
+.part .ridges { --paint: color-mix(in srgb, black 18%, var(--shown)); }
+.part .hatch { --paint: rgb(115 115 115 / 85%); }
+.hatch-line { fill: rgb(115 115 115 / 85%); }
+
+.ring.lit .light { --paint: color-mix(in srgb, white 15%, var(--shown)); }
+.ring .edge { --paint: var(--line); }
+.wheel.lit .edge, .ring.lit .edge, .panel.lit .edge { --paint: color-mix(in srgb, black, var(--shown)); }
+
+/* a dpad's direction is an arrow on its cap, which has no edge of its own until it's pointed at */
+.arrow .body { --paint: var(--legend); opacity: 0.35; }
+.arrow.faint .body { --paint: var(--legend-faint); }
+.arrow.lit .body { opacity: 0; }
+.arrow .edge { --paint: transparent; }
+.dpad:not(.arrow) .body { --paint: var(--cap-face); }
+
+.ball .body { --paint: var(--unlit); }
+.ball .shine { --paint: var(--shine); }
+.ball .edge { --paint: var(--shell-edge); }
+.ball .dpad-cap { --paint: var(--cap); }
+.ball .dpad-edge { --paint: var(--cap-edge); }
+.ball.changed .edge { --paint: var(--cap-accent); }
+
+.part text { fill: var(--legend); font-family: var(--font); font-weight: var(--weight); pointer-events: none; }
+.part.faint text { fill: var(--legend-faint); }
+.wheel.lit text { fill: var(--ink); }
+.wheel.lit.faint text { fill: color-mix(in srgb, var(--shown) 45%, var(--ink)); }
+
+/* signs: changed, doesn't work, not saved, has a haptic of its own */
+.part .notch { --paint: var(--cap-accent); }
+.part .notch.bad { --paint: var(--danger); }
+.part .dot { --paint: var(--cap-highlight); stroke: var(--cap); stroke-width: 0.5; }
+.part .squiggle { --paint: var(--cap-accent); }
+
+.part:hover .edge, .part.open .edge { --paint: var(--cap-highlight); }
+.smooth .part:hover .edge, .smooth .part.open .edge { stroke-width: 2.5; }
+.part:focus-visible .edge { --paint: var(--cap-accent); }
+.smooth .part:focus-visible .edge { stroke-width: 2.5; }

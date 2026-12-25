@@ -8,6 +8,8 @@ use crate::{
 /// What a setup's names mean on one keyboard, the same for every layer.
 pub struct Lookup<'a> {
     pub setup: &'a Setup,
+    /// what the firmware calls things
+    pub names: &'a Names,
     pub board: &'a Board,
     pub os: Os,
     /// the keycodes the keyboard runs, each at its number after [`Board::first_behaviour`]
@@ -15,7 +17,7 @@ pub struct Lookup<'a> {
     /// the named keycodes that are wrong
     pub problems: Vec<Problem>,
     /// what's put in a keycode's text for a name: the firmware's names, then the setup's over them
-    names: HashMap<&'a str, String>,
+    stands_for: HashMap<&'a str, String>,
     colours: HashMap<&'a str, Hs>,
 }
 
@@ -42,10 +44,11 @@ impl<'a> Lookup<'a> {
         }
         let colours =
             names.colours.iter().filter_map(|(n, v)| Some((n.as_str(), Hs(*v.first()?, *v.get(1)?)))).collect();
-        Lookup { setup, board, os, behaviours, problems, names: text, colours }
+        Lookup { setup, names, board, os, behaviours, problems, stands_for: text, colours }
     }
 
-    /// A keycode's number to the keyboard or the pedals. The pedals have their own keycodes and none of the keyboard's.
+    /// A keycode's number to the keyboard or the pedals. The pedals have their own keycodes and none of the keyboard's. A
+    /// name can stand for one that the board doesn't list, though it lists the name itself: then it's that one's number.
     pub fn keycode(&self, keycode: &Keycode, on: Device) -> Result<u16, String> {
         if on == Device::Pedals
             && let Some(name) = self.only_on_the_keyboard(keycode)
@@ -56,7 +59,9 @@ impl<'a> Lookup<'a> {
             Device::Keyboard => Some(&self.board.keycodes),
             Device::Pedals => self.board.pedals.as_ref().map(|p| &p.keycodes),
         };
-        keycode_number(&self.expand(&keycode.0, |_| false), &|name| own?.get(name).copied())
+        let own = |name: &str| own?.get(name).copied();
+        let number = |known: &dyn Fn(&str) -> bool| keycode_number(&self.expand(&keycode.0, known), &own);
+        number(&|_| false).or_else(|why| number(&|name| own(name).is_some()).map_err(|_| why))
     }
 
     /// The name in a keycode of something only the keyboard can do: one of its own keycodes, or a text, a macro or a
@@ -73,7 +78,7 @@ impl<'a> Lookup<'a> {
     pub fn expand(&self, text: &str, known: impl Fn(&str) -> bool) -> String {
         let mut text = text.to_string();
         for _ in 0..8 {
-            let next = replace_names(&text, &|name| self.names.get(name).filter(|_| !known(name)).cloned());
+            let next = replace_names(&text, &|name| self.stands_for.get(name).filter(|_| !known(name)).cloned());
             if next == text {
                 break;
             }
@@ -120,7 +125,7 @@ mod tests {
         let layer = |name: &str, is_app_place| LayerName { name: name.into(), is_app_place };
         let board = Board {
             layers: vec![layer("_QWERTY", false), layer("_APP", true), layer("_NAV", false)],
-            keycodes: [("ALT_TAB".into(), 0x7E40), ("RESET_ALL".into(), 0x7E4F), ("DRAG".into(), 0xFFF1)].into(),
+            keycodes: [("ALT_TAB".into(), 0x7E40), ("RESET_ALL".into(), 0x7E4F), ("DRG_TOG".into(), 0xFFF1)].into(),
             pedals: Some(Pedals { layout_id: 1, keycodes: [("PD_NEXT".into(), 0x7E41)].into() }),
             ..Default::default()
         };
@@ -135,6 +140,7 @@ mod tests {
                 ("TWICE".into(), named(Does::Alias(kc("COPY")))),
                 ("NAV".into(), named(Does::LayerTap { layer: "_NAV".into(), tap: kc("KC_SPC"), hold_mode: None })),
                 ("LOOP".into(), named(Does::Alias(kc("LOOP")))),
+                ("DRG_TOG".into(), named(Does::Alias(kc("DRAG_MODE_TOGGLE")))),
                 ("YAY".into(), named(Does::Text("\\o/".into()))),
                 ("HOLD".into(), named(Does::TapHold(TapHold { hold: Some(kc("YAY")), ..Default::default() }))),
                 ("BAD".into(), named(Does::ModTap { mods: vec![], tap: kc("KC_A"), hold_mode: None })),
@@ -153,11 +159,13 @@ mod tests {
             ("ALT_TAB", 0x7E40),
             ("HOLD", 0x7E50),
             ("YAY", 0x7E51),
+            ("DRG_TOG", 0xFFF1),
         ] {
             assert_eq!(on(text, Device::Keyboard), Ok(n), "{text}");
         }
         assert_eq!(on("LOOP", Device::Keyboard), Err("there's no keycode LOOP".into()));
         assert_eq!(on("BAD", Device::Keyboard), Err("there's no keycode BAD".into()));
+        assert_eq!(on("DRAG_MODE_TOGGLE", Device::Keyboard), Err("there's no keycode DRAG_MODE_TOGGLE".into()));
         assert_eq!(look.problems.len(), 1);
 
         assert_eq!(on("TWICE", Device::Pedals), Ok(0x0806));

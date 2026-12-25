@@ -12,7 +12,7 @@ use std::{fs, io};
 use engine::Timing;
 use model::Os;
 use serde_json::{Value, json};
-use service::{Allowed, App, Computer, Config, May, Service};
+use service::{Allowed, Computer, Config, May, Service};
 use sim::{Bench, Place, Times, made_up};
 use wire::signals::Time;
 
@@ -34,8 +34,8 @@ impl Computer for Empty {
         Time::default()
     }
 
-    fn is_browser(&self, _: &App) -> bool {
-        false
+    fn browser(&self) -> &'static str {
+        "com.example.browser"
     }
 
     fn site(&self) -> Option<String> {
@@ -170,7 +170,8 @@ fn what_it_shows() {
     assert!(machine.arc(&["setup", board]).out.contains("\"name\": \"_QWERTY\""));
     assert_eq!(machine.arc(&["settings", "meetingKeys", "off"]).out, "folder       none\nmeetingKeys  off\n");
     assert_eq!(machine.arc(&["settings", "folder", "/nobody/here"]).code, 0);
-    assert_eq!(machine.json(&["settings"]), json!({"folder": "/nobody/here", "meetingKeys": false}));
+    let settings = json!({"folder": "/nobody/here", "meetingKeys": false, "app": {}});
+    assert_eq!(machine.json(&["settings"]), settings);
     assert_eq!(machine.json(&["allow", "site"]), json!("no"));
     assert!(machine.arc(&["allow", "site"]).out.starts_with("it isn't allowed"));
     let events = machine.arc(&["watch", "0.2"]).out;

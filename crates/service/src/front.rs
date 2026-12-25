@@ -21,7 +21,7 @@ pub fn run(parts: &Parts, apps: &Receiver<(App, Instant)>) {
     let (mut may_read, mut next_try) = (false, since);
     loop {
         parts.engine.sign("the app in front");
-        let is_browser = computer.is_browser(&app);
+        let is_browser = app.bundle_id.as_deref() == Some(computer.browser());
         if is_browser && !may_read && Instant::now() >= next_try {
             may_read = computer.allows(May::ReadSite) == Allowed::Yes;
             next_try = Instant::now() + idle;

@@ -17,6 +17,8 @@ use crate::old_host::HAS_THE_BOARDS;
 use crate::worker::lock;
 use crate::{Parts, as_json, lights};
 
+/// How many of the apps and sites that were in front are kept.
+const RECENT: usize = 40;
 /// Between two looks whether the old host runs.
 const LOOK: Duration = Duration::from_secs(1);
 
@@ -66,7 +68,13 @@ impl Parts {
             Heard::Engine(event) => self.hear_engine(event),
             Heard::Front(front) => {
                 let is = as_json::front(&front);
-                lock(&self.now).front = front;
+                {
+                    let mut now = lock(&self.now);
+                    now.recent.retain(|before| *before != front);
+                    now.recent.insert(0, front.clone());
+                    now.recent.truncate(RECENT);
+                    now.front = front;
+                }
                 self.tell("front", json!({"front": is}));
             }
             Heard::Meeting(meeting) => {
@@ -139,6 +147,14 @@ impl Parts {
                 let mut event = as_json::telemetry(&second);
                 event["board"] = json!(board);
                 self.tell("telemetry", event);
+            }
+            Signal::Palette(_, palette) => {
+                if lock(&self.now).palettes.insert(board.into(), palette) != Some(palette) {
+                    self.tell("boards", self.boards());
+                }
+                if is_active {
+                    self.lights.tell(lights::Tell::Said(signal));
+                }
             }
             // only the keyboard in use does anything on this computer
             _ if !is_active => {}

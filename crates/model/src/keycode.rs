@@ -63,6 +63,11 @@ pub fn keycode_number(text: &str, own: &dyn Fn(&str) -> Option<u16>) -> Result<u
     Ok(value)
 }
 
+/// QMK's names for keycodes, with their numbers. Some have several.
+pub fn keycode_names() -> impl Iterator<Item = (&'static str, u16)> {
+    KEYCODES.iter().copied()
+}
+
 /// `text` with each name that `with` knows replaced by what it gives.
 pub fn replace_names(text: &str, with: &dyn Fn(&str) -> Option<String>) -> String {
     let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';

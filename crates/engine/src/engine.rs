@@ -11,12 +11,12 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use model::{Front, Pedals};
+use model::{Front, HapticEffect, Pedals};
 use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
 use wire::ident::Product;
 use wire::packet::Packet;
-use wire::signals::{Meeting, Signal, passes_to};
+use wire::signals::{Half, Meeting, Signal, haptic, passes_to};
 
 use crate::Timing;
 use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status};
@@ -295,6 +295,11 @@ impl Engine {
         self.shared.desk().keyboard(board)?.loaded.clone()
     }
 
+    /// The setup that a keyboard had last, plugged in or not.
+    pub fn last_setup(&self, board: &str) -> Option<Arc<Loaded>> {
+        self.shared.desk().setups.get(board).cloned()
+    }
+
     /// What's known about the pedals, plugged in or not.
     pub fn pedals(&self) -> Option<Pedals> {
         self.shared.pedals()
@@ -321,6 +326,14 @@ impl Engine {
     /// Puts files on a keyboard in place of the ones that it has: a backup's, or a folder copy's.
     pub fn restore(&self, board: &str, files: BTreeMap<String, Vec<u8>>) -> Result<Saved, NotSaved> {
         self.ask_keeper(board, |reply| Job::Restore(files, reply))
+    }
+
+    /// Plays a haptic effect once on a keyboard, if its haptics are on.
+    pub fn play(&self, board: &str, effect: &HapticEffect, half: Half) -> Result<(), String> {
+        let packet = haptic(effect.number()?, half);
+        let line = self.shared.desk().keyboard(board).map(|seat| seat.line.clone());
+        line.ok_or("it isn't plugged in")?.pass_on(&packet);
+        Ok(())
     }
 
     fn ask_keeper(

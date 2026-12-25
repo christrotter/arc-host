@@ -18,8 +18,8 @@ use crate::gaps::takes_any_colour;
 /// A key that does what the layer below's does, and any other cell that is the layer below's.
 pub const SAME_KEY: &str = "_______";
 pub const SAME: &str = "___t___";
-const OFF: &str = "___o___";
-const BASE: &str = "___b___";
+pub const OFF: &str = "___o___";
+pub const BASE: &str = "___b___";
 /// An older name for the same.
 const NONE: &str = "___n___";
 
@@ -426,7 +426,7 @@ pub enum File {
     Layers,
     /// `profiles.json`
     Apps,
-    /// not a file: what goes between the service and the app
+    /// not a file: what goes between the service and the app, where an animation or a haptic is always an object
     Api,
 }
 
@@ -447,7 +447,9 @@ impl Writer<'_> {
             PartValue::Led(l) | PartValue::CcwLed(l) | PartValue::CwLed(l) => self.led(l, |name| self.led_colour(name)),
             PartValue::Animation(PartAnimation { preset, tuning }) => self.animation(preset, tuning, &None),
             PartValue::Turn(turn) => name_of(&Turn::ALL, turn),
-            PartValue::Haptic(KeyHaptic { effect: Some(effect), when: None }) => json!(effect.0),
+            PartValue::Haptic(KeyHaptic { effect: Some(effect), when: None }) if self.file != File::Api => {
+                json!(effect.0)
+            }
             PartValue::Haptic(KeyHaptic { effect, when }) => object([
                 ("effect", effect.as_ref().map(|e| json!(e.0))),
                 ("when", when.map(|w| name_of(&HapticWhen::ALL, &w))),
@@ -577,7 +579,7 @@ impl Writer<'_> {
         if let Some(targets) = targets {
             fields.insert("targets".into(), targets.iter().map(|t| name_of(&Target::ALL, t)).collect());
         }
-        if fields.is_empty() {
+        if fields.is_empty() && self.file != File::Api {
             return json!(preset);
         }
         fields.insert("preset".into(), json!(preset));

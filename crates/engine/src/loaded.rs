@@ -17,6 +17,10 @@ pub struct Texts {
     pub apps: Vec<u8>,
 }
 
+/// Why a keyboard doesn't take a setup that [`Loaded::locks_out`].
+pub const LOCKS_OUT: &str =
+    "no key would lead to the bootloader or to _MGMT any more, and the keyboard doesn't take that";
+
 #[derive(Clone)]
 pub struct Loaded {
     names: Names,
@@ -83,6 +87,11 @@ impl Loaded {
             layers: keep(layers.write(&look), before.0, &self.texts.layers),
             apps: keep(apps.write(&look), before.1, &self.texts.apps),
         })
+    }
+
+    /// The setup that the keyboard was built with.
+    pub fn template(&self) -> &Setup {
+        &self.factory
     }
 
     /// Runs something with this setup's names looked up.

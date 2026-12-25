@@ -1,12 +1,14 @@
 # The service
 
-`arc-service` is the background program: the only thing that touches a board or asks the OS anything. `arc` is the command line for it. Built in phase 2 and tested on pretend boards, and in use on the user's own since 2026-12-25. What hasn't been checked on those is at the end.
+`arc-service` is the background program, and the only thing that touches a board. `arc` is the command line for it, and `app.md` has the app. Built in phase 2 and tested on pretend boards, and in use on the user's own since 2026-12-25. What hasn't been checked on those is at the end.
 
 | Crate | What's in it |
 |---|---|
 | `engine` | the boards: finding them, reading their setups, app layers, saving. It doesn't know the OS: USB and the computer are interfaces |
 | `os` | everything that's different on another OS: raw HID, the app in front, Chrome's site, permissions, login, the socket. `crates/os/macos` has the app's `Info.plist`, launchd's file and the meeting helper |
 | `service` | the program: the engine with WLED, the meeting keys, folder copies, the logs and the API |
+| `view` | what the app shows of a setup, and what its edits mean. No I/O |
+| `client` | the way to the API, for `arc` and the app |
 | `cli` | `arc` |
 | `sim` | pretend boards that keep to the firmware's rules |
 
@@ -86,11 +88,19 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `pick` | `board`, or null | the boards |
 | `backups` | `board` | their `time` and `files` |
 | `restore` | `board`, and `time` or `folder` | as `save` |
-| `settings` | `change`, if there's one | the settings: `folder` and `meetingKeys` |
+| `settings` | `change`, if there's one | the settings: `folder`, `meetingKeys`, and `app` for whatever the app keeps there |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |
+| `look` | `board`, `layer`, `changes`, and maybe `saved`, `isSaving`, `edit` and `open` | all that the app draws of that layer, and the `changes` with the edit in them. Nothing is saved |
+| `about` | `board`, `changes`, `saved` | the keycodes, colours, animations and haptics to pick from |
+| `keycode` | `board`, and `text`, or `key` and `held` | the keycode for what the user typed or pressed |
+| `play` | `board`, `effect`, and maybe `half` | nothing. The keyboard plays that haptic |
+| `recent` | | the last 40 apps and sites that were in front |
+| `note` | `text` | nothing. It's in the log, as the app's |
 
 - **A board** is its id. `status` gives that and the serial.
 - **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way. `was` is what the app showed when the edit began.
+- **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}` or `{"ball": "left"}`. The answer is `Look` in `app/ui/src/types.ts`.
+- **An unplugged keyboard still has a `look`,** if the service has read it since it started. Saving needs the keyboard.
 - **A save that's turned down** also has `refused`: which places, why, and for one that another computer changed, what's there `now`.
 - **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `front`, `meeting`, `wled`, `copies`, `settings`. An app that doesn't read them is dropped after 1,000.
 - **There's no request that flashes.** That comes in phase 5, from the app only.
@@ -105,13 +115,13 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 
 | | |
 |---|---|
-| without a board | `cargo run -p service --example pretend` runs the service on a pretend keyboard and pedals, and prints the `ARC_HOST_SOCKET` for `arc` |
-| as an app | `tools/bundle-macos.sh` builds `target/bundle/Arc Host.app`, signed. With `install` it goes to `~/Applications` |
+| without a board | `cargo run -p service --example pretend [FOLDER [CASE]]` runs the service on a pretend keyboard and pedals, and prints the `ARC_HOST_SOCKET` for `arc` and the app. `CASE` is a folder with a setup, like those in `crates/wire/tests/cases`. Typing `unplug keyboard` or `plug keyboard` does that, also with `pedals`, or `second` for another keyboard |
+| as an app | `tools/bundle-macos.sh` builds `target/bundle/Arc Host.app` with the app, the service and `arc`, signed. With `install` it goes to `~/Applications` |
 | on a bench board, beside the old app | `arc-service --only SERIAL`, from that app |
 
 ### In place of the old app
 
-1. `tools/bundle-macos.sh install`, then `arc service on`. `arc` is in `~/Applications/Arc Host.app/Contents/MacOS`; a link to it works too.
+1. `tools/bundle-macos.sh install`, then `arc service on`, or "Start it" in the app. Either also starts a service that has ended. `arc` is in `~/Applications/Arc Host.app/Contents/MacOS`; a link to it works too.
 2. See that the old app has nothing left to save or to bring in: from now on only what's on the keyboard counts. Then quit it from its menu. Within seconds `arc status` shows the keyboard.
 3. With Chrome open, `arc allow site`. macOS asks once. For the meeting keys in Zoom, Teams and Slack, `arc allow control`.
 4. macOS asks about the local network when WLED is first told something.
@@ -131,7 +141,9 @@ Changes made meanwhile are on the keyboard, and the old app then offers to bring
 | The user's keyboard and pedals (2026-12-25, the first 18 minutes) | 3,079 scans in a normal second, as with the old host. Never under 1,797, also while every file was read; the old host was never under 2,033 in 5 hours. The slowest seconds are the keyboard's own checks, once a minute, and the slowest of all came after `arc savetest`. An app switch took 4 to 14 ms, USB included, and Chrome 33 and 70 ms, as its site is read first |
 | `arc savetest` on that keyboard (2026-12-25) | passed: 3,076 scans a second normally, never under 1,998 during a save, and 2,570 while it's copied to the other half. An edit showed after 84 ms, its files were there after 4.5 s and on the other half after 36 s. Afterwards `layers.json` was the same as before, byte for byte |
 
-**Not checked on a real board yet:** what the pedals and WLED show, sleep and the screensaver, the meeting keys, and a cable that's pulled out during a save.
+The user checked the rest on theirs (2026-12-25): the pedals and WLED follow the layers, sleep and the screensaver, and the meeting keys.
+
+**Not checked on a real board yet:** a cable that's pulled out during a save.
 
 ## Different from the old host on purpose
 

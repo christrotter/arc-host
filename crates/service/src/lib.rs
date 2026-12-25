@@ -12,9 +12,11 @@ mod lights;
 mod log;
 mod meetings;
 pub mod old_host;
+mod page;
 mod settings;
 mod worker;
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -27,7 +29,7 @@ use engine::usb::Usb;
 use engine::{Engine, Event, Host, Level, Limits, Timing};
 use model::{Front, Os};
 use serde_json::{Value, json};
-use wire::signals::{Meeting, Time};
+use wire::signals::{Meeting, Palette, Time};
 
 use crate::api::Api;
 use crate::http::Address;
@@ -85,6 +87,10 @@ struct Parts {
 #[derive(Default)]
 struct Now {
     front: Front,
+    /// what was in front, the last first. It's only kept here
+    recent: Vec<Front>,
+    /// the keyboards' own colours, by their ids
+    palettes: BTreeMap<String, Palette>,
     meeting: Meeting,
     wled: Option<Address>,
     wled_trouble: Option<String>,
@@ -141,8 +147,20 @@ impl Parts {
     }
 
     fn boards(&self) -> Value {
-        let boards: Vec<_> = self.engine.boards().iter().map(as_json::board).collect();
+        let statuses = self.engine.boards();
+        let now = lock(&self.now);
+        let board = |status| {
+            let mut board = as_json::board(status);
+            board["palette"] = json!(status.id.as_ref().and_then(|id| now.palettes.get(id)).map(as_json::palette));
+            board
+        };
+        let boards: Vec<_> = statuses.iter().map(board).collect();
         json!({"boards": boards, "away": self.engine.away(), "picked": self.engine.picked()})
+    }
+
+    /// The apps and sites that were in front, to choose one from.
+    fn recent(&self) -> Value {
+        json!({"recent": lock(&self.now).recent.iter().map(as_json::front).collect::<Vec<_>>()})
     }
 
     fn wled(&self) -> Value {
@@ -161,6 +179,7 @@ impl Parts {
                 "control": as_json::allowed(self.computer.allows(May::Control)),
             },
             "logs": self.logs,
+            "browser": self.computer.browser(),
         });
         let now = lock(&self.now);
         let last = json!({

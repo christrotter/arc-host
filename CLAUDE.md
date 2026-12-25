@@ -33,3 +33,4 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 - Build outputs are temporary files, never committed.
 - Code taken from qmk-hid-host may come from its upstream (MIT, Evgenii Vilkov): keep that notice with it.
 - Diagnostics go to a file at a known path, in a format that can be parsed, so the user never has to copy screen output. The screen shows one line per job.
+- Create any tools needed (or pull from other repos' claude-tools directories), keeping in mind that it's good token stewardship to automate locally wherever it makes sense.  Developer experience principles extend to AI agents.

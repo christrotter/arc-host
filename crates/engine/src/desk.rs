@@ -256,7 +256,8 @@ impl Shared {
         let remembered = self.store.remembered();
         let active = desk.choose(remembered.picked.as_deref(), remembered.last.as_deref());
         if active != desk.active {
-            desk.active = active;
+            // what the boards are given now isn't due to an app switch
+            (desk.active, desk.since) = (active, None);
             let text = if desk.active.is_some() { "this keyboard is in use now" } else { "no keyboard is in use now" };
             self.log(desk.active.as_deref(), Level::Info, text);
         }

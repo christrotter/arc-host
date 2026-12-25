@@ -28,13 +28,25 @@ fn app_layer(name: &str, matches: Value) -> Value {
 fn with_apps(bench: &Bench, keyboard: Place) -> (Machine, String) {
     let machine = Machine::new(bench);
     let id = machine.plug(bench, keyboard);
-    let layers = [
+    machine.save(&id, &app_layers()).unwrap();
+    (machine, id)
+}
+
+fn app_layers() -> [Value; 3] {
+    [
         app_layer("Browser", json!([{"bundleId": "com.example.browser"}])),
         app_layer("Site", json!([{"domain": "docs.example.net"}])),
         app_layer("Editor", json!([{"bundleId": "com.example.editor"}])),
-    ];
-    machine.save(&id, &layers).unwrap();
-    (machine, id)
+    ]
+}
+
+/// The app layers that a board was given, and whether that was timed.
+fn pushed(machine: &Machine, id: &str) -> Vec<(Option<String>, bool)> {
+    let given = |event| match event {
+        Event::Pushed { board, layer, ms } if board == id => Some((layer, ms.is_some())),
+        _ => None,
+    };
+    machine.events().into_iter().filter_map(given).collect()
 }
 
 #[test]
@@ -65,18 +77,29 @@ fn the_app_in_front_gives_the_layer() {
     wait_until("both have the new label", || is(Some("Edits")));
 
     // and each switch was timed
-    let pushed: Vec<_> = machine
-        .events()
-        .into_iter()
-        .filter_map(|event| match event {
-            Event::Pushed { board, layer, ms } if board == id => Some((layer, ms.is_some())),
-            _ => None,
-        })
-        .collect();
     let name = |name: &str| Some(name.to_string());
     let edited = [(name("Editor"), true), (name("Editor"), false)];
     let switches = [(None, false), (name("Editor"), true), (name("Browser"), true), (name("Site"), true), (None, true)];
-    assert_eq!(pushed, [&switches[..], &edited].concat());
+    assert_eq!(pushed(&machine, &id), [&switches[..], &edited].concat());
+}
+
+/// A board also gets or loses an app layer long after something came to be in front.
+#[test]
+fn only_an_app_switch_is_timed() {
+    let bench = Bench::default();
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let (machine, first) = with_apps(&bench, one);
+    let second = machine.plug(&bench, two);
+    machine.save(&second, &app_layers()).unwrap();
+    let has = |keyboard, name: Option<&str>| shown(&bench, keyboard).as_deref() == name;
+    machine.front("com.example.editor", None);
+    wait_until("the one in use has the editor's", || has(one, Some("Editor")));
+    machine.engine.pick(Some(second.clone()));
+    wait_until("only the other one has it", || has(one, None) && has(two, Some("Editor")));
+    machine.engine.stop();
+    let editor = || Some("Editor".to_string());
+    assert_eq!(pushed(&machine, &first), [(None, false), (editor(), true), (None, false)]);
+    assert_eq!(pushed(&machine, &second), [(None, false), (editor(), false), (None, false)]);
 }
 
 /// Before the keyboard's own keycodes and files are known, an app layer would lack keys (the old host's issues 22 and

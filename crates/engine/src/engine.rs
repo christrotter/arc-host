@@ -231,7 +231,7 @@ impl Engine {
     /// Finishes what's under way, takes the app layer off the boards, and ends every thread.
     pub fn stop(&self) {
         self.shared.change(|desk| {
-            desk.is_closing = true;
+            (desk.is_closing, desk.since) = (true, None);
             desk.seats.iter_mut().for_each(|seat| seat.jobs = None);
         });
         // a second one waits for the first

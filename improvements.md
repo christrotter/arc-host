@@ -34,6 +34,7 @@ Added with `/idea`, not sorted yet.
 | improvement | we should have any onboard chip that provides diagnostics (e.g. haptic) to log all available diagnostic output. e.g. today 'fail - no answer' is not very useful info, need the whole message. that should be logged. | the user, `/idea` | 2026-12-26 |
 | improvement | logging should have tagging where relevant, e.g. 'haptic' should be something I can search on. so perhaps tags by function? | the user, `/idea` | 2026-12-26 |
 | improvement | logging should only show layer changes if 'debug' is flagged on. which means there needs to be a service-level and keyboard-level (also, 'all') to enable debug output. this could be another tag. | the user, `/idea` | 2026-12-26 |
+| improvement | logging should have tags you can turn on and off, at two levels to start. first, the standard log levels (we lost this during the transition - it was error/warn/info/debug (red/yellow/green/blue) buttons, with the default as error/warn already selected. the second level is tags, with the default of 'all' selected. when you click another tag, only that tag shows up. when you click subsequent tags any clicked tags stay selected. when you click 'all' again it deselects the tags and selects 'all'. the idea here is that you should be able to rapidly filter on a category of logging to speed troubleshooting. | the user, `/idea` | 2026-12-26 |
 
 ## Ideas
 

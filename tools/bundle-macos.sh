@@ -2,7 +2,8 @@
 # bundle-macos.sh [install | package]: builds the app with its page, the service, the command line and the meeting helper, and puts
 # them in a signed app, target/bundle/Arc Host.app. With "install" that goes to ~/Applications, in place of the one there,
 # and the service is started again if it was on. It doesn't turn the service on: the app or `arc service on` does. With
-# "package" it's also put in a zip, target/bundle/Arc-Host-….zip, for another Mac: see docs/app.md, "On another Mac".
+# "package" it's also put in two files in target/bundle, Arc-Host-VERSION-PROCESSOR: a .dmg for a Mac's first time, and a
+# .zip that the app updates itself from. See docs/app.md, "On another Mac". tools/release.sh publishes them.
 #
 # macOS ties what the user has allowed to the certificate, so it has to be the same one each time. It's the only one in
 # the keychain, or the one that ARC_HOST_SIGN names.
@@ -54,10 +55,17 @@ codesign --verify --deep --strict "$app"
 echo "built $app $version"
 
 if [ "${1:-}" = package ]; then
-  zip="target/bundle/Arc-Host-$(date '+%Y-%m-%d-%H%M').zip"
-  rm -f target/bundle/Arc-Host-*.zip
-  ditto -c -k --keepParent "$app" "$zip"
-  echo "packed $zip, for Macs with $(uname -m)"
+  to="target/bundle/Arc-Host-$version-$(uname -m)" image=target/bundle/image
+  rm -rf target/bundle/Arc-Host-*.zip target/bundle/Arc-Host-*.dmg $image
+  ditto -c -k --keepParent "$app" "$to.zip"
+  # what its window shows: the app, and the folder to drag it to
+  mkdir $image
+  cp -R "$app" $image/
+  ln -s /Applications $image/Applications
+  hdiutil create -quiet -volname "Arc Host" -srcfolder $image -format UDZO "$to.dmg"
+  rm -rf $image
+  codesign --force --timestamp=none --sign "$sign" "$to.dmg" 2>/dev/null
+  echo "packed $to.dmg and .zip"
 fi
 
 if [ "${1:-}" = install ]; then

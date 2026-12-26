@@ -49,6 +49,7 @@ If the change affects behaviour (tasks, channels, HID, packets, files on the key
 
 | Priority | ID | Found | Type | Where | Issue | Confidence | Status |
 |---|---|---|---|---|---|---|---|
+| P3 | 2 | 2026-12-26 | bug | `pedals::Keeper::work` in `crates/engine` | **The pedals' other foot can stay "not seen yet".** The feet's serials are asked for once, right after the pedals are plugged in. If the feet haven't found each other by then, the Devices page says "Left foot: not seen yet" until the pedals or the service start again, though it has that foot's firmware. Seen on the user's pedals after both were flashed to 1.8.0; it was right after the service's restart. Nothing else is known to go wrong: the pedals are known by the USB serial, and an install copes with a foot that isn't known. Next: ask again with `ask_builds` for as long as the other one is missing, as the keyboard's `Keeper` does, with a test on pretend pedals whose feet meet late | confirmed | open |
 
 ## Inbox
 

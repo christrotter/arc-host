@@ -13,6 +13,8 @@ const editor = { sections: [{ tabs: [{ fields: [{ at: HERE }] }] }] };
 class PretendService {
   keyboard = '';
   asked: Record<string, unknown>[] = [];
+  looks = 0;
+  newer: object | null = null;
   heard: (heard: Heard) => void = () => {};
   /** holds the answers back until it's called */
   letGo: (() => void) | null = null;
@@ -47,6 +49,11 @@ class PretendService {
     listen: async (heard: (heard: Heard) => void) => {
       this.heard = heard;
       heard({ event: 'here', status: this.status() });
+    },
+    lookForUpdate: async () => {
+      this.looks++;
+      if (this.newer instanceof Error) throw this.newer;
+      return this.newer;
     },
   } as unknown as Shell;
 
@@ -262,6 +269,37 @@ test('keycodes have a page of their own, and Undo goes back to it', async () => 
   store.undo();
   await settled();
   assert.deepEqual([text(), store.get().tab], ['t', 'settings']);
+});
+
+test('a newer app is looked for once a day, unless the user has turned that off', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  const { service, store } = await begin();
+  const hours = async (count: number) => {
+    for (let i = 0; i < count; i++) {
+      t.mock.timers.tick(3600_000);
+      service.heard({ event: 'hour' });
+    }
+    await null;
+    await null;
+  };
+  assert.deepEqual([service.looks, store.get().update], [1, { newer: null, look: 'done' }]);
+  service.newer = { version: '0.2.0', notes: '' };
+  service.heard({ event: 'here', status: service.status() });
+  await hours(23);
+  assert.equal(service.looks, 1);
+  await hours(1);
+  assert.deepEqual([service.looks, store.get().update.newer?.version], [2, '0.2.0']);
+  // a failure that nobody asked for isn't told, and what was found stays
+  service.newer = new Error('no network');
+  await hours(24);
+  assert.deepEqual([service.looks, store.get().update.look, store.get().update.newer?.version], [3, 'none yet', '0.2.0']);
+  await store.lookForUpdate();
+  assert.deepEqual(store.get().update.look, { why: 'Error: no network' });
+  store.set({ looksForUpdates: false });
+  await hours(48);
+  assert.equal(service.looks, 4);
+  service.heard({ event: 'showUpdate' });
+  assert.equal(store.get().tab, 'settings');
 });
 
 test('a pedal in its bootloader is on the page of devices, unless an install has words for it', async () => {

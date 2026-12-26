@@ -217,7 +217,8 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
         case "build":
             answer("2026-01-02 03:04:05 (abc1234)")
         case "login":
-            answer("on")
+            // "off" is a Mac where the app is new
+            answer(ProcessInfo.processInfo.environment["ARC_PAGE_LOGIN"] ?? "on")
         case "logs":
             let files = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
             answer(files.map { file -> [String: Any] in

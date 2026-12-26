@@ -4,6 +4,7 @@ description = "The app: a window with the page in app/ui, and an icon in the men
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [[bin]]

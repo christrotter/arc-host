@@ -31,6 +31,8 @@ const SAVED: Duration = Duration::from_secs(20);
 /// WebKit writes what the page keeps, unsaved changes for one, half a second later. The last ones would be lost otherwise.
 const WRITTEN: Duration = Duration::from_millis(700);
 
+const HOUR: Duration = Duration::from_secs(3600);
+
 /// Whether the app is about to end.
 static ENDS: AtomicBool = AtomicBool::new(false);
 
@@ -105,6 +107,10 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
     // the icon's menu too
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "open" => show(app),
+        "update" => {
+            show(app);
+            _ = app.emit("heard", json!({"event": "showUpdate"}));
+        }
         "quit" => quit(app),
         _ => {}
     });
@@ -139,6 +145,16 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
         }
     });
     os::keep_frame(TITLE);
+    // a page that isn't seen may not have a clock of its own
+    thread::spawn({
+        let app = handle.clone();
+        move || {
+            loop {
+                thread::sleep(HOUR);
+                _ = app.emit("heard", json!({"event": "hour"}));
+            }
+        }
+    });
     thread::spawn(move || {
         thread::sleep(LONGEST);
         is_ready(&handle);
@@ -168,6 +184,8 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::reveal,
             commands::build,
             commands::update,
+            commands::look_for_update,
+            commands::get_update,
             commands::login,
             commands::start,
             commands::stop,

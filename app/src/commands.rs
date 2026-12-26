@@ -15,6 +15,7 @@ use tauri::{AppHandle, State};
 
 use crate::logs::{Listed, Part};
 use crate::service::Follower;
+use crate::update::Newer;
 use crate::{TITLE, end, is_ready, logs, menu_bar, service, update, window};
 
 /// An app on this computer.
@@ -135,6 +136,26 @@ pub async fn build() -> Result<Option<String>, String> {
     aside(os::update::build).await
 }
 
+/// Looks for a newer app in the releases. If there's one, the icon's menu has it too.
+#[tauri::command]
+pub async fn look_for_update(app: AppHandle) -> Result<Option<Newer>, String> {
+    let found = aside(update::look).await??;
+    let version = found.as_ref().map(|found| found.version.clone());
+    menu_bar::offer(&app, version.as_deref()).map_err(|why| why.to_string())?;
+    Ok(found)
+}
+
+/// Gets the newer app that was found, puts it in this one's place, and starts the service and the app again.
+#[tauri::command]
+pub async fn get_update(app: AppHandle) -> Result<(), String> {
+    aside(move || {
+        update::install_found()?;
+        end(&app, update::start_again);
+        Ok(())
+    })
+    .await?
+}
+
 /// Lets the user pick a newer app, puts it in this one's place, and starts the service and the app again. Unsaved changes
 /// are kept by the page. It gives whether they picked one.
 #[tauri::command]
@@ -144,7 +165,7 @@ pub async fn update(app: AppHandle) -> Result<bool, String> {
     app.run_on_main_thread(run).map_err(|why| why.to_string())?;
     let install = move || {
         let Some(file) = picked.recv().ok().flatten() else { return Ok(false) };
-        update::install(&file)?;
+        update::install(&file, None)?;
         end(&app, update::start_again);
         Ok(true)
     };

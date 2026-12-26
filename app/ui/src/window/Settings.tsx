@@ -71,7 +71,7 @@ const ALLOWED: Record<Allowed, Condition> = {
 };
 
 /** What needs the user's permission is asked for only here, by a click. */
-function Allowances() {
+export function Allowances() {
   const { store, shell } = useHere();
   const { status } = useStore();
   const [asked, setAsked] = useState(0);
@@ -106,7 +106,7 @@ function Allowances() {
         title="Meeting keys" words="The keys that turn the microphone and the camera on and off in a call"
         more={(
           <Segments
-            label="Meeting keys" options={[{ value: true, title: 'On' }, { value: false, title: 'Off' }]} on={hasKeys}
+            label="Meeting keys" options={ON_OFF} on={hasKeys}
             onPick={(meetingKeys) => store.change({ meetingKeys })}
           />
         )}
@@ -175,7 +175,7 @@ function Builds() {
   );
 }
 
-function Service() {
+export function Service() {
   const { store, shell } = useHere();
   const { service } = useStore();
   const [login, setLogin] = useState<Login | null>(null);
@@ -203,27 +203,73 @@ function Service() {
   );
 }
 
+const ON_OFF = [{ value: true, title: 'On' }, { value: false, title: 'Off' }];
+
+/** Which version this is, and getting a newer one. */
 function Version() {
   const { store, shell } = useHere();
+  const { status, service, update: { newer, look } } = useStore();
   const [build, setBuild] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const [busy, setBusy] = useState<'release' | 'file' | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
   useEffect(() => void shell.build().then(setBuild, () => {}), [shell]);
-  const update = () => {
-    setIsBusy(true);
-    // once it's done, the app ends
-    shell.update().then((isDone) => isDone || setIsBusy(false), (why) => {
-      setIsBusy(false);
-      store.tell(alone(String(why)));
-    });
+  const failed = (why: unknown) => {
+    setBusy(null);
+    setTrouble(alone(String(why)));
   };
+  const begin = (what: 'release' | 'file') => {
+    setBusy(what);
+    setTrouble(null);
+  };
+  // once either is done, the app ends
+  const get = () => {
+    begin('release');
+    shell.getUpdate().catch(failed);
+  };
+  const pick = () => {
+    begin('file');
+    shell.update().then((isPicked) => isPicked || setBusy(null), failed);
+  };
+  const words = look === 'looking' ? 'Looking…' : typeof look === 'object' ? alone(look.why) : look === 'done' ? 'This is the newest version' : '';
   return (
     <Block
-      title="This app" words="An update is a file from the computer where the app was built. Arc Host opens again by itself, with your unsaved changes"
-      more={<Button isSmall disabled={isBusy} onClick={update}>{isBusy ? 'Updating…' : 'Update from a file…'}</Button>}
+      title="This app" words={[status && `Version ${status.version}`, build && `built ${build}`].filter(Boolean).join(', ')}
+      more={<Button isSmall disabled={look === 'looking' || !!busy} onClick={() => void store.lookForUpdate()}>Check for updates</Button>}
     >
+      {newer ? (
+        <section className="install" aria-label="Update">
+          <b>Arc Host {newer.version} is available</b>
+          <Notes text={newer.notes} />
+          <p className="note">Arc Host closes and opens again by itself. What you haven’t saved is kept.</p>
+          <div className="line-up">
+            <Button isSmall look="main-one" disabled={!!busy} onClick={get}>{busy === 'release' ? 'Updating…' : 'Update'}</Button>
+          </div>
+        </section>
+      ) : words && <p className={typeof look === 'object' ? 'bad' : 'note'} role="status">{words}</p>}
+      {trouble && <p className="bad" role="status">{trouble}</p>}
       <ul className="rows">
-        <li><span className="note">{build ? `Built ${build}` : 'Not an installed one'}</span></li>
+        {service === 'here' && (
+          <li>
+            <span className="what">Look for updates</span>
+            <Segments
+              label="Look for updates" options={ON_OFF} on={store.settings().looksForUpdates !== false}
+              onPick={(looksForUpdates) => store.set({ looksForUpdates })}
+            />
+            <span className="note">Once a day, on GitHub. Nothing is installed by itself</span>
+          </li>
+        )}
+        <li>
+          <span className="what">Another version</span>
+          <span className="note">An older one, or one that isn’t on GitHub</span>
+          <Button isSmall disabled={!!busy} onClick={pick}>{busy === 'file' ? 'Updating…' : 'Update from a file…'}</Button>
+        </li>
       </ul>
     </Block>
   );
+}
+
+/** What's new, as the release has it: a list, and lines between. */
+function Notes({ text }: { text: string }) {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  return <div className="notes">{lines.map((line, i) => <p key={i}>{line.replace(/^#+ /, '').replace(/^[-*] /, '• ')}</p>)}</div>;
 }

@@ -124,6 +124,8 @@ export interface AppSettings {
   colours?: Value[];
   /** haptics that were picked, the last first */
   haptics?: string[];
+  /** whether to look for a newer app each day. It does if this isn't there */
+  looksForUpdates?: boolean;
 }
 
 export interface Status {

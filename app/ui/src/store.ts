@@ -2,7 +2,7 @@
 // that list, with the ones before it for Undo, and asks for one page after another.
 
 import { share } from './share.ts';
-import { Failed, type Heard, type Shell } from './shell.ts';
+import { Failed, type Heard, type Newer, type Shell } from './shell.ts';
 import type { About, AppSettings, At, Board, Change, Edit, Look, Match, Open, Status } from './types.ts';
 import { alone } from './words.ts';
 
@@ -66,6 +66,8 @@ export interface State {
   progress: number;
   /** the same for the half that the keyboard writes during an install */
   written: number;
+  /** a newer app, and how the last look for one went */
+  update: { newer: Newer | null; look: 'none yet' | 'looking' | 'done' | { why: string } };
   /** something to tell the user until they've seen it */
   notice: { text: string; isBad: boolean } | null;
 }
@@ -84,6 +86,7 @@ interface Wanted {
 }
 
 const MOST_STEPS = 200;
+const DAY = 24 * 3600 * 1000;
 /** How many lines of a build are kept, as the service does. */
 const MOST_LINES = 200;
 
@@ -121,7 +124,7 @@ export class Store {
   #state: State = {
     service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, keycode: null, device: null,
     page: null, trouble: null, wrong: null, about: null, told: 0, canUndo: false, canRedo: false, isSaving: false,
-    progress: 0, written: 0, notice: null,
+    progress: 0, written: 0, notice: null, update: { newer: null, look: 'none yet' },
   };
   #listeners = new Set<() => void>();
   #desks = new Map<string, Desk>();
@@ -135,6 +138,8 @@ export class Store {
   /** the board that `about` is for, and whether it could have changed */
   #about: { board: string; isStale: boolean } | null = null;
   #isAskingAbout = false;
+  /** when a newer app was last looked for */
+  #lookedAt = -Infinity;
 
   constructor(shell: Shell, keep: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = null) {
     this.#shell = shell;
@@ -162,6 +167,13 @@ export class Store {
         this.#set({ service: 'here' });
         this.#useStatus(heard.status as Status);
         this.#refresh();
+        this.#lookDaily();
+        return;
+      case 'hour':
+        this.#lookDaily();
+        return;
+      case 'showUpdate':
+        this.openTab('settings');
         return;
       case 'gone':
         this.#set({ service: 'gone', isSaving: false });
@@ -530,6 +542,24 @@ export class Store {
   settings = (): AppSettings => this.#state.status?.settings.app ?? {};
 
   set = (some: Partial<AppSettings>) => this.change({ app: { ...this.settings(), ...some } });
+
+  /** Looks for a newer app. The user is told of a failure only if they've asked for it. */
+  lookForUpdate = async (isAsked = true) => {
+    const { newer, look } = this.#state.update;
+    if (look === 'looking') return;
+    this.#lookedAt = Date.now();
+    this.#set({ update: { newer, look: 'looking' } });
+    try {
+      this.#set({ update: { newer: await this.#shell.lookForUpdate(), look: 'done' } });
+    } catch (why) {
+      this.#set({ update: { newer, look: isAsked ? { why: String(why) } : 'none yet' } });
+    }
+  };
+
+  #lookDaily() {
+    const looks = this.#state.status && this.settings().looksForUpdates !== false;
+    if (looks && Date.now() - this.#lookedAt >= DAY) void this.lookForUpdate(false);
+  }
 
   /** The service's, for this computer. */
   change = (change: Partial<Status['settings']>) => {

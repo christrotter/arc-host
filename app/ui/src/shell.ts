@@ -28,6 +28,13 @@ export interface Log {
   changed: number;
 }
 
+/** A newer app. */
+export interface Newer {
+  version: string;
+  /** what's new in it, as Markdown with no more than a list */
+  notes: string;
+}
+
 /** Something that the service said by itself, or the window. */
 export type Heard = { event: string } & Record<string, unknown>;
 
@@ -36,7 +43,8 @@ export interface Shell {
   ask<T>(request: { do: string } & Record<string, unknown>): Promise<T>;
   /**
    * Tells what the service says from now on. The first is `here` with how things are, and again each time that the
-   * service is back after a `gone`. The window's own is `opened`.
+   * service is back after a `gone`. The window's own are `opened`, `hour`, each time that one has gone by, and
+   * `showUpdate`.
    */
   listen(heard: (heard: Heard) => void): Promise<void>;
   /** The apps that run and have windows. */
@@ -55,6 +63,10 @@ export interface Shell {
   reveal(path: string): Promise<void>;
   /** When this app was built, and from what. Null if it isn't an installed one. */
   build(): Promise<string | null>;
+  /** Looks for a newer app in the releases. Null if there's none. */
+  lookForUpdate(): Promise<Newer | null>;
+  /** Installs the one that was found. The app ends then and the new one opens. */
+  getUpdate(): Promise<void>;
   /** Lets the user pick a newer app. The app ends then and the new one opens. False if they don't. */
   update(): Promise<boolean>;
   /** Whether the service runs, now and after each login. */
@@ -100,6 +112,8 @@ export function tauriShell(): Shell {
     reveal: (path) => call('reveal', { path }),
     build: () => call('build'),
     update: () => call('update'),
+    lookForUpdate: () => call('look_for_update'),
+    getUpdate: () => call('get_update'),
     login: () => call('login'),
     start: () => call('start'),
     stop: () => call('stop'),

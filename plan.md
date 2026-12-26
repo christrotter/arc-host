@@ -235,13 +235,15 @@ An installable app with the service, start at login, and updates. The second Mac
 
 Built (2026-12-25), and described in `docs/app.md`, "On another Mac":
 
-- **The package is a signed zip, made on the build computer,** as with firmware. It isn't notarised, as the user's certificate can't do that, so each Mac has to allow it once.
+- **The app comes from releases on GitHub** (the user, 2026-12-26), and looks for newer ones by itself. They're built and signed on the user's Mac by `tools/release.sh`, while GitHub only runs the tests. `docs/releases.md` has all of it.
+- **It isn't notarised yet:** that takes a paid Apple account, which the user will get later. Until then each Mac has to allow the app once. `docs/releases.md` has the steps for the change.
+- **The first time it's opened** it shows what to turn on.
 - **"Update from a file…" on the Settings page** takes only an app with the same signature.
 - **The icon comes at login,** without the window, whenever the service does.
 
-An update of a copy of the app is tested with real signed builds. The button from end to end, the login and the second Mac are for the user (M24-M27 in `docs/testing/macos.md`).
+An update of a copy of the app is tested with real signed builds. The button from end to end, the login and the second Mac are for the user (M24-M27 and M29-M31 in `docs/testing/macos.md`).
 
-Left:
+Left: the first release from `main`, which has to have this branch by then, and:
 
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).

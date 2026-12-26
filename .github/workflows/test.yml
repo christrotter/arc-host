@@ -1,0 +1,27 @@
+# Every check that needs no board, after each push. Releases aren't made here: tools/release.sh does that on the Mac that
+# has the certificate.
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt && rustup default 1.100.0
+      - run: tools/test.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: target/test-logs

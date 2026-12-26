@@ -17,7 +17,7 @@ export const TABS: { value: TabName; title: string }[] = [
 /** The bar that the window is moved by. */
 export function Top() {
   const state = useStore();
-  const { status, board, service, tab } = state;
+  const { status, board, service, tab, update } = state;
   const { shell, store } = useHere();
   const { words, kind } = stateOf(status?.boards.find(({ id }) => id === board?.id), state);
   useEffect(() => void shell.state(words, kind), [shell, words, kind]);
@@ -31,6 +31,7 @@ export function Top() {
         {service === 'gone' && (
           <Button isSmall onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start it</Button>
         )}
+        {update.newer && <Button isSmall onClick={() => store.openTab('settings')}>Update to {update.newer.version}</Button>}
       </span>
       <Segments isTabs label="Pages" options={TABS} on={tab} onPick={store.openTab} />
       <span className="grow" data-tauri-drag-region />

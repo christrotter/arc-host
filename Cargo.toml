@@ -8,6 +8,8 @@ default-members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+# where the app looks for newer ones, in its releases
+repository = "https://github.com/christrotter/arc-host"
 publish = false
 
 [workspace.dependencies]

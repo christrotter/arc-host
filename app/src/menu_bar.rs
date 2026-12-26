@@ -1,9 +1,9 @@
 //! The icon in the menu bar. A click on it shows the window or hides it, and one with the other button has a menu.
 
 use tauri::image::Image;
-use tauri::menu::MenuBuilder;
+use tauri::menu::{Menu, MenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, include_image};
+use tauri::{AppHandle, Wry, include_image};
 
 use crate::{TITLE, hide, show, window};
 
@@ -14,16 +14,24 @@ const FINE: Image = include_image!("icons/menu.png");
 const EMPTY: Image = include_image!("icons/menu-empty.png");
 const TROUBLE: Image = include_image!("icons/menu-trouble.png");
 
+fn menu(app: &AppHandle, newer: Option<&str>) -> tauri::Result<Menu<Wry>> {
+    let mut menu = MenuBuilder::new(app).text("open", format!("Open {TITLE}"));
+    if let Some(version) = newer {
+        menu = menu.text("update", format!("Update to {version}…"));
+    }
+    menu.separator().text("quit", format!("Quit {TITLE}")).build()
+}
+
+/// Has the newer app's version in the menu, if there's one.
+pub fn offer(app: &AppHandle, newer: Option<&str>) -> tauri::Result<()> {
+    app.tray_by_id(ID).map_or(Ok(()), |icon| icon.set_menu(Some(menu(app, newer)?)))
+}
+
 pub fn add(app: &AppHandle) -> tauri::Result<()> {
-    let menu = MenuBuilder::new(app)
-        .text("open", format!("Open {TITLE}"))
-        .separator()
-        .text("quit", format!("Quit {TITLE}"))
-        .build()?;
     TrayIconBuilder::with_id(ID)
         .icon_templated(EMPTY)
         .tooltip(TITLE)
-        .menu(&menu)
+        .menu(&menu(app, None)?)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|icon, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {

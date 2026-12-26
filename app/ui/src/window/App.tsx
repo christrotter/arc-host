@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
@@ -12,6 +12,7 @@ import { KeycodeList, KeycodePage } from './Keycodes.tsx';
 import { Layers } from './Layers.tsx';
 import { SettingsPage } from './Settings.tsx';
 import { TABS, Top } from './Top.tsx';
+import { Welcome } from './Welcome.tsx';
 import { type Worn, useTheme } from './useTheme.ts';
 
 export function App() {
@@ -19,6 +20,9 @@ export function App() {
   const state = useStore();
   const worn = useTheme();
   useKeys();
+  // it's off only before the first time, or once the user has turned it off
+  const [isNew, setIsNew] = useState(false);
+  useEffect(() => void shell.login().then((login) => setIsNew(login === 'off'), () => {}), [shell]);
   // a page that's on the way comes at once
   const isReady = !!worn && !(!state.page && isOnTheWay(state));
   useEffect(() => {
@@ -29,7 +33,7 @@ export function App() {
   return (
     <div className="window">
       <Top />
-      <Shown tab={state.tab} state={state} worn={worn} />
+      {isNew && state.tab === 'keyboard' ? <Welcome onDone={() => setIsNew(false)} /> : <Shown tab={state.tab} state={state} worn={worn} />}
       <Foot />
     </div>
   );

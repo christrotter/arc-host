@@ -6,9 +6,10 @@ You need macOS 13 or later.
 
 ## Install it
 
-If somebody gave you a file whose name starts with `Arc-Host-`, do M24, then M3, and turn it on as M24 says. Otherwise build it: this needs [Homebrew](https://brew.sh), and Xcode for the certificate.
+Get it from [the releases](https://github.com/christrotter/arc-host/releases) with M24, if there's one and your Mac has Apple silicon. Then do M3. Otherwise build it: this needs [Homebrew](https://brew.sh), and Xcode for the certificate.
 
-- [ ] **M24. From a file.** Only on a Mac with Apple silicon. Open the file in Finder, move Arc Host to the Applications folder in your home folder, and open it. If macOS says that it wasn't opened, go to System Settings > Privacy & Security, scroll down and click "Open Anyway". In Arc Host, go to the Settings page and click "Turn it on": within a few seconds it says "It runs, and starts when you log in". Skip M1, M2 and M4.
+- [ ] **M24. From a release.** Download the newest `.dmg` and open it. Drag Arc Host to Applications, and open it from there. If macOS says that it wasn't opened, go to System Settings > Privacy & Security, scroll down and click "Open Anyway". It says "Welcome to Arc Host". Under "In the background" click "Turn it on": within a few seconds it says "It runs, and starts when you log in". Skip M1, M2 and M4.
+- [ ] **M29. Not from the disk image.** Only with M24, before you drag it. Open Arc Host right in the disk image's window and click "Turn it on". The bottom of the window says to move it to the Applications folder first. Quit it, and go on with M24.
 - [ ] **M1. Get a certificate, once.** macOS ties what you allow to it. In Xcode's settings, add your Apple account, then under its certificates add "Apple Development". A free account will do. `security find-identity -v -p codesigning` then lists it.
 - [ ] **M2. Build it.** In Terminal:
 
@@ -62,9 +63,11 @@ macOS should ask for something only right after you do the step here.
 
 - [ ] **M23. Off and on.** On the Settings page, under "In the background", click "Turn it off". It says "It's off", and layers for apps no longer come. Click "Turn it on": within a few seconds it says "It runs, and starts when you log in".
 
-- [ ] **M25. Update it from a file.** Only if you installed it from one, and were given a newer one. Change a key and don't save. On the Settings page, next to "This app", click "Update from a file…" and pick the new file. Arc Host closes and opens again by itself, "Built …" shows the newer time, and your change is still there, unsaved. macOS doesn't ask for anything again.
-- [ ] **M26. The wrong file.** Click "Update from a file…" and pick any other file. The bottom left says that it isn't an Arc Host update, and nothing changes.
+- [ ] **M25. Update it from a file.** Only if you have a newer `.zip` of it. Change a key and don't save. On the Settings page, under "This app", click "Update from a file…" and pick the new file. Arc Host closes and opens again by itself, the time next to "This app" is newer, and your change is still there, unsaved. macOS doesn't ask for anything again.
+- [ ] **M26. The wrong file.** Click "Update from a file…" and pick any other file. It says that it isn't an Arc Host update, and nothing changes.
 - [ ] **M28. Two keyboards, off and on.** Only with two keyboards. Plug both in and run `arc pick none` in Terminal. `arc status` says "in use" for one of them. Do M23 three times: after each, the same one is in use.
+- [ ] **M30. Look for an update.** On the Settings page, under "This app", click "Check for updates". It says "This is the newest version", or that a newer one is available. Turn Wi-Fi off and click it again: it says that it couldn't look. Turn Wi-Fi on again.
+- [ ] **M31. Get an update.** Only if there's a newer one. The top of the window says "Update to …", and so does the menu of the icon. Change a key and don't save. Click either, then "Update" on the Settings page. Arc Host closes and opens again by itself, with the new version next to "This app" and your change still there, unsaved. macOS doesn't ask for anything again.
 - [ ] **M27. The icon after a restart.** Restart the Mac and log in. The icon is in the menu bar, and no window opens. A click on the icon shows the window.
 
 ## Going back

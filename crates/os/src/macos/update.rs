@@ -23,9 +23,32 @@ fn own_app() -> Option<PathBuf> {
     (app.extension()? == "app").then(|| app.into())
 }
 
-/// macOS runs an app that was downloaded and never moved from a place of its own, which is gone later.
+/// Whether the app is somewhere that's gone later: on the disk image that it came on, or where macOS puts one that was
+/// downloaded and never moved.
 pub fn is_unmoved() -> bool {
-    own_app().is_some_and(|app| app.components().any(|part| part.as_os_str() == "AppTranslocation"))
+    own_app().is_some_and(|app| is_passing(&app))
+}
+
+fn is_passing(app: &Path) -> bool {
+    app.starts_with("/Volumes") || app.components().any(|part| part.as_os_str() == "AppTranslocation")
+}
+
+/// Gets what's at an address, into a file if there's one to put it in. It takes no longer than this many seconds.
+pub fn fetch(address: &str, most: u32, to: Option<&Path>) -> Result<Vec<u8>, String> {
+    let mut curl = Command::new("/usr/bin/curl");
+    // not what's in the user's own settings for it, and nothing about them or their computer
+    curl.args(["--disable", "--silent", "--show-error", "--fail", "--location", "--user-agent", "arc-host"]);
+    curl.args(["--max-time", &most.to_string()]);
+    if let Some(to) = to {
+        curl.arg("--output").arg(to);
+    }
+    let done = curl.args(["--", address]).output().map_err(|why| why.to_string())?;
+    if done.status.success() {
+        return Ok(done.stdout);
+    }
+    let why = String::from_utf8_lossy(&done.stderr);
+    // it begins with `curl: (6) `
+    Err(why.trim().split_once(") ").map_or(why.trim(), |(_, why)| why).into())
 }
 
 /// When this app was built, and from what. Each build has another, so two of them can be told apart.
@@ -36,8 +59,13 @@ pub fn build() -> Option<String> {
 }
 
 fn build_of(app: &Path) -> Option<String> {
+    about(app, "ArcBuild")
+}
+
+/// What an app's `Info.plist` says.
+fn about(app: &Path, key: &str) -> Option<String> {
     let plist = app.join("Contents/Info.plist");
-    run(Command::new("/usr/bin/plutil").args(["-extract", "ArcBuild", "raw", "-o", "-"]).arg(plist)).ok()
+    run(Command::new("/usr/bin/plutil").args(["-extract", key, "raw", "-o", "-"]).arg(plist)).ok()
 }
 
 /// What it says, or what it says went wrong.
@@ -48,17 +76,17 @@ fn run(command: &mut Command) -> Result<String, String> {
 }
 
 /// Puts the app in this file, as `tools/bundle-macos.sh package` makes it, in this one's place. This one runs on until it's
-/// started again. It gives the new one's build.
-pub fn install(file: &Path) -> Result<String, String> {
-    replace(&own_app().ok_or("this program isn't in an app")?, file)
+/// started again. It gives the new one's build. With a version, the app has to be that one.
+pub fn install(file: &Path, version: Option<&str>) -> Result<String, String> {
+    replace(&own_app().ok_or("this program isn't in an app")?, file, version)
 }
 
-fn replace(installed: &Path, file: &Path) -> Result<String, String> {
+fn replace(installed: &Path, file: &Path, version: Option<&str>) -> Result<String, String> {
     // next to it, as only a rename on the same disk is done all at once
     let aside = installed.with_file_name(format!(".arc-host-update-{}", process::id()));
     let failed = |why: std::io::Error| format!("couldn't write next to {}: {why}", installed.display());
     fs::create_dir(&aside).map_err(failed)?;
-    let done = replace_with(installed, file, &aside);
+    let done = replace_with(installed, file, version, &aside);
     // the old app is in it now, unless something went wrong and it couldn't even be put back
     if installed.join("Contents").exists() {
         _ = fs::remove_dir_all(&aside);
@@ -66,7 +94,7 @@ fn replace(installed: &Path, file: &Path) -> Result<String, String> {
     done
 }
 
-fn replace_with(installed: &Path, file: &Path, aside: &Path) -> Result<String, String> {
+fn replace_with(installed: &Path, file: &Path, version: Option<&str>, aside: &Path) -> Result<String, String> {
     // the user has picked it, so this program may read it, but maybe not one that it starts
     let zip = aside.join("update.zip");
     fs::copy(file, &zip).map_err(|why| format!("couldn't read the file: {why}"))?;
@@ -75,6 +103,9 @@ fn replace_with(installed: &Path, file: &Path, aside: &Path) -> Result<String, S
     run(Command::new("/usr/bin/ditto").args(["-x", "-k"]).args([&zip, &unpacked])).map_err(|_| isnt_one)?;
     let new = unpacked.join(NAME);
     let build = build_of(&new).ok_or(isnt_one)?;
+    if version.is_some() && about(&new, "CFBundleShortVersionString").as_deref() != version {
+        return Err("it isn't the version that it was said to be, so it wasn't installed".into());
+    }
 
     // What macOS goes by to tell whether it's the same app. What the user has allowed lasts only then, and nobody else can
     // sign one like it.
@@ -148,6 +179,7 @@ mod tests {
             let plist = format!(
                 "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>arc</string>\
                  <key>CFBundleIdentifier</key><string>test.arc</string>\
+                 <key>CFBundleShortVersionString</key><string>1.2.0</string>\
                  <key>ArcBuild</key><string>{build}</string></dict></plist>"
             );
             fs::write(app.join("Contents/Info.plist"), plist).unwrap();
@@ -173,9 +205,32 @@ mod tests {
         let folder = Folder::new("same");
         let (app, zip) = folder.app("one", "build 1");
         // without a certificate macOS takes only the very same files for the same app
-        assert_eq!(replace(&app, &zip).as_deref(), Ok("build 1"));
+        assert_eq!(replace(&app, &zip, None).as_deref(), Ok("build 1"));
+        assert_eq!(replace(&app, &zip, Some("1.2.0")).as_deref(), Ok("build 1"));
+        assert!(replace(&app, &zip, Some("1.3.0")).unwrap_err().contains("isn't the version"));
         assert_eq!(build_of(&app).as_deref(), Some("build 1"));
         assert!(folder.is_clean("one"));
+    }
+
+    #[test]
+    fn where_an_app_can_stay() {
+        assert!(is_passing(Path::new("/Volumes/Arc Host/Arc Host.app")));
+        assert!(is_passing(Path::new("/private/var/folders/x/AppTranslocation/1-2/d/Arc Host.app")));
+        assert!(!is_passing(Path::new("/Applications/Arc Host.app")));
+        assert!(!is_passing(Path::new("/Users/someone/Applications/Arc Host.app")));
+    }
+
+    #[test]
+    fn what_is_fetched() {
+        let folder = Folder::new("fetch");
+        let (from, to) = (folder.0.join("from"), folder.0.join("to"));
+        fs::write(&from, "text").unwrap();
+        let address = format!("file://{}", from.display());
+        assert_eq!(fetch(&address, 5, None).as_deref(), Ok(&b"text"[..]));
+        assert_eq!(fetch(&address, 5, Some(&to)).as_deref(), Ok(&b""[..]));
+        assert_eq!(fs::read(&to).unwrap(), b"text");
+        let why = fetch(&format!("{address}-none"), 5, None).unwrap_err();
+        assert!(!why.is_empty() && !why.starts_with("curl"), "{why}");
     }
 
     #[test]
@@ -186,11 +241,11 @@ mod tests {
         let text = folder.0.join("text.zip");
         fs::write(&text, "not a zip").unwrap();
         for (file, why) in [(&other, "signed by somebody else"), (&text, "isn't an Arc Host update")] {
-            assert!(replace(&app, file).unwrap_err().contains(why));
+            assert!(replace(&app, file, None).unwrap_err().contains(why));
             assert_eq!(build_of(&app).as_deref(), Some("build 1"));
             assert!(folder.is_clean("one"));
         }
-        assert!(replace(&app, &folder.0.join("none.zip")).unwrap_err().contains("couldn't read the file"));
+        assert!(replace(&app, &folder.0.join("none.zip"), None).unwrap_err().contains("couldn't read the file"));
     }
 
     /// `ARC_UPDATE_APP` is a copy of the signed app, and `ARC_UPDATE` a package signed by the same certificate.
@@ -200,7 +255,7 @@ mod tests {
         let [app, zip] = ["ARC_UPDATE_APP", "ARC_UPDATE"].map(|name| PathBuf::from(env::var(name).unwrap()));
         let before = build_of(&app);
         let folder = fs::metadata(&app).unwrap().ino();
-        let build = replace(&app, &zip).unwrap();
+        let build = replace(&app, &zip, None).unwrap();
         assert_ne!(before.as_ref(), Some(&build));
         assert_eq!(build_of(&app), Some(build));
         assert_eq!(fs::metadata(&app).unwrap().ino(), folder, "it's the same folder for macOS");

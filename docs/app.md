@@ -91,10 +91,11 @@ A plain `cargo build` or `cargo test` leaves the app out, as it takes long to bu
 
 ## On another Mac
 
-`tools/bundle-macos.sh package` makes `target/bundle/Arc-Host-….zip`: the signed app and nothing else. The other Mac needs no repo, no tools and no certificate, only the same kind of processor (`arm64` for Apple silicon).
+A release on GitHub has the app for it (`releases.md`), and `tools/bundle-macos.sh package` makes the same two files in `target/bundle`. The other Mac needs no repo, no tools and no certificate, only the same kind of processor (`arm64` for Apple silicon).
 
-- **The first time by hand:** unpack it, move the app to `~/Applications`, open it, and click "Turn it on" on the Settings page. A copy that came over the internet or AirDrop has to be allowed once, in System Settings under Privacy & Security, "Open Anyway", as Apple hasn't notarised it. That takes a paid account.
-- **Then from the app:** Settings, "Update from a file…". It takes only an app that's signed by the same certificate, whole, and that runs on this Mac. What's in the app's folder is replaced by renames, then the service and the app start again. Not while firmware is installed or built. An older build is fine too, which is the way back.
+- **The first time,** from the `.dmg`: drag the app to Applications and open it. It has to be allowed once, in System Settings under Privacy & Security, "Open Anyway", as Apple hasn't notarised it. That takes a paid account.
+- **It then says what to turn on** (`Welcome.tsx`), for as long as the service is off. It won't turn on from the disk image or from where it was downloaded, as macOS would look for the service there later.
+- **Then from the app:** Settings, "Update" for a release, or "Update from a file…" with a `.zip`. It takes only an app that's signed by the same certificate, whole, and that runs on this Mac. What's in the app's folder is replaced by renames, then the service and the app start again. Not while firmware is installed or built. An older build is fine too, which is the way back.
 - **If somebody puts a newer app there by hand,** the service is still the old one. The app sees that when it's opened, by the build that each says it's from (`ArcBuild` in `Info.plist`), and starts the service again.
 - **The app that `install` replaces is kept as `target/bundle/replaced.zip`,** which "Update from a file…" takes too.
 - **The app's folder itself is never moved,** only what's in it. macOS follows that folder. On 2026-12-26 it was moved to `target/bundle`, and macOS started the old service from there, then none once it was deleted. The script and the app turn the service off and on if it doesn't come up, and the script checks which build runs.

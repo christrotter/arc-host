@@ -32,6 +32,7 @@ Added with `/idea`, not sorted yet.
 | idea | a skills repo of my own for the Claude skills now in `~/.claude/skills/` (`idea`, `commit-improvements`, `log-triage`, `ok-whats-next`, moved out of qmk-hid-host 2026-12-22, which left them without version control) | the user | 2026-12-22 |
 | improvement | idea improve the drv2605 haptic diagnostics, akin to this gist: https://gist.github.com/drashna/87670b5f2953c8899a2bc41886cfda78 ; today we know that there is a haptic fail on self-test...but not what failure was logged | the user, `/idea` | 2026-12-24 |
 | improvement | we should have any onboard chip that provides diagnostics (e.g. haptic) to log all available diagnostic output. e.g. today 'fail - no answer' is not very useful info, need the whole message. that should be logged. | the user, `/idea` | 2026-12-26 |
+| improvement | logging should have tagging where relevant, e.g. 'haptic' should be something I can search on. so perhaps tags by function? | the user, `/idea` | 2026-12-26 |
 
 ## Ideas
 

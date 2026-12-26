@@ -37,6 +37,7 @@ Added with `/idea`, not sorted yet.
 | improvement | logging should have tags you can turn on and off, at two levels to start. first, the standard log levels (we lost this during the transition - it was error/warn/info/debug (red/yellow/green/blue) buttons, with the default as error/warn already selected. the second level is tags, with the default of 'all' selected. when you click another tag, only that tag shows up. when you click subsequent tags any clicked tags stay selected. when you click 'all' again it deselects the tags and selects 'all'. the idea here is that you should be able to rapidly filter on a category of logging to speed troubleshooting. | the user, `/idea` | 2026-12-26 |
 | improvement | we also lost the build log retention rules config in the settings page. | the user, `/idea` | 2026-12-26 |
 | improvement | the pipeline steps should be well laid out and described clearly, showing progress clearly and visibly. it should be based on good devex practices both for humans and agents alike. | the user, `/idea` | 2026-12-26 |
+| improvement | the 'syncing...' displayed in the UI should be a progress bar instead. (i believe 'flashing' has a progress bar and % - the keyboard UI should be a progress bar only; % can be a host-side thing) | the user, `/idea` | 2026-12-26 |
 
 ## Ideas
 

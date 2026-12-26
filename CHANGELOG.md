@@ -2,6 +2,12 @@
 
 Each version of the app, the newest first. `tools/release.sh` puts a version's part on its release, and the app shows it before an update. So it's written for the people who use the app: a line for each thing that they'd notice.
 
+## 0.3.0
+
+- The Logs page has buttons for "Error", "Warn", "Info" and "Debug", and for what a line is about, such as layers, firmware or WLED. It starts with only errors and warnings.
+- Earlier firmware builds stay in the logs. Before, each new one replaced the last.
+- Settings, "Logs", has how many files are kept, how big they get, extra debug lines, and "Clear logs…".
+
 ## 0.2.0
 
 - Arc Host looks for updates once a day, and installs one with a click. Settings, "This app", has it.

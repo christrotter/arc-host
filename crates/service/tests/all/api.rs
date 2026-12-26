@@ -226,6 +226,9 @@ fn what_a_keyboard_prints_is_logged() {
     wait_until("the test when it starts", || machine.has_logged("run 0") == 2);
     bench.keyboard(keyboard, |keyboard| keyboard.self_test(1, Some("no answer")));
     print("Raw-hid: received unexpected type: 44 ");
+    print("chip: left haptic: no answer, i2c timed out: FAULT");
+    print("chip: right ball: id 0x42, inverse 0xBD, revision 0x01, its firmware 0x04, qmk's init 0");
+    print("chip: right flash: id 0xEF4018, boot test 2 (2 is right), a sector erased in 45 ms");
     print("Layer changed to: 1024");
     print("matrix scan frequency: 3150");
     print("Raw-hid: Send WLED layer data: 240 34 5 1 rgb 126 0 255");
@@ -244,6 +247,9 @@ fn what_a_keyboard_prints_is_logged() {
         ("run 1: BALL ok, HAPTIC ok", "info", json!(["boards", "haptic"])),
         ("HAPTIC FAIL no answer", "error", json!(["boards", "haptic"])),
         ("unexpected type: 44", "warning", json!(["boards"])),
+        ("chip: left haptic", "warning", json!(["boards", "haptic"])),
+        ("chip: right ball", "info", json!(["boards", "trackball"])),
+        ("chip: right flash", "info", json!(["boards", "storage"])),
         ("something new", "debug", json!(["boards"])),
     ] {
         let line = line(text);

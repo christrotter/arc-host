@@ -78,6 +78,9 @@ pub enum Tag {
     Boards,
     Pedals,
     Haptic,
+    Trackball,
+    /// the chip with a board's files
+    Storage,
     Wled,
     Meetings,
     Firmware,

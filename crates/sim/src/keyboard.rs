@@ -439,6 +439,13 @@ impl Keyboard {
         self.print(&format!(
             "selftest: {other}, run {run}: BALL ok, HAPTIC {haptic}, LINK ok, KEYS ok, FLASH ok: {all}"
         ));
+        if self.firmware.version >= [6, 2, 0] {
+            let of_haptic = match fails {
+                Some(_) => "no answer, i2c timed out: FAULT",
+                None => "status 0xE0, id 7 (7 is right), over-current no, too hot no, last calibration ok",
+            };
+            self.print(&format!("chip: {other} haptic: {of_haptic}"));
+        }
     }
 
     fn print_layers(&mut self) {

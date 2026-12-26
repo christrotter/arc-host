@@ -108,13 +108,14 @@ Times are UTC. A log that reaches 5 MB gets a number, and of 10 files the oldest
 A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it's about one, a `text`, and fields of its own:
 
 - **Levels:** `error` is something that failed, `warning` is something that isn't as it should be but goes on or may come right by itself, `info` is what normally happens, and `debug` is only for finding a fault.
-- **Tags** say what it's about: `layers`, `saving`, `boards`, `pedals`, `haptic`, `wled`, `meetings`, `firmware`, `build`, `service`, `app`. A new one is added to `Tag` in `crates/engine/src/desk.rs` and named in `crates/service/src/log.rs`. The app lists what it finds in the log.
+- **Tags** say what it's about: `layers`, `saving`, `boards`, `pedals`, `haptic`, `trackball`, `storage`, `wled`, `meetings`, `firmware`, `build`, `service`, `app`. A new one is added to `Tag` in `crates/engine/src/desk.rs` and named in `crates/service/src/log.rs`. The app lists what it finds in the log.
 - **App layers going to a board are `debug`,** and always there: they're most of the lines, but a day of them is about 160 KB.
 - **What a keyboard prints is there too,** with `isPrinted`: the text that `qmk console` shows, from every keyboard that's plugged in. `crates/wire/src/console.rs` knows the lines, and `log_printed` in `crates/service/src/hub.rs` gives them their levels:
 
   | The line | Level | Tags |
   |---|---|---|
   | `selftest: …` with a failure / all ok | `error` / `info` | `boards`, `haptic` |
+  | `chip: …`, from firmware 6.2: what the haptic driver, the trackball's sensor and the flash chip of each half say. One that ends in `FAULT` / any other | `warning` / `info` | `boards`, and `haptic`, `trackball` or `storage` |
   | `inputtest: …`: a possible short or a switch on the wrong side / started, ended, a half is done / one more key | `warning` / `info` / `debug` | `boards` |
   | `Raw-hid: received unexpected type …`, and the bytes after it | `warning` | `boards` |
   | `Layer changed to: …`, only with `debug` on `keyboard` or `all` | `debug` | `layers` |

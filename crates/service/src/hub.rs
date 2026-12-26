@@ -9,7 +9,7 @@ use std::{mem, thread};
 use engine::{Event, Level, Tag, Tags};
 use model::Front;
 use serde_json::json;
-use wire::console::{InputTest, Printed};
+use wire::console::{Chip, InputTest, Printed};
 use wire::ident::Product;
 use wire::signals::{Meeting, Signal};
 
@@ -255,6 +255,14 @@ impl Parts {
             // a self-test tests the haptic chip too
             Printed::SelfTest { has_failed: true } => (Level::Error, &[Tag::Boards, Tag::Haptic]),
             Printed::SelfTest { has_failed: false } => (Level::Info, &[Tag::Boards, Tag::Haptic]),
+            Printed::Chip { chip, has_failed } => {
+                let tags: Tags = match chip {
+                    Chip::Haptic => &[Tag::Boards, Tag::Haptic],
+                    Chip::Ball => &[Tag::Boards, Tag::Trackball],
+                    Chip::Flash => &[Tag::Boards, Tag::Storage],
+                };
+                (if has_failed { Level::Warning } else { Level::Info }, tags)
+            }
             Printed::InputTest(InputTest::Fault) | Printed::Refused => (Level::Warning, &[Tag::Boards]),
             Printed::InputTest(InputTest::Step) => (Level::Info, &[Tag::Boards]),
             // that's one or more each time that a layer goes on or off, and one each second

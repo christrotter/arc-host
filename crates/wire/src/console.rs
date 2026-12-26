@@ -12,6 +12,11 @@ pub enum Printed {
     SelfTest {
         has_failed: bool,
     },
+    /// what one of a half's chips says about itself, from firmware 6.2
+    Chip {
+        chip: Chip,
+        has_failed: bool,
+    },
     /// the test of every key, encoder and ball, as in its `input_test.c`
     InputTest(InputTest),
     /// it didn't know what to do with a packet
@@ -23,6 +28,16 @@ pub enum Printed {
     /// how often it scanned its keys in the last second. It says so every second
     Scans,
     Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chip {
+    /// the one that drives the haptic motor
+    Haptic,
+    /// a trackball's sensor
+    Ball,
+    /// where the files are
+    Flash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +87,16 @@ impl Printed {
         }
         Some(match line.split_once(": ") {
             Some(("selftest", rest)) => Printed::SelfTest { has_failed: rest.ends_with(" FAILED") },
+            Some(("chip", rest)) => {
+                let of_half = rest.split_once(": ").and_then(|(which, _)| which.split_once(' '));
+                let chip = match of_half.map(|(_, chip)| chip) {
+                    Some("haptic") => Chip::Haptic,
+                    Some("ball") => Chip::Ball,
+                    Some("flash") => Chip::Flash,
+                    _ => return Some(Printed::Other),
+                };
+                Printed::Chip { chip, has_failed: rest.ends_with(": FAULT") }
+            }
             Some(("inputtest", rest)) => {
                 Printed::InputTest(if rest.contains("which isn't a key") || rest.contains("shorted?") {
                     InputTest::Fault
@@ -133,10 +158,25 @@ mod tests {
     #[test]
     fn what_a_line_is_about() {
         let test = |has_failed| Some(Printed::SelfTest { has_failed });
+        let chip = |chip, has_failed| Some(Printed::Chip { chip, has_failed });
         let input = |what| Some(Printed::InputTest(what));
         for (line, is) in [
             ("selftest: right (usb), run 0: BALL ok, HAPTIC ok, LINK ok, KEYS ok, FLASH ok: all ok", test(false)),
             ("selftest: left, run 2: BALL ok, HAPTIC FAIL no answer, LINK ok, KEYS --, FLASH ok: 1 FAILED", test(true)),
+            (
+                "chip: left haptic: status 0xE0, id 7 (7 is right), over-current no, too hot no, last calibration ok; calibrated to 0x0C 0x6C, supply 0 mV, resonance 0 us",
+                chip(Chip::Haptic, false),
+            ),
+            ("chip: right haptic: no answer, i2c timed out: FAULT", chip(Chip::Haptic, true)),
+            (
+                "chip: right ball: id 0x42, inverse 0xBD, revision 0x01, its firmware 0x04, qmk's init 0",
+                chip(Chip::Ball, false),
+            ),
+            (
+                "chip: left flash: id 0xEF4018, boot test 2 (2 is right), a sector erased in 45 ms",
+                chip(Chip::Flash, false),
+            ),
+            ("chip: left radio: id 1", Some(Printed::Other)),
             (
                 "inputtest: started from DIAG: keys, encoders and balls go nowhere; hold any key 3 s to quit",
                 input(InputTest::Step),

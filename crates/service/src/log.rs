@@ -130,6 +130,8 @@ fn tag_name(tag: Tag) -> &'static str {
         Tag::Boards => "boards",
         Tag::Pedals => "pedals",
         Tag::Haptic => "haptic",
+        Tag::Trackball => "trackball",
+        Tag::Storage => "storage",
         Tag::Wled => "wled",
         Tag::Meetings => "meetings",
         Tag::Firmware => "firmware",

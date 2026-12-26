@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use model::{HapticEffect, HapticWhen, HoldMode, KeyboardField, KeyboardSettings, LayerHaptic};
+use model::{HapticEffect, HapticMotor, HapticWhen, HoldMode, KeyboardField, KeyboardSettings, LayerHaptic};
 
 /// The settings' bytes by the firmware's names for them.
 pub type Memory = BTreeMap<&'static str, Vec<u8>>;
@@ -17,10 +17,23 @@ const LEFT_CPI: &str = "cpi_left";
 const DRAG_CPI: &str = "cpi_dragscroll";
 const EFFECTS: &str = "haptic_effect";
 const WHEN: &str = "haptic_when";
+const MOTOR: &str = "haptic_motor";
 
 /// The ones that count here, and how many bytes each has.
-pub const FIELDS: [(&str, u8); 8] =
-    [(HOLD_MODE, 1), (TERM, 2), (ONE_SHOT, 2), (RIGHT_CPI, 1), (LEFT_CPI, 1), (DRAG_CPI, 1), (EFFECTS, 4), (WHEN, 1)];
+pub const FIELDS: [(&str, u8); 9] = [
+    (HOLD_MODE, 1),
+    (TERM, 2),
+    (ONE_SHOT, 2),
+    (RIGHT_CPI, 1),
+    (LEFT_CPI, 1),
+    (DRAG_CPI, 1),
+    (EFFECTS, 4),
+    (WHEN, 1),
+    (MOTOR, 1),
+];
+
+/// Those that earlier firmware doesn't have: the motors came with 5.50.
+pub const NEWER: [&str; 1] = [MOTOR];
 
 const CPI_STEP: u32 = 100;
 
@@ -60,19 +73,22 @@ pub fn read_settings(memory: &Memory) -> KeyboardSettings {
         left_cpi: cpi(LEFT_CPI, KeyboardField::LeftCpi),
         drag_cpi: cpi(DRAG_CPI, KeyboardField::DragCpi),
         haptic: (haptic != LayerHaptic::default()).then_some(haptic),
+        // unlike the others it says what's built in, so that without one it's clear that the firmware has no such setting
+        haptic_motor: bytes(MOTOR, 1).map(|bytes| if bytes[0] == 2 { HapticMotor::Erm } else { HapticMotor::Lra }),
         // that's in a file
         wled: None,
     }
 }
 
-/// The memory that a keyboard should have for these.
+/// The memory that a keyboard should have for these. There's none for its motors if they don't say.
 pub fn memory(settings: &KeyboardSettings) -> Memory {
-    let KeyboardSettings { hold_mode, term, one_shot, right_cpi, left_cpi, drag_cpi, haptic, wled: _ } = settings;
+    let KeyboardSettings { hold_mode, term, one_shot, right_cpi, left_cpi, drag_cpi, haptic, haptic_motor, wled: _ } =
+        settings;
     let ms = |ms: &Option<u32>| ms.map_or(0, |ms| ms as u16 + 1).to_le_bytes().to_vec();
     let cpi = |cpi: &Option<u32>| vec![cpi.map_or(0, |cpi| (cpi / CPI_STEP) as u8)];
     let LayerHaptic { ring, upper, lower, keys, when } = haptic.clone().unwrap_or_default();
     let effect = |effect: Option<HapticEffect>| effect.and_then(|effect| effect.number().ok()).map_or(0, |n| n + 1);
-    Memory::from([
+    let mut memory = Memory::from([
         (HOLD_MODE, vec![hold_mode.map_or(0, |mode| mode as u8)]),
         (TERM, ms(term)),
         (ONE_SHOT, ms(one_shot)),
@@ -81,7 +97,9 @@ pub fn memory(settings: &KeyboardSettings) -> Memory {
         (DRAG_CPI, cpi(drag_cpi)),
         (EFFECTS, [ring, upper, lower, keys].map(effect).into()),
         (WHEN, vec![when.map_or(0, |when| when as u8 + 1)]),
-    ])
+    ]);
+    memory.extend(haptic_motor.map(|motor| (MOTOR, vec![motor as u8 + 1])));
+    memory
 }
 
 #[cfg(test)]
@@ -94,7 +112,7 @@ mod tests {
         assert!(nothing.values().flatten().all(|byte| *byte == 0));
         assert_eq!(
             nothing.iter().map(|(name, bytes)| (*name, bytes.len() as u8)).collect::<BTreeMap<_, _>>(),
-            FIELDS.into()
+            FIELDS.into_iter().filter(|(name, _)| !NEWER.contains(name)).collect()
         );
         assert_eq!(read_settings(&nothing), KeyboardSettings::default());
 
@@ -113,6 +131,7 @@ mod tests {
                 keys: effect("SHARP_CLICK_100"),
                 when: Some(HapticWhen::Release),
             }),
+            haptic_motor: Some(HapticMotor::Erm),
             wled: None,
         };
         let bytes = memory(&settings);
@@ -122,6 +141,7 @@ mod tests {
         assert_eq!((&bytes["cpi_right"], &bytes["cpi_dragscroll"]), (&vec![16], &vec![120]));
         assert_eq!(bytes["haptic_effect"], [2, 0, 1, 5], "and 4 is what's built in, by the firmware's config.h");
         assert_eq!(bytes["haptic_when"], [3]);
+        assert_eq!(bytes["haptic_motor"], [2]);
         assert_eq!(read_settings(&bytes), settings);
         assert_eq!(read_settings(&memory(&KeyboardSettings::built_in())), KeyboardSettings::built_in());
     }
@@ -134,6 +154,9 @@ mod tests {
         assert_eq!(read(EFFECTS, &[0, 255, 0, 0]), KeyboardSettings::default());
         assert_eq!(read(TERM, &[1]), KeyboardSettings::default(), "firmware with other bytes for it");
         assert_eq!(read(TERM, &[2, 0]).term, Some(50), "it keeps to the range");
+        for byte in [0, 1, 3] {
+            assert_eq!(read(MOTOR, &[byte]).haptic_motor, Some(HapticMotor::Lra), "{byte}");
+        }
         assert_eq!(read(ONE_SHOT, &[255, 255]).one_shot, Some(10_000));
     }
 }

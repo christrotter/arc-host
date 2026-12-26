@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use model::{
-    Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticWhen, HoldMode, Hs, KeyHaptic,
-    KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue, Led, Lookup,
-    Match, Mod, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Preset, Step,
-    TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
+    Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticMotor, HapticWhen, HoldMode, Hs,
+    KeyHaptic, KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue,
+    Led, Lookup, Match, Mod, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Preset,
+    Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
 };
 use serde_json::{Map, Value, json};
 
@@ -299,6 +299,7 @@ pub fn read_keyboard(field: KeyboardField, value: &Value) -> Result<Option<Keybo
             haptic.numbers()?;
             unless_empty(haptic).map(KeyboardValue::Haptic)
         }
+        KeyboardField::HapticMotor => Some(KeyboardValue::HapticMotor(by_name(&HapticMotor::ALL, value)?)),
         KeyboardField::Wled => {
             let typed = text(value)?;
             let address = (!typed.trim().is_empty()).then(|| wled_address(&typed)).transpose()?;
@@ -623,6 +624,7 @@ pub fn write_keyboard(value: &KeyboardValue) -> Value {
         | KeyboardValue::LeftCpi(number)
         | KeyboardValue::DragCpi(number) => json!(number),
         KeyboardValue::Haptic(haptic) => write_haptic(haptic),
+        KeyboardValue::HapticMotor(motor) => name_of(&HapticMotor::ALL, motor),
         KeyboardValue::Wled(address) => json!(address),
     }
 }

@@ -12,6 +12,15 @@ pub enum HapticWhen {
     Release,
 }
 
+/// The kind of motor that a board has for its haptics. One that's driven as the other kind hardly moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HapticMotor {
+    /// shakes a weight back and forth
+    Lra,
+    /// spins one
+    Erm,
+}
+
 /// One key's haptic. What it leaves out comes from its layer's, then the layer below's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyHaptic {
@@ -36,6 +45,10 @@ pub struct LayerHaptic {
 impl HapticWhen {
     pub const ALL: [(&'static str, HapticWhen); 3] =
         [("press", HapticWhen::Press), ("both", HapticWhen::Both), ("release", HapticWhen::Release)];
+}
+
+impl HapticMotor {
+    pub const ALL: [(&'static str, HapticMotor); 2] = [("lra", HapticMotor::Lra), ("erm", HapticMotor::Erm)];
 }
 
 impl HapticEffect {

@@ -1,6 +1,6 @@
 //! The keyboard's own settings, which count wherever no layer and no keycode says otherwise, and where WLED is.
 
-use model::{HoldMode, KeyboardField, KeyboardSettings, LayerField, Place};
+use model::{HapticMotor, HoldMode, KeyboardField, KeyboardSettings, LayerField, Place};
 use serde_json::{Value, json};
 use wire::files::keyboard_json;
 
@@ -16,6 +16,7 @@ pub fn title(field: KeyboardField) -> &'static str {
         KeyboardField::LeftCpi => "Keyboard, scrolling with the left trackball",
         KeyboardField::DragCpi => "Keyboard, scrolling with the right trackball",
         KeyboardField::Haptic => "Keyboard, haptics",
+        KeyboardField::HapticMotor => "Keyboard, haptic motors",
         KeyboardField::Wled => "WLED's address",
     }
 }
@@ -30,6 +31,7 @@ fn short_title(field: KeyboardField) -> &'static str {
         KeyboardField::LeftCpi => "Scrolling with the left one",
         KeyboardField::DragCpi => "Scrolling with the right one",
         KeyboardField::Haptic => "",
+        KeyboardField::HapticMotor => "Motors",
         KeyboardField::Wled => "Address",
     }
 }
@@ -51,6 +53,7 @@ pub fn shapes(field: KeyboardField) -> Vec<Shape> {
         KeyboardField::OneShot => number(50, "ms"),
         KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => number(100, "CPI"),
         KeyboardField::Haptic => return layer_shapes(LayerField::Haptic),
+        KeyboardField::HapticMotor => Input::Choice { options: options(&HapticMotor::ALL, &["LRA", "ERM"]) },
         KeyboardField::Wled => Input::Wled,
     };
     vec![shape(&[], "", input, "")]
@@ -60,6 +63,7 @@ impl View<'_> {
     fn setting(&self, field: KeyboardField) -> Field {
         let of = |settings: &KeyboardSettings| keyboard_json(settings)[field.name()].take();
         let own = of(&self.stack.look.setup.keyboard);
+        let own_is_null = own.is_null();
         let sources = [(own, String::new()), (of(&KeyboardSettings::built_in()), "the firmware".into())];
         let rows = self.rows(shapes(field), &sources);
         // the keyboard's config screen can write down what's built in, too
@@ -67,8 +71,16 @@ impl View<'_> {
             let built_in = row.path.iter().fold(&sources[1].0, |value, name| &value[name.as_str()]);
             !row.own.is_null() && row.own != *built_in
         });
-        let is_unknown = field.needs_restart() && !self.has_settings;
-        let cannot = is_unknown.then(|| "The keyboard hasn't said what it's set to.".into());
+        let is_too_old = field == KeyboardField::HapticMotor && own_is_null;
+        let cannot = match () {
+            () if field.needs_restart() && !self.has_settings => {
+                Some("The keyboard hasn't said what it's set to.".into())
+            }
+            () if is_too_old => {
+                Some("Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones.".into())
+            }
+            () => None,
+        };
         Field { cannot, is_changed, ..self.field(Place::Keyboard(field), short_title(field), rows) }
     }
 
@@ -80,12 +92,20 @@ impl View<'_> {
         let mut sections = vec![
             section("Keys", &[KeyboardField::HoldMode, KeyboardField::Term, KeyboardField::OneShot]),
             section("Trackballs", &[KeyboardField::RightCpi, KeyboardField::LeftCpi, KeyboardField::DragCpi]),
-            section("Haptics", &[KeyboardField::Haptic]),
+            section("Haptics", &[KeyboardField::HapticMotor, KeyboardField::Haptic]),
         ];
         let last = sections[0].tabs[0].fields.last_mut().and_then(|field| field.rows.last_mut());
         last.expect("they're listed above").note = Some(
             "Each half has these for itself. The ones of the half with the cable count, and those are here.".into(),
         );
+        let motors = sections[2].tabs[0].fields.first_mut().expect("they're listed above");
+        motors.rows[0].note = motors.cannot.is_none().then(|| {
+            "Which kind is in the keyboard, on both halves. An LRA shakes and an ERM spins. Set to the wrong one, they \
+             hardly move. Reset and backups leave this as it is."
+                .into()
+        });
+        // Reset leaves them
+        motors.is_changed = false;
         let is_changed = sections.iter().any(|section| section.tabs[0].fields.iter().any(|field| field.is_changed));
         Editor {
             title: "Settings".into(),

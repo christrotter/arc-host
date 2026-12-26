@@ -1,4 +1,4 @@
-use crate::{HapticEffect, HapticWhen, HoldMode, LayerHaptic};
+use crate::{HapticEffect, HapticMotor, HapticWhen, HoldMode, LayerHaptic};
 
 fields! {
     /// What a keyboard is set to beside its layers: what counts where no layer and no keycode says otherwise. What's left
@@ -19,6 +19,8 @@ fields! {
     /// the right trackball's while it scrolls
     drag_cpi: u32 = DragCpi, "dragCpi";
     haptic: LayerHaptic = Haptic, "haptic";
+    /// which motors the board has. `None` if its firmware has no setting for them, as before 5.50
+    haptic_motor: HapticMotor = HapticMotor, "hapticMotor";
     /// where WLED is on the network
     wled: String = Wled, "wled";
 }
@@ -49,9 +51,17 @@ impl KeyboardField {
             KeyboardField::Term => (50, 1_000, 1),
             KeyboardField::OneShot => (250, 10_000, 1),
             KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => (100, 12_000, 100),
-            KeyboardField::HoldMode | KeyboardField::Haptic | KeyboardField::Wled => return None,
+            KeyboardField::HoldMode | KeyboardField::Haptic | KeyboardField::HapticMotor | KeyboardField::Wled => {
+                return None;
+            }
         };
         Some(Range { least, most, step })
+    }
+
+    /// Whether it says what the board is made of. Then a reset, a backup and a template leave it as it is, since with
+    /// another board's it wouldn't work.
+    pub fn is_hardware(self) -> bool {
+        self == KeyboardField::HapticMotor
     }
 
     /// Whether the keyboard only reads it when it starts.
@@ -78,6 +88,7 @@ impl KeyboardSettings {
                 keys: click(),
                 when: Some(HapticWhen::Press),
             }),
+            haptic_motor: Some(HapticMotor::Lra),
             wled: None,
         }
     }

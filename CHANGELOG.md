@@ -2,6 +2,10 @@
 
 Each version of the app, the newest first. `tools/release.sh` puts a version's part on its release, and the app shows it before an update. So it's written for the people who use the app: a line for each thing that they'd notice.
 
+## Next
+
+- A keyboard with ERM haptic motors can be set to them: Devices, the keyboard, "Haptics", "Motors". It needs firmware 5.50 on both halves.
+
 ## 0.3.0
 
 - The Logs page has buttons for "Error", "Warn", "Info" and "Debug", and for what a line is about, such as layers, firmware or WLED. It starts with only errors and warnings.

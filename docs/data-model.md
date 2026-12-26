@@ -108,6 +108,7 @@ classDiagram
     }
     class GlobalSettings {
         brightness, CPI, haptics
+        haptic motors: LRA or ERM
         tapping term, hold mode
     }
     class Setup {

@@ -43,7 +43,7 @@ pub fn pedal_build(version: [u8; 3], is_left: bool) -> Vec<u8> {
 /// The record that `build.sh` puts beside a build, with where the pretend keyboard has its settings.
 pub fn record(version: [u8; 3], bytes: &[u8], format: u32) -> Vec<u8> {
     let field = |Field { name, at, size, block, format }| json!({"name": name, "offset": at, "size": size, "block": block, "format": format});
-    let fields: Vec<Value> = crate::keyboard::fields(format).into_iter().map(field).collect();
+    let fields: Vec<Value> = crate::keyboard::fields(version, format).into_iter().map(field).collect();
     let record = json!({
         "version": version.map(|part| part.to_string()).join("."),
         "image": {"length": bytes.len(), "crc": format!("0x{:08x}", crc32(bytes))},

@@ -59,7 +59,7 @@ const FIELDS: [(&str, u16, u8); 26] = [
     ("tapping_term", 43, 2),
     ("oneshot_timeout", 45, 2),
     ("haptic_when", 47, 1),
-    ("user_unused", 48, 1),
+    ("haptic_motor", 48, 1),
 ];
 const MEMORY: usize = 49;
 type Settings = [u8; MEMORY];
@@ -74,9 +74,10 @@ fn field<'m>(memory: &'m mut Settings, name: &str) -> &'m mut [u8] {
     &mut memory[at as usize..][..size as usize]
 }
 
-/// How it lists them, with this format for the user's own.
-pub fn fields(user_format: u32) -> Vec<Field> {
+/// How this version lists them, with this format for the user's own.
+pub fn fields(version: [u8; 3], user_format: u32) -> Vec<Field> {
     let field = |(name, at, size): (&str, u16, u8)| {
+        let name = if name == "haptic_motor" && version < [5, 50, 0] { "user_unused" } else { name };
         let format = if name == "user_version" { user_format } else { u32::from(!name.ends_with("unused")) };
         Field { name: name.into(), at, size, block: block(name, at), format }
     };
@@ -671,7 +672,9 @@ impl Keyboard {
             }
             2 => {
                 put(6, &[packet[6], FIELDS.len() as u8]);
-                if let Some(Field { name, at, size, block, format }) = fields(format).get(packet[6] as usize) {
+                if let Some(Field { name, at, size, block, format }) =
+                    fields(self.firmware.version, format).get(packet[6] as usize)
+                {
                     put(8, &at.to_be_bytes());
                     put(10, &[*size, *block]);
                     put(12, &format.to_be_bytes());

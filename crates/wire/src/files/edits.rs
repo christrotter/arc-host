@@ -43,7 +43,7 @@ impl<'a> Templates<'a> {
 /// | `do` | |
 /// |---|---|
 /// | `set` | what's `at` a place becomes `now`, or only what's under `path` in it. Without `now` it's left to the layer below, or to the keyboard's settings. A keycode that has a led for its keys brings it along |
-/// | `reset` | what's `at` a place, and under `path` in it, becomes what the template has. Without a `field` that's everything on a `part`, and without that everything of the `layer`'s own. At `{"keyboard": true}` it's all of the keyboard's own settings but WLED's address. The template has nothing for an app layer, and none of these settings: they're the firmware's then |
+/// | `reset` | what's `at` a place, and under `path` in it, becomes what the template has. Without a `field` that's everything on a `part`, and without that everything of the `layer`'s own. At `{"keyboard": true}` it's all of the keyboard's own settings but WLED's address and which motors it has. The template has nothing for an app layer, and none of these settings: they're the firmware's then |
 /// | `add` | an app layer `at` a new name, on `when`, which starts as the layer `like` is if there's one. Or a keycode `at` a name, of a `kind` |
 /// | `rename` | the app layer or the keycode `at` a name gets another one, `to`. Whatever has the keycode has it by that one then |
 /// | `remove` | the app layer or the keycode `at` a name. The keycode's keys get back what the template has |
@@ -89,7 +89,8 @@ pub fn edit(look: &Lookup, templates: Templates, changes: Vec<Change>, what: &Va
             let at = need("at")?;
             let all = match (at["layer"].as_str(), at["part"].as_str(), &at["field"]) {
                 _ if at["keyboard"] == true => {
-                    let all = KeyboardField::ALL.iter().filter(|field| **field != KeyboardField::Wled);
+                    let stays = |field: &KeyboardField| field.is_hardware() || *field == KeyboardField::Wled;
+                    let all = KeyboardField::ALL.iter().filter(|field| !stays(field));
                     all.map(|field| Place::Keyboard(*field)).collect()
                 }
                 (Some(layer), Some(part), Value::Null) => {

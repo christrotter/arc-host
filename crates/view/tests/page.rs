@@ -283,12 +283,32 @@ fn every_row_can_be_set_and_reset_on_every_kind_of_keycode() {
 
 #[test]
 fn the_keyboards_own_settings() {
-    let case = Case::new();
+    let mut case = Case::new();
+    let motors = |case: &Case, changes: &[Change]| {
+        let page = case.page("_NAV", &json!("keyboard"), changes);
+        let is_it = |field: &&Value| field["at"] == json!({"keyboard": "hapticMotor"});
+        let field = fields(&page["editor"]).iter().find(is_it).unwrap().clone();
+        (field, page["editor"]["reset"].clone())
+    };
+    let (field, _) = motors(&case, &[]);
+    assert_eq!(field["cannot"], "Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones.");
+    case.setup.keyboard.haptic_motor = Some(model::HapticMotor::Lra);
+    let (field, _) = motors(&case, &[]);
+    assert_eq!((&field["cannot"], &field["rows"][0]["words"]), (&Value::Null, &json!("LRA")));
+    let erm = json!({"do": "set", "at": {"keyboard": "hapticMotor"}, "now": "erm"});
+    let changes = case.edit(vec![], erm);
+    let (field, reset) = motors(&case, &changes);
+    assert_eq!((&field["rows"][0]["words"], reset), (&json!("ERM"), Value::Null), "Reset leaves it");
+    let reset = json!({"do": "reset", "at": {"keyboard": true}});
+    assert_eq!(case.edit(changes.clone(), reset), changes);
+    let case = case;
+
     let rows = |changes: &[Change], open: &str| -> Vec<(Value, Value)> {
         let page = case.page("_NAV", &json!(open), changes);
         let rows = |field: &Value| field["rows"].as_array().unwrap().clone();
         fields(&page["editor"])
             .iter()
+            .filter(|field| field["at"] != json!({"keyboard": "hapticMotor"}))
             .flat_map(|field| rows(field).into_iter().map(|row| (field["at"].clone(), row)))
             .collect()
     };

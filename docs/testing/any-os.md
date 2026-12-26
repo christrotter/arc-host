@@ -85,6 +85,8 @@ On the Keycodes page. Save after each one, as before.
 On the Devices page, with "Keyboard" picked.
 
 - [ ] **A38. A setting that restarts it.** Not tried on a real keyboard yet. Move "Held after", then click "Save and restart it". The keyboard says "Starting again…" and is back within about ten seconds, with the new value. All keys work as before.
+- [ ] **A56. The kind of haptic motor.** Only if you know which kind your keyboard has. Under "Haptics", set "Motors" to that kind, "LRA" or "ERM", then click "Save and restart it". Once it's back, press a key on each half: both halves buzz. If it can't be set, a line under it says that it takes firmware 5.50.
+- [ ] **A57. The motors stay as they are.** After A56, with "ERM" set. Move "Held after" and don't save. Click "Reset" next to "Settings": "Held after" goes back, and "Motors" still says "ERM".
 - [ ] **A39. Bring a backup back.** Under "Backups", click "Bring it back" at an older one. The bottom left lists what it changes, and nothing is saved yet. "Discard" takes that back. Do it again and save: the keyboard is as it was then.
 - [ ] **A40. Bring back a folder.** Click "From a folder…" and pick the one from A2. The bottom left lists what's different.
 - [ ] **A41. The demo.** Not tried on a real keyboard yet. Click "Start it": the leds go through the animations. Press a key: they stop, and the button says "Start it" again.

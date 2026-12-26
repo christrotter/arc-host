@@ -146,7 +146,15 @@ impl Loaded {
                 false => self.old_host.with_wled(wled).into_bytes(),
             },
         })?;
-        Ok(new.set_to(&read_settings(&memory(&setup.keyboard))))
+        let mut settings = read_settings(&memory(&setup.keyboard));
+        match (self.setup.keyboard.haptic_motor, settings.haptic_motor) {
+            (None, Some(_)) => {
+                return Err("its firmware has no setting for the haptic motors, which came with 5.50".into());
+            }
+            (Some(_), None) => settings.haptic_motor = KeyboardSettings::built_in().haptic_motor,
+            _ => {}
+        }
+        Ok(new.set_to(&settings))
     }
 
     /// Its files for a backup, by name.

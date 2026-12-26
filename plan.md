@@ -262,6 +262,8 @@ In the firmware repo, under its own rules, and only once both Macs have left the
 - The profile packets, `profiles.json` and the second set of lookups go. One small file per layer replaces the single `layers.json`, whose copy to the other half is what dips the scan rate.
 - Close the gaps declared in phase 1's table.
 
+**Before phase 7** (the user, 2026-12-26): the kind of haptic motor, LRA or ERM, is a setting of the keyboard, `haptic_motor`, from firmware 5.50. It takes a byte that was unused, so older firmware and the old host work as before, and the app says so where it's missing. It's part of the board: Reset, backups and templates leave it (`KeyboardField::is_hardware`). The user has checked it on a board with ERM motors.
+
 **Done when** the firmware has one lookup and one format. **The user** flashes both halves.
 
 ### Later ideas

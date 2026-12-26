@@ -19,7 +19,7 @@ use wire::gaps::MAX_LIVE_CELLS;
 use wire::layers::{LiveEdit, LiveTaken, ask_info, ask_name, read_info, read_live_taken, read_name};
 use wire::packet::{Status, crc32};
 use wire::push::ask_keycode;
-use wire::settings::{FIELDS, Memory, memory, read_settings};
+use wire::settings::{FIELDS, Memory, NEWER, memory, read_settings};
 
 use crate::desk::{Event, Level, Shared, Stage, Tag, Tags};
 use crate::files::Files;
@@ -330,7 +330,8 @@ impl<'a> Keeper<'a> {
         self.all_fields = all.clone();
         all.retain(|field| FIELDS.contains(&(&field.name, field.size)));
         all.sort_by_key(|field| field.at);
-        if all.len() != FIELDS.len() {
+        let has = |name: &str| all.iter().any(|field| field.name == name);
+        if !FIELDS.iter().all(|(name, _)| has(name) || NEWER.contains(name)) {
             self.log(Level::Warning, &[Tag::Boards], "it has its settings in a way that this version doesn't know");
             all.clear();
         }
@@ -380,8 +381,8 @@ impl<'a> Keeper<'a> {
             return Err(Trouble::Failed("this version doesn't know where they are in its memory".into()));
         }
         for field in fields {
-            let bytes = &new[field.name.as_str()];
-            if old[field.name.as_str()] != *bytes {
+            let name = field.name.as_str();
+            if let Some(bytes) = new.get(name).filter(|bytes| old.get(name) != Some(bytes)) {
                 let ask = write_memory(field.at, bytes, self.line.number());
                 if !is_written(&need(self.line, self.shared.timing.answer, ask)?) {
                     return Err(Trouble::Failed("it doesn't take them".into()));
@@ -494,7 +495,11 @@ impl<'a> Keeper<'a> {
         }
         let pedals = self.shared.pedals();
         let new = match loaded.look(pedals.as_ref(), |look| apply(look, changes)) {
-            Ok(setup) => loaded.with_setup(&setup).map_err(Trouble::Failed)?,
+            Ok(setup) => match loaded.with_setup(&setup) {
+                Ok(new) => new,
+                // nothing's wrong with the keyboard
+                Err(why) => return Ok(Err(NotSaved::Failed(why))),
+            },
             Err(refused) => return Ok(Err(NotSaved::Refused(refused))),
         };
         if new.locks_out() {

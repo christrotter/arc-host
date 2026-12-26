@@ -24,6 +24,8 @@ fn wait_until_back(machine: &Machine, bench: &Bench, keyboard: Place, id: &str) 
 #[test]
 fn every_setting_gets_to_the_keyboard() {
     let (bench, keyboard) = bench();
+    // the first that has them all
+    bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = [5, 50, 0]);
     let machine = Machine::new(&bench);
     let mut watcher = machine.client();
     watcher.ask(json!({"do": "watch"}));
@@ -38,12 +40,12 @@ fn every_setting_gets_to_the_keyboard() {
             .collect()
     };
     let all = rows(&page);
-    assert_eq!(all.len(), 11);
+    assert_eq!(all.len(), 12);
     for (at, row) in &all {
         let set = json!({"do": "set", "at": at, "path": row["path"], "now": sample(&row["input"])});
         page = edit(&machine, &id, &page["changes"], set);
     }
-    assert_eq!((&page["restarts"], page["edits"].as_array().unwrap().len()), (&json!(true), 7));
+    assert_eq!((&page["restarts"], page["edits"].as_array().unwrap().len()), (&json!(true), 8));
     assert_eq!(save(&machine, &id, &page["changes"])["restarts"], true);
     wait_until("the app can say that it restarts", || watcher.hear("boards")["boards"][0]["stage"] == "restarting");
     wait_until_back(&machine, &bench, keyboard, &id);
@@ -54,7 +56,11 @@ fn every_setting_gets_to_the_keyboard() {
     }
     assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.uses("tapping_term")), [56, 0]);
 
-    // all of it goes back at once, but for where WLED is
+    let motor = || bench.keyboard(keyboard, |keyboard| keyboard.uses("haptic_motor"));
+    let motor_was = motor();
+    assert_eq!(motor_was, [2]);
+
+    // all of it goes back at once, but for where WLED is and which motors it has
     let wled = json!({"do": "set", "at": {"keyboard": "wled"}, "now": "http://192.0.2.7/"});
     let with_wled = edit(&machine, &id, &json!([]), wled);
     assert_eq!(with_wled["restarts"], false);
@@ -68,6 +74,7 @@ fn every_setting_gets_to_the_keyboard() {
     });
     wait_until_back(&machine, &bench, keyboard, &id);
     assert_eq!(machine.status()["wled"]["address"], "192.0.2.7");
+    assert_eq!(motor(), motor_was);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! The keyboard's own settings, which it has in its memory and only reads when it starts, and where WLED is. And what its
 //! firmware is.
 
-use model::{HoldMode, KeyboardSettings};
+use model::{HapticMotor, HoldMode, KeyboardSettings};
 use serde_json::json;
 use sim::{Fate, Power};
 use wire::packet::Kind;
@@ -240,6 +240,45 @@ fn a_backup_has_the_settings_too() {
     older.remove("keyboard.json").unwrap();
     machine.wait_for(&bench, keyboard);
     assert_eq!(machine.setup(&id).changes_to(&older), Ok(vec![]));
+}
+
+/// They're part of the board, so only the user changes what it's set to.
+#[test]
+fn which_motors_it_has() {
+    let (bench, keyboard) = bench();
+    bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = [5, 50, 0]);
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let motor = || settings(&machine, &id).haptic_motor;
+    wait_until("it says what it's set to", || motor() == Some(HapticMotor::Lra));
+    machine.save(&id, &[setting(&machine, &id, "term", json!(180))]).unwrap();
+    wait_until("it has started again", || uses(&bench, keyboard, "tapping_term") == [181, 0]);
+    machine.wait_for(&bench, keyboard);
+    let backup = machine.engine.backups(&id).pop().unwrap();
+
+    machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("erm"))]).unwrap();
+    wait_until("it goes by the other one", || uses(&bench, keyboard, "haptic_motor") == [2]);
+    machine.wait_for(&bench, keyboard);
+    wait_until("the app has it too", || motor() == Some(HapticMotor::Erm));
+    assert_eq!(machine.setup(&id).changes_to(&backup.files), Ok(vec![]), "a backup leaves it");
+
+    machine.save(&id, &[setting(&machine, &id, "hapticMotor", Value::Null)]).unwrap();
+    wait_until("it's as it was built", || uses(&bench, keyboard, "haptic_motor") == [1]);
+}
+
+#[test]
+fn firmware_from_before_it_knew_of_motors() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    wait_until("it has said what it's set to", || machine.setup(&id).has_settings);
+    assert_eq!(settings(&machine, &id).haptic_motor, None);
+    let failed = machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("erm"))]);
+    let why = "its firmware has no setting for the haptic motors, which came with 5.50";
+    assert_eq!(failed, Err(NotSaved::Failed(why.into())));
+    machine.save(&id, &[setting(&machine, &id, "term", json!(180))]).unwrap();
+    wait_until("the others work", || uses(&bench, keyboard, "tapping_term") == [181, 0]);
+    assert_eq!(uses(&bench, keyboard, "haptic_motor"), [0]);
 }
 
 #[test]

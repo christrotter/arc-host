@@ -274,11 +274,14 @@ State:
 
 | | |
 |---|---|
-| Keyboard firmware 6.0.0 | built and tested on this Mac, not on a board. `layer-files.md` ends with what to check on one |
-| The pedals' firmware 2.0.0 | the same. Its checks are at the end of `layers-on-pedals.md` |
+| Keyboard firmware 6.0.0 to 6.3.0 | built and tested on this Mac, not on a board. `layer-files.md` ends with what to check on one, and `release.md` has the rest per version |
+| The pedals' firmware 2.0.0 and 2.1.0 | the same. Its checks are at the end of `layers-on-pedals.md` |
 | Arc Host with these and with older firmware | built, and tested on pretend boards with new and old firmware in every combination. Not on a board |
 | What's there only for the old host | looked at, and it stays for now. The rules for its files are also how firmware 5.50 gets the same bytes as before, which is the way back. They go together with that firmware (`docs/core.md`, the end). The look whether the old app runs goes once its login item is gone from both Macs |
-| The four extras | to do |
+| Both halves set to one side | keyboard 6.1.0: a band on the screens, a warning in the app and a line in the log |
+| The chips' diagnostics | keyboard 6.2.0: a line for each chip after each self-test, by chip in the log |
+| The haptic motor's values | keyboard 6.3.0: set in the app, tried without a restart. No value on the page is above what the motors on the list can take (`MOTORS` in `crates/model/src/haptic.rs`). **The first try on a board is the user's,** as wrong values could overdrive a motor |
+| The pedals' cleanup | pedals 2.1.0: the trackball's and its ring's code, and what nothing used, are out |
 
 What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".
 

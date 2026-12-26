@@ -3,7 +3,7 @@
 //!     cargo run --example pretend [FOLDER [CASE]]
 //!
 //! It keeps its files in FOLDER, and knows what's in front on this computer. The keyboard is made up, or it's what a folder
-//! like one of `crates/wire/tests/cases` has. It takes commands, a line each: `plug` and `unplug`, with `keyboard`,
+//! like one of `crates/wire/tests/cases` has. With `ARC_PRETEND_NEW` set they have firmware 6.3 and 2.0. It takes commands, a line each: `plug` and `unplug`, with `keyboard`,
 //! `pedals` or `second` (another keyboard), `press keyboard` for a key on it, `bootloader pedals` for its button,
 //! `start console` and `stop console` as if somebody ran `qmk console`, `selftest keyboard` for a self-test in which a haptic chip doesn't answer, and
 //! `swap keyboard` to unplug it and plug its other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend
@@ -23,6 +23,12 @@ fn main() {
     let bench = Bench::default();
     let computer = bench.add_computer();
     let (keyboard, pedals) = match env::args_os().nth(2).map(PathBuf::from) {
+        None if env::var_os("ARC_PRETEND_NEW").is_some() => {
+            let mut keyboard = made_up::new_keyboard(1, Times::real());
+            keyboard.firmware.version = [6, 3, 0];
+            keyboard.other_version = Some([6, 3, 0]);
+            (keyboard, made_up::new_pedals(Times::real()))
+        }
         None => (made_up::keyboard(1, Times::real()), made_up::pedals(Times::real())),
         Some(folder) => {
             let case = |name: &str| fs::read(folder.join(name)).unwrap_or_else(|why| panic!("{name}: {why}"));

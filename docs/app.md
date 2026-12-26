@@ -109,7 +109,7 @@ A release on GitHub has the app for it (`releases.md`), and `tools/bundle-macos.
 
 ## Looking at it
 
-Neither of these shows a window or takes the keyboard, so they can run while somebody works. Both need a service: `cargo run -p service --example pretend` prints the `SOCKET` of one with a pretend keyboard.
+Neither of these shows a window or takes the keyboard, so they can run while somebody works. Both need a service: `cargo run -p service --example pretend` prints the `SOCKET` of one with a pretend keyboard, or with `ARC_PRETEND_NEW=1` before it one that has firmware 6.3.
 
 | | |
 |---|---|

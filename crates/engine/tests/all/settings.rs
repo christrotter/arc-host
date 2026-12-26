@@ -293,6 +293,24 @@ fn which_firmware_is_on_which_half() {
 }
 
 #[test]
+fn two_halves_set_to_the_same_side() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let warning = || machine.status(&id).unwrap().warning;
+    assert_eq!(warning(), None);
+    bench.keyboard(keyboard, |keyboard| keyboard.has_wrong_side = true);
+    wait_until("the app says so", || {
+        warning().is_some_and(|warning| warning.starts_with("both halves are set to left"))
+    });
+    sleep(3 * Timing::faster(FAST).check);
+    let is_it = |event: &Event| matches!(event, Event::Log { text, .. } if text.starts_with("both halves are set"));
+    assert_eq!(machine.events().iter().filter(|event| is_it(event)).count(), 1, "the log has it once");
+    bench.keyboard(keyboard, |keyboard| keyboard.has_wrong_side = false);
+    wait_until("it's gone", || warning().is_none());
+}
+
+#[test]
 fn it_shows_off() {
     let (bench, keyboard) = bench();
     let machine = Machine::new(&bench);

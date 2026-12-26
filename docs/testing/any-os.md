@@ -95,6 +95,10 @@ Only if the line that starts with `pedals` in `arc status` has 2.0.0 or later.
 - [ ] **A72. A layer's colour.** Give a layer that you get to with a key another colour in "The layer's settings", and save. Hold its key: the lights between the pedals have the new colour, on both feet.
 - [ ] **A73. The pedals as they were made.** Unplug the pedals. On the foot that the cable goes in, hold the pedal on the right down while you plug it in. The pedals do what they were made with, and an app's layer changes nothing on them. Unplug them and plug them in without holding anything: yours are back.
 
+### Firmware 6.1 on the keyboard
+
+- [ ] **A74. Both halves set to the same side.** Only if you can easily get at the small left/right switch on a half's mainboard. Unplug the keyboard, move the switch of the half that the USB cable goes in, and plug it in. Within 15 seconds both screens say "BOTH SET TO" and "LEFT" or "RIGHT", with which switch to check, and the bottom left of the window says that both halves are set to that side. Unplug it, move the switch back, and plug it in: all is as before.
+
 ## Your own keycodes
 
 On the Keycodes page. Save after each one, as before.

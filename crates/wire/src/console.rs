@@ -31,7 +31,7 @@ pub enum InputTest {
     Step,
     /// one more of them works
     One,
-    /// two keys, or a place without one, may be shorted
+    /// two keys, or a place without one, may be shorted, or a half's switch is on the wrong side
     Fault,
 }
 
@@ -72,13 +72,15 @@ impl Printed {
         }
         Some(match line.split_once(": ") {
             Some(("selftest", rest)) => Printed::SelfTest { has_failed: rest.ends_with(" FAILED") },
-            Some(("inputtest", rest)) => Printed::InputTest(if rest.contains("short?") || rest.contains("shorted?") {
-                InputTest::Fault
-            } else if is_count(rest) {
-                InputTest::One
-            } else {
-                InputTest::Step
-            }),
+            Some(("inputtest", rest)) => {
+                Printed::InputTest(if rest.contains("which isn't a key") || rest.contains("shorted?") {
+                    InputTest::Fault
+                } else if is_count(rest) {
+                    InputTest::One
+                } else {
+                    InputTest::Step
+                })
+            }
             // the packet's first bytes are on a line after it
             Some(("Raw-hid", rest)) if rest.starts_with("received unexpected") || rest.starts_with("0x") => {
                 Printed::Refused
@@ -144,6 +146,10 @@ mod tests {
             ("inputtest: ended at 14/90; untested: left R1C1, left R1C2 +74 more", input(InputTest::Step)),
             ("inputtest: left R1C1 and left R1C2 went down together twice: shorted?", input(InputTest::Fault)),
             ("inputtest: right R5C1 went down, which isn't a key: a short?", input(InputTest::Fault)),
+            (
+                "inputtest: left R7C3 went down, which isn't a key: it's a paddle of the other half's, so is this half's left/right switch on the wrong side?",
+                input(InputTest::Fault),
+            ),
             ("Raw-hid: received unexpected type: 44", Some(Printed::Refused)),
             ("Raw-hid: 0xba 0xce 0x44 0x00 0x00", Some(Printed::Refused)),
             ("Raw-hid: we sent this, dropping rebroadcast packet.", Some(Printed::Other)),

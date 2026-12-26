@@ -115,7 +115,7 @@ A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it
   | The line | Level | Tags |
   |---|---|---|
   | `selftest: …` with a failure / all ok | `error` / `info` | `boards`, `haptic` |
-  | `inputtest: …`: a possible short / started, ended, a half is done / one more key | `warning` / `info` / `debug` | `boards` |
+  | `inputtest: …`: a possible short or a switch on the wrong side / started, ended, a half is done / one more key | `warning` / `info` / `debug` | `boards` |
   | `Raw-hid: received unexpected type …`, and the bytes after it | `warning` | `boards` |
   | `Layer changed to: …`, only with `debug` on `keyboard` or `all` | `debug` | `layers` |
   | `Raw-hid: Send WLED layer data: …`, only then too | `debug` | `layers`, `wled` |

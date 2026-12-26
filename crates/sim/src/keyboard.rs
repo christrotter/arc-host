@@ -93,6 +93,8 @@ pub struct Keyboard {
     pub scans_while_copying: u16,
     /// the version on the half without the cable. `None` while that hasn't said
     pub other_version: Option<[u8; 3]>,
+    /// the other half's switch says the same side as this one's
+    pub has_wrong_side: bool,
     /// zlib's crc of the other half's firmware, if it was written through the cable between them
     pub other_crc: Option<u32>,
     /// how the next writes of that firmware end: a status and a step, as in the firmware's `rom_link.c`
@@ -199,6 +201,7 @@ impl Keyboard {
             firmware,
             scans_while_copying: 1500,
             other_version,
+            has_wrong_side: false,
             other_crc: None,
             other_fails: vec![],
             other_writes: 0,
@@ -732,7 +735,7 @@ impl Keyboard {
             1 => {
                 let is_other = packet[6] != 0;
                 let version = if is_other { self.other_version } else { Some(self.firmware.version) };
-                let is_left = (self.cable == 0) != is_other;
+                let is_left = (self.cable == 0) != (is_other && !self.has_wrong_side);
                 let (master, left) = (if is_other { 0 } else { 4 }, if is_left { 8 } else { 0 });
                 put(6, &[u8::from(is_other), master | left]);
                 if let Some(version) = version {

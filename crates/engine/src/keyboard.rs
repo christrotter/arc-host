@@ -110,6 +110,8 @@ pub struct Keeper<'a> {
     left_behind: Option<(u8, Instant)>,
     /// `layers.bin`, or whatever its layers are in, has been sent again as the keyboard didn't use it
     pub is_sent_again: bool,
+    /// what was said last about the halves' switches
+    same_side: Option<&'static str>,
     /// where its settings are in its memory. `None` until it's been asked, and empty if it has them in another way
     fields: Option<Vec<Field>>,
     /// with those that don't count here
@@ -123,6 +125,18 @@ pub struct Keeper<'a> {
 
 /// How a save went, and after how many ms it showed. A failure of the thread's own work is a [`Trouble`].
 pub type Outcome = Result<Result<Option<f32>, String>, Trouble>;
+
+/// The halves' own switches say which is which, and the keys go by that. Only firmware from 6.1 says it for both.
+fn both_set_to(is_left: bool) -> &'static str {
+    match is_left {
+        true => {
+            "both halves are set to left. Move the left/right switch on the right one, then unplug the keyboard and plug it in"
+        }
+        false => {
+            "both halves are set to right. Move the left/right switch on the left one, then unplug the keyboard and plug it in"
+        }
+    }
+}
 
 impl<'a> Keeper<'a> {
     pub fn new(shared: &'a Shared, key: u64, line: &'a Line, jobs: Receiver<Job>) -> Keeper<'a> {
@@ -138,6 +152,7 @@ impl<'a> Keeper<'a> {
             finished: None,
             left_behind: None,
             is_sent_again: false,
+            same_side: None,
             fields: None,
             all_fields: vec![],
             unfinished: None,
@@ -819,6 +834,16 @@ impl<'a> Keeper<'a> {
         self.look_at_settings(loaded)?;
         self.ask_builds()?;
 
+        let same_side = self.shared.desk().seat(self.key).and_then(|seat| match &seat.builds {
+            [Some(one), Some(other)] if one.is_left == other.is_left => Some(one.is_left),
+            _ => None,
+        });
+        let same_side = same_side.map(both_set_to);
+        if let Some(why) = same_side.filter(|_| self.same_side != same_side) {
+            self.log(Level::Warning, &[Tag::Boards], why);
+        }
+        self.same_side = same_side;
+
         let mut warning = match info.status {
             Some(Status::SafeStart) => Some("it was started without its layers, with the safe start key"),
             Some(Status::Refused) => Some("it doesn't take its layers: no key leads to its bootloader"),
@@ -848,6 +873,8 @@ impl<'a> Keeper<'a> {
         if self.is_behind {
             warning = warning.or(Some("it goes by its new settings once it's been unplugged and plugged in again"));
         }
+        // nothing about its layers says why a half's keys are wrong
+        let warning = same_side.or(warning);
         self.shared.change(|desk| {
             if let Some(seat) = desk.seat(self.key) {
                 seat.storage = Some((storage.used_kb, storage.total_kb));

@@ -113,7 +113,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `demo` | `board`, `on` | nothing. The keyboard goes through its animations until a key is pressed |
 | `wled` | `address` | how the WLED there is: `state` (`fine`, `warning` or `trouble`), `why`, and `words` about it. Nothing is saved |
 | `recent` | | the last 40 apps and sites that were in front |
-| `note` | `text` | nothing. It's in the log, as the app's |
+| `note` | `text`, and `level` (`error` or `info`), `error` without one | nothing. It's in the log, as the app's |
 
 - **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `flashing`, `writingOther`, `trouble`), `isDemo`, and `facts` to show about it.
 - **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way, `{"keyboard": NAME}` is one of the keyboard's own settings, and `{"template": true}` is what the setup was made from. `was` is what the app showed when the edit began.

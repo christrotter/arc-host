@@ -160,7 +160,12 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
         }
         "recent" => Ok(parts.recent()),
         "note" => {
-            parts.log.write(Level::Error, &[Tag::App], None, &format!("the app: {}", text(request, "text")?), &[]);
+            let level = match request["level"].as_str() {
+                Some("info") => Level::Info,
+                // also an app from before there was a level
+                _ => Level::Error,
+            };
+            parts.log.write(level, &[Tag::App], None, &format!("the app: {}", text(request, "text")?), &[]);
             Ok(Value::Null)
         }
         "pick" => {

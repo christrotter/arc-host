@@ -44,3 +44,18 @@ For a half with nothing on it, not even a bootloader, on a computer with the fir
 ## Trying it without a board
 
 `crates/service/examples/pretend.rs` makes a firmware folder at `FOLDER/firmware/arcboard_mk22`, with builds, a `build.sh` and a pretend `dfu-util`. Pick that folder on the Settings page. `bootloader keyboard`, `swap keyboard` (the cable goes to the other half) and `plug bare` are for the parts that a person does.
+
+## Odd behaviour
+
+Things a keyboard does that look like a fault but have an explanation. Real faults go in the issue lists.
+
+### The paddles don't work, but every other key does
+
+**The switch on the mainboard that says left or right is probably set to the wrong side.** Seen on 2026-12-26, on a right half with a new mainboard that was set to left: the input test took its keys, thumbs and dpad as the left half's, but not its three paddles.
+
+- **Why:** the switch (pin B12) tells the firmware which half of the key table to use. The two halves use the same rows and columns for every key except the paddles: rows 7-9, column 4 on the left and column 3 on the right (`keyboard.json`). So on the wrong side the other keys still land on a key, though it's the other half's, and the paddles land where there is none.
+- **How to tell:** the input test logs `left R7C3 went down, which isn't a key: a short?`, and the same for R8C3 and R9C3. It isn't a short. A left half set to right would give `right R7C4` to `R9C4` (from the code, not seen).
+- **Which half's switch counts:** for keys, the one on the half with the USB cable. It puts its own keys on the side its switch says and the other half's on the opposite side, so a wrong switch there should stop both halves' paddles (from the code, not seen).
+- **What to do:** set the switch to the right side and restart that half, as it's read only at the start. The log's `selftest:` line then says `left (usb)` or `right (usb)`, whichever it now is.
+
+Why the paddles are on different columns isn't written down anywhere. A broken paddle cable also stops all three (the firmware's issue 25), but then nothing is logged when they're pressed.

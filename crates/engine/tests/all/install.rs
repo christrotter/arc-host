@@ -102,7 +102,13 @@ fn meanwhile(machine: &Machine, order: &Order, during: impl FnOnce()) -> Result<
     std::thread::scope(|scope| {
         let install = scope.spawn(|| machine.engine.install(order));
         during();
-        install.join().unwrap()
+        let result = install.join().unwrap();
+        if let Err(Stopped::NotBack(_)) = &result {
+            // seen once, on a busy computer (issues.md)
+            let (events, boards) = (machine.events(), machine.engine.boards());
+            println!("{boards:#?}\n{:#?}", &events[events.len().saturating_sub(60)..]);
+        }
+        result
     })
 }
 

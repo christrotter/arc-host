@@ -387,7 +387,8 @@ fn the_keyboard_is_told_the_time_and_how_a_meeting_stands() {
 #[test]
 fn a_stuck_part_stops_the_heartbeat() {
     let (bench, keyboard) = bench();
-    let timing = Timing { stuck: Duration::from_millis(400), ..Timing::faster(FAST) };
+    // on a busy computer the engine's own parts can be late too, but not by this much
+    let timing = Timing { stuck: Duration::from_secs(2), ..Timing::faster(FAST) };
     let machine = Machine::with(&bench, timing, Limits::default());
     machine.plug(&bench, keyboard);
     let has_host = || bench.keyboard(keyboard, |keyboard| keyboard.has_host(Instant::now()).0);

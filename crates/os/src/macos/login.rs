@@ -6,6 +6,9 @@ use std::env;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2_foundation::NSString;
@@ -39,9 +42,24 @@ pub fn keep_icon() {
     }
 }
 
-/// Starts it again if it runs, as after an update.
+/// Starts it again if it's on, as after an update.
 pub fn restart() -> Result<(), String> {
-    if status() == Login::On { kickstart(&["-k"]) } else { Ok(()) }
+    /// far longer than it takes
+    const MOST: Duration = Duration::from_secs(10);
+    if status() != Login::On {
+        return Ok(());
+    }
+    // launchctl waits for ever if macOS can't start it
+    let (tell, told) = channel();
+    thread::spawn(move || _ = tell.send(kickstart(&["-k"])));
+    if let Ok(Ok(())) = told.recv_timeout(MOST) {
+        return Ok(());
+    }
+    // macOS may look for it where the app was before. This tells it where that is now
+    stop()?;
+    // it isn't off at once
+    thread::sleep(Duration::from_secs(1));
+    start()
 }
 
 fn kickstart(how: &[&str]) -> Result<(), String> {

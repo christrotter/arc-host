@@ -42,7 +42,7 @@ Two things about `SMAppService`, found in phase 2:
 - **A first read in Documents, Desktop or Downloads starts from a click,** and never on a thread the keyboard waits for.
 - **Read Chrome with Apple Events sent by the service** (`NSAppleEventDescriptor`), never by running `osascript`. Chrome answers in about 40 ms, 180 at worst. A process per poll is what made app launches hang in the old host (its issue 53).
 - **Sign every build with the same certificate,** test builds too. macOS ties a permission to the app's id and its certificate.
-- **Update by renaming the new app into place,** then `launchctl kickstart -k gui/<uid>/<label>`. The old service runs on until then.
+- **Update by renaming the new `Contents` into the app's folder,** which has to stay where it is (`app.md`, "On another Mac"), then `launchctl kickstart -k gui/<uid>/<label>`. The old service runs on until then.
 - **Give each permission its reason in `Info.plist`** (`crates/os/macos/Info.plist`). The dialog shows it.
 
 ## The local network

@@ -60,7 +60,7 @@ fn replace(installed: &Path, file: &Path) -> Result<String, String> {
     fs::create_dir(&aside).map_err(failed)?;
     let done = replace_with(installed, file, &aside);
     // the old app is in it now, unless something went wrong and it couldn't even be put back
-    if installed.exists() {
+    if installed.join("Contents").exists() {
         _ = fs::remove_dir_all(&aside);
     }
     done
@@ -87,11 +87,13 @@ fn replace_with(installed: &Path, file: &Path, aside: &Path) -> Result<String, S
     run(Command::new(new.join("Contents/MacOS/arc")).arg("--version"))
         .map_err(|why| format!("it doesn't run on this computer: {why}"))?;
 
-    let old = aside.join("old");
+    // Only what's in the app's folder. macOS follows the folder itself wherever it's moved, and would start the service
+    // from there
+    let [own, new, old] = [installed.join("Contents"), new.join("Contents"), aside.join("old")];
     let failed = |why: std::io::Error| format!("couldn't replace {}: {why}", installed.display());
-    fs::rename(installed, &old).map_err(failed)?;
-    if let Err(why) = fs::rename(&new, installed) {
-        _ = fs::rename(&old, installed);
+    fs::rename(&own, &old).map_err(failed)?;
+    if let Err(why) = fs::rename(&new, &own) {
+        _ = fs::rename(&old, &own);
         return Err(failed(why));
     }
     Ok(build)
@@ -124,6 +126,8 @@ pub fn open_quietly() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::MetadataExt;
+
     use super::*;
 
     /// A folder of its own, that's gone afterwards.
@@ -195,8 +199,10 @@ mod tests {
     fn a_signed_update() {
         let [app, zip] = ["ARC_UPDATE_APP", "ARC_UPDATE"].map(|name| PathBuf::from(env::var(name).unwrap()));
         let before = build_of(&app);
+        let folder = fs::metadata(&app).unwrap().ino();
         let build = replace(&app, &zip).unwrap();
         assert_ne!(before.as_ref(), Some(&build));
         assert_eq!(build_of(&app), Some(build));
+        assert_eq!(fs::metadata(&app).unwrap().ino(), folder, "it's the same folder for macOS");
     }
 }

@@ -61,30 +61,39 @@ if [ "${1:-}" = package ]; then
 fi
 
 if [ "${1:-}" = install ]; then
-  # by renames, so there's always a whole app there, and the service that runs keeps its own until it's started again
-  mkdir -p "$HOME/Applications"
-  new="$HOME/Applications/.arc-host-new.app" old="$HOME/Applications/.arc-host-old.app"
+  # What's in the app's folder is renamed into place, and the service that runs keeps its own until it's started again.
+  # The folder itself stays: macOS follows it wherever it's moved, and would start the service from there
+  mkdir -p "$installed"
+  new="$HOME/Applications/.arc-host-new" old="$HOME/Applications/.arc-host-old"
   rm -rf "$new" "$old"
-  cp -R "$app" "$new"
-  if [ -e "$installed" ]; then
-    # The way back, which "Update from a file…" takes. Not as an app: macOS follows one that's moved, and then starts
-    # the old service again instead of the new one
+  cp -R "$app/Contents" "$new"
+  if [ -e "$installed/Contents" ]; then
+    # the way back, which "Update from a file…" takes
     ditto -c -k --keepParent "$installed" target/bundle/replaced.zip
-    mv "$installed" "$old"
+    mv "$installed/Contents" "$old"
   fi
-  mv "$new" "$installed"
-  rm -rf "$old" target/bundle/replaced.app
+  mv "$new" "$installed/Contents"
+  rm -rf "$old"
   if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-    launchctl kickstart -k "gui/$(id -u)/$label"
-    build=$(plutil -extract ArcBuild raw -o - "$installed/Contents/Info.plist") runs=
-    for _ in $(seq 40); do
-      runs=$("$installed/Contents/MacOS/arc" status --json 2>/dev/null | plutil -extract build raw -o - - 2>/dev/null) || true
-      if [ "$runs" = "$build" ]; then break; fi
-      sleep 0.25
-    done
-    if [ "$runs" != "$build" ]; then
-      echo "installed, but the service that runs isn't the new one: ${runs:-no answer}" >&2
-      exit 1
+    build=$(plutil -extract ArcBuild raw -o - "$installed/Contents/Info.plist") arc="$installed/Contents/MacOS/arc"
+    is_new() {
+      for _ in $(seq 40); do
+        runs=$("$arc" status --json 2>/dev/null | plutil -extract build raw -o - - 2>/dev/null) || runs=
+        if [ "$runs" = "$build" ]; then return 0; fi
+        sleep 0.25
+      done
+      return 1
+    }
+    # it waits for ever if macOS can't start the service
+    launchctl kickstart -k "gui/$(id -u)/$label" &
+    kick=$!
+    if ! is_new; then
+      kill $kick 2>/dev/null || true
+      echo "the new service didn't come up, so it's turned off and on"
+      "$arc" service off
+      sleep 1
+      "$arc" service on
+      is_new || { echo "installed, but the service that runs isn't the new one: ${runs:-no answer}" >&2; exit 1; }
     fi
     echo "installed, and the service was started again"
   else

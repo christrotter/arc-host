@@ -5,6 +5,7 @@ mod commands;
 mod logs;
 mod menu_bar;
 mod service;
+mod update;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -64,6 +65,11 @@ fn hide(app: &AppHandle) {
 
 /// Ends the app. The window is gone at once.
 fn quit(app: &AppHandle) {
+    end(app, || {});
+}
+
+/// Ends the app once the page has its answers, and does this last.
+fn end(app: &AppHandle, last: impl FnOnce() + Send + 'static) {
     hide(app);
     ENDS.store(true, Ordering::Relaxed);
     let app = app.clone();
@@ -71,6 +77,7 @@ fn quit(app: &AppHandle) {
         service::wait_for_answers(SAVED);
         thread::sleep(WRITTEN);
         if ENDS.load(Ordering::Relaxed) {
+            last();
             app.exit(0);
         }
     });
@@ -104,7 +111,10 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
     app.manage(Waits(AtomicBool::new(is_shown)));
     app.manage(service::follow({
         let app = handle.clone();
-        move |event| _ = app.emit("heard", event)
+        move |event| {
+            update::hear(&event);
+            _ = app.emit("heard", event);
+        }
     }));
     menu_bar::add(&handle)?;
     let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
@@ -156,6 +166,8 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::open_firmware,
             commands::save_firmware,
             commands::reveal,
+            commands::build,
+            commands::update,
             commands::login,
             commands::start,
             commands::stop,
@@ -174,8 +186,8 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
     Ok(app)
 }
 
-pub fn run() {
-    let app = match build(true) {
+pub fn run(is_shown: bool) {
+    let app = match build(is_shown) {
         Ok(app) => app,
         Err(why) => {
             eprintln!("{why}");
@@ -183,6 +195,10 @@ pub fn run() {
             std::process::exit(1);
         }
     };
+    thread::spawn(|| {
+        os::update::build();
+        os::login::keep_icon();
+    });
     app.run(|app, event| {
         // it was opened again, while it runs already
         if let RunEvent::Reopen { .. } = event {

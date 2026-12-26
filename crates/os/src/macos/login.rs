@@ -1,4 +1,4 @@
-//! Whether macOS starts the service at login. The app that this program is in has to have it in
+//! Whether macOS starts the service at login, and with it the app's icon in the menu bar. The app that this program is in has to have it in
 //! `Contents/Library/LaunchAgents`.
 #![allow(unsafe_code)]
 
@@ -11,14 +11,45 @@ use objc2::rc::Retained;
 use objc2_foundation::NSString;
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
+use super::update;
 use crate::Login;
 
 /// The service's name for macOS, which its file in the app has too.
 pub const NAME: &str = "local.arc-host.service";
+/// What shows the app's icon after login. It's on whenever the service is.
+const ICON: &str = "local.arc-host.icon";
+
+fn agent(name: &str) -> Retained<SMAppService> {
+    // SAFETY: it only takes the name
+    unsafe { SMAppService::agentServiceWithPlistName(&NSString::from_str(&format!("{name}.plist"))) }
+}
 
 fn service() -> Retained<SMAppService> {
-    // SAFETY: it only takes the name
-    unsafe { SMAppService::agentServiceWithPlistName(&NSString::from_str(&format!("{NAME}.plist"))) }
+    agent(NAME)
+}
+
+/// Has the icon come at login if the service does. An app from before there was such a thing has only the service on.
+pub fn keep_icon() {
+    let icon = agent(ICON);
+    // SAFETY: they take nothing. Without it everything else works, so it doesn't matter if it fails
+    unsafe {
+        if status() == Login::On && icon.status() != SMAppServiceStatus::Enabled {
+            _ = icon.registerAndReturnError();
+        }
+    }
+}
+
+/// Starts it again if it runs, as after an update.
+pub fn restart() -> Result<(), String> {
+    if status() == Login::On { kickstart(&["-k"]) } else { Ok(()) }
+}
+
+fn kickstart(how: &[&str]) -> Result<(), String> {
+    // SAFETY: it can't fail
+    let service = format!("gui/{}/{NAME}", unsafe { libc::getuid() });
+    let started = Command::new("/bin/launchctl").arg("kickstart").args(how).arg(service).output();
+    let started = started.map_err(|why| why.to_string())?;
+    if started.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&started.stderr).trim().into()) }
 }
 
 /// macOS only sees which app a program is in by the path that it was started with. So if that's a link, this starts the
@@ -50,6 +81,9 @@ pub fn status() -> Login {
 
 /// Starts it if it doesn't run, now and at every login. If only the user can, this shows them where.
 pub fn start() -> Result<(), String> {
+    if update::is_unmoved() {
+        return Err("Move Arc Host to the Applications folder first, and open it from there".into());
+    }
     if status() == Login::Off {
         // SAFETY: it takes nothing
         unsafe { service().registerAndReturnError() }.map_err(|why| why.localizedDescription().to_string())?;
@@ -57,11 +91,8 @@ pub fn start() -> Result<(), String> {
     match status() {
         // it was on before, and has ended
         Login::On => {
-            // SAFETY: it can't fail
-            let service = format!("gui/{}/{NAME}", unsafe { libc::getuid() });
-            let started = Command::new("/bin/launchctl").args(["kickstart", &service]).output();
-            let started = started.map_err(|why| why.to_string())?;
-            if started.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&started.stderr).trim().into()) }
+            keep_icon();
+            kickstart(&[])
         }
         Login::Off => Err("macOS didn't start it".into()),
         Login::NeedsUser => {
@@ -75,6 +106,7 @@ pub fn start() -> Result<(), String> {
 
 /// Ends it, and it isn't started at login any more.
 pub fn stop() -> Result<(), String> {
-    // SAFETY: it takes nothing
+    // SAFETY: they take nothing. The icon's may not be on
+    _ = unsafe { agent(ICON).unregisterAndReturnError() };
     unsafe { service().unregisterAndReturnError() }.map_err(|why| why.localizedDescription().to_string())
 }

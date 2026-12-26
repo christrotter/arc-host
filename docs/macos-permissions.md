@@ -78,4 +78,5 @@ Without `--info --debug` it shows nothing, and `log` alone is something else in 
 ## Still open
 
 - **macOS 27.3:** whether it treats a background service the same way, and what the service sees when it's allowed only some apps.
-- **Asking from a notarised build,** if phase 6 goes that way. Permissions already given held, and raw HID worked, in a build signed the way notarising needs (hardened runtime, with the `com.apple.security.automation.apple-events` entitlement).
+- **An app that comes from another Mac** and isn't notarised: that "Open Anyway" is enough for its service too (`app.md`, "On another Mac").
+- **Asking from a notarised build,** if it ever is one. That takes a paid Apple account. Permissions already given held, and raw HID worked, in a build signed the way notarising needs (hardened runtime, with the `com.apple.security.automation.apple-events` entitlement).

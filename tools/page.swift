@@ -214,6 +214,8 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
             answer(NSNull())
         case "ready", "state":
             answer(NSNull())
+        case "build":
+            answer("2026-01-02 03:04:05 (abc1234)")
         case "login":
             answer("on")
         case "logs":

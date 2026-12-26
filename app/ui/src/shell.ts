@@ -53,6 +53,10 @@ export interface Shell {
   saveFirmware(id: string): Promise<string | null>;
   /** Shows where a file or a folder is on the computer. */
   reveal(path: string): Promise<void>;
+  /** When this app was built, and from what. Null if it isn't an installed one. */
+  build(): Promise<string | null>;
+  /** Lets the user pick a newer app. The app ends then and the new one opens. False if they don't. */
+  update(): Promise<boolean>;
   /** Whether the service runs, now and after each login. */
   login(): Promise<Login>;
   /** Starts the service, if it doesn't run. */
@@ -94,6 +98,8 @@ export function tauriShell(): Shell {
     openFirmware: () => call<{ id: string } | null>('open_firmware').catch(failed),
     saveFirmware: (firmware) => call<string | null>('save_firmware', { firmware }).catch(failed),
     reveal: (path) => call('reveal', { path }),
+    build: () => call('build'),
+    update: () => call('update'),
     login: () => call('login'),
     start: () => call('start'),
     stop: () => call('stop'),

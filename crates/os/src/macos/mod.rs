@@ -8,6 +8,7 @@ mod front;
 pub mod login;
 mod process;
 mod shell;
+pub mod update;
 mod window;
 
 use std::io;

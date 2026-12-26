@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- How launchd has the app's icon in the menu bar after login. The program opens the app without its window, and ends. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.arc-host.icon</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/arc-host</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>arc-host</string>
+		<string>--at-login</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>

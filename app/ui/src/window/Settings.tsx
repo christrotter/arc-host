@@ -21,6 +21,7 @@ export function SettingsPage() {
       {isHere && <Copies />}
       {isHere && <Builds />}
       <Service />
+      <Version />
     </Page>
   );
 }
@@ -176,7 +177,7 @@ function Builds() {
 
 function Service() {
   const { store, shell } = useHere();
-  const { service, status } = useStore();
+  const { service } = useStore();
   const [login, setLogin] = useState<Login | null>(null);
   const returns = useReturns();
   const look = useCallback(() => shell.login().then(setLogin, () => {}), [shell]);
@@ -197,7 +198,31 @@ function Service() {
             <Button isSmall onClick={() => void turn(shell.start())}>{login === 'on' ? 'Start it' : 'Turn it on'}</Button>
           )}
         </li>
-        {status && <li><span className="note">Version {status.version}</span></li>}
+      </ul>
+    </Block>
+  );
+}
+
+function Version() {
+  const { store, shell } = useHere();
+  const [build, setBuild] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  useEffect(() => void shell.build().then(setBuild, () => {}), [shell]);
+  const update = () => {
+    setIsBusy(true);
+    // once it's done, the app ends
+    shell.update().then((isDone) => isDone || setIsBusy(false), (why) => {
+      setIsBusy(false);
+      store.tell(alone(String(why)));
+    });
+  };
+  return (
+    <Block
+      title="This app" words="An update is a file from the computer where the app was built. Arc Host opens again by itself, with your unsaved changes"
+      more={<Button isSmall disabled={isBusy} onClick={update}>{isBusy ? 'Updating…' : 'Update from a file…'}</Button>}
+    >
+      <ul className="rows">
+        <li><span className="note">{build ? `Built ${build}` : 'Not an installed one'}</span></li>
       </ul>
     </Block>
   );

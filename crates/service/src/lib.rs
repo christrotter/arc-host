@@ -91,6 +91,8 @@ struct Parts {
     only: Option<Vec<String>>,
     /// as in [`Config`]
     faster: u32,
+    /// of the app that this is in
+    build: Option<String>,
     now: Mutex<Now>,
     /// the apps that hear everything. `None` once the service stops
     watchers: Mutex<Option<Vec<SyncSender<Arc<str>>>>>,
@@ -193,6 +195,7 @@ impl Parts {
         let mut out = self.boards();
         let more = json!({
             "version": env!("CARGO_PKG_VERSION"),
+            "build": self.build,
             "settings": self.settings.json(),
             "wled": self.wled(),
             "allowed": {
@@ -265,6 +268,7 @@ impl Service {
             logs,
             only,
             faster,
+            build: os::update::build(),
             now: Mutex::default(),
             watchers: Mutex::new(Some(Vec::new())),
             hub,

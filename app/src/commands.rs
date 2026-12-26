@@ -15,7 +15,7 @@ use tauri::{AppHandle, State};
 
 use crate::logs::{Listed, Part};
 use crate::service::Follower;
-use crate::{TITLE, is_ready, logs, menu_bar, service, window};
+use crate::{TITLE, end, is_ready, logs, menu_bar, service, update, window};
 
 /// An app on this computer.
 #[derive(Serialize)]
@@ -127,6 +127,28 @@ pub async fn save_firmware(app: AppHandle, firmware: String) -> Result<Option<Pa
 #[tauri::command]
 pub async fn reveal(path: PathBuf) -> Result<(), String> {
     aside(move || os::reveal(&path)).await?
+}
+
+/// When this app was built, and from what. It's none if it isn't an installed one.
+#[tauri::command]
+pub async fn build() -> Result<Option<String>, String> {
+    aside(os::update::build).await
+}
+
+/// Lets the user pick a newer app, puts it in this one's place, and starts the service and the app again. Unsaved changes
+/// are kept by the page. It gives whether they picked one.
+#[tauri::command]
+pub async fn update(app: AppHandle) -> Result<bool, String> {
+    let (tell, picked) = channel();
+    let run = move || os::pick_file(TITLE, "Pick an Arc Host update (.zip)", move |file| _ = tell.send(file));
+    app.run_on_main_thread(run).map_err(|why| why.to_string())?;
+    let install = move || {
+        let Some(file) = picked.recv().ok().flatten() else { return Ok(false) };
+        update::install(&file)?;
+        end(&app, update::start_again);
+        Ok(true)
+    };
+    aside(install).await?
 }
 
 /// Whether the service runs, now and after each login.

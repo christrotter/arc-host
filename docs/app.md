@@ -18,7 +18,7 @@
 | Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
 | Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Logs | the service's logs, which go on as they're written |
-| Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, and whether the service runs |
+| Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, whether the service runs, and updating the app |
 
 ⌘1 to ⌘5 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
 
@@ -83,11 +83,24 @@ Node 26 (`brew install node`) builds the page. It isn't in the app.
 | | |
 |---|---|
 | once | `cd app/ui && npm ci --ignore-scripts` |
-| everything, as a signed app | `tools/bundle-macos.sh`. With `install` it goes to `~/Applications` |
+| everything, as a signed app | `tools/bundle-macos.sh`. With `install` it goes to `~/Applications`, and with `package` in a file for another Mac |
 | only the page | `npm run build` in `app/ui`. The shell takes in what's in `app/ui/dist`, so build that first |
 | the icons | `swift tools/icons.swift` draws them |
 
 A plain `cargo build` or `cargo test` leaves the app out, as it takes long to build and needs the page. `-p app` has it.
+
+## On another Mac
+
+`tools/bundle-macos.sh package` makes `target/bundle/Arc-Host-….zip`: the signed app and nothing else. The other Mac needs no repo, no tools and no certificate, only the same kind of processor (`arm64` for Apple silicon).
+
+- **The first time by hand:** unpack it, move the app to `~/Applications`, open it, and click "Turn it on" on the Settings page. A copy that came over the internet or AirDrop has to be allowed once, in System Settings under Privacy & Security, "Open Anyway", as Apple hasn't notarised it. That takes a paid account.
+- **Then from the app:** Settings, "Update from a file…". It takes only an app that's signed by the same certificate, whole, and that runs on this Mac. The new one is renamed into place, then the service and the app start again. Not while firmware is installed or built. An older build is fine too, which is the way back.
+- **If somebody puts a newer app there by hand,** the service is still the old one. The app sees that when it's opened, by the build that each says it's from (`ArcBuild` in `Info.plist`), and starts the service again.
+- **The certificate's name is in the app,** and for an "Apple Development" one that's the owner's email address. So think before giving the file to somebody else.
+
+**At login** macOS starts the service, and `arc-host --at-login`, which opens the app with only its icon and ends. Both are on or off together. The icon's isn't the app itself, as turning that off would end the app that the user has just clicked in.
+
+`crates/os/src/macos/update.rs` and `login.rs` have all of it. The check of a real signed update is `cargo test -p os -- --ignored a_signed_update`, with a copy of an older app in `ARC_UPDATE_APP` and a package in `ARC_UPDATE`.
 
 ## Looking at it
 

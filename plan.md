@@ -22,7 +22,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works |
 | 4. Rest of the app | built 2026-12-25 and tested on pretend boards. The user's full pass is next |
 | 5. Flashing | built 2026-12-25 and tested on pretend boards. The user's flashes are next |
-| 6. Package, move both Macs, retire the old app | |
+| 6. Package, move both Macs, retire the old app | begun 2026-12-25: the package, updates and the icon at login are built. Moving the Macs is next |
 | 7. Firmware cleanup | |
 | Windows | on hold, see its section |
 
@@ -227,7 +227,17 @@ Left: the user's flashes, which are the first on real boards. The bootloader's d
 
 ### 6. Package, move both Macs, retire the old app
 
-An installable app with the service, start at login, and updates. The service starts at login already. The app's icon should too, without its window (`app::build(false)`). The second Mac is why this comes before retiring anything: it must be able to install the app and run it with no repo.
+An installable app with the service, start at login, and updates. The second Mac is why this comes before retiring anything: it must be able to install the app and run it with no repo.
+
+Built (2026-12-25), and described in `docs/app.md`, "On another Mac":
+
+- **The package is a signed zip, made on the build computer,** as with firmware. It isn't notarised, as the user's certificate can't do that, so each Mac has to allow it once.
+- **"Update from a file…" on the Settings page** takes only an app with the same signature.
+- **The icon comes at login,** without the window, whenever the service does.
+
+An update of a copy of the app is tested with real signed builds. The button from end to end, the login and the second Mac are for the user (M24-M27 in `docs/testing/macos.md`).
+
+Left:
 
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
@@ -323,7 +333,6 @@ Faults in arc-host itself go in this repo's `issues.md`. These are from the old 
 | Whether released firmware is published too. QMK is GPL, so each build needs a link to its source then, and so does a firmware file that's given to somebody else | the first one given away |
 | Whether reading an app's shortcuts is worth its permission. From macOS 27.3 the user has to add each app to be read | phase 3 |
 | Whether an led named `WHITE` should become a real white. By that name a key, or an encoder of a base layer, shows the base effect. The app writes white as numbers, and offers that where a file has the name. The user's only one is on an app layer's encoder, which shows it as white already | phase 3 |
-| How the second Mac gets the app: a signed package, or built there as today | phase 6 |
 | Whether the browser extension also replaces AppleScript on macOS | Windows |
 
 ## Background

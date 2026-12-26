@@ -1,5 +1,13 @@
-//! `arc-host`, the app. macOS starts it when the user opens it.
+//! `arc-host`, the app. macOS starts it when the user opens it, and at login with `--at-login`.
 
 fn main() {
-    app::run();
+    let how = std::env::args().nth(1);
+    if how.as_deref() == Some("--at-login") {
+        if let Err(why) = os::update::open_quietly() {
+            eprintln!("{why}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    app::run(how.as_deref() != Some(os::update::QUIET));
 }

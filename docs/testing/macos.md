@@ -6,8 +6,9 @@ You need macOS 13 or later.
 
 ## Install it
 
-There's no installer yet, so you build it. This needs [Homebrew](https://brew.sh), and Xcode for the certificate.
+If somebody gave you a file whose name starts with `Arc-Host-`, do M24, then M3, and turn it on as M24 says. Otherwise build it: this needs [Homebrew](https://brew.sh), and Xcode for the certificate.
 
+- [ ] **M24. From a file.** Only on a Mac with Apple silicon. Open the file in Finder, move Arc Host to the Applications folder in your home folder, and open it. If macOS says that it wasn't opened, go to System Settings > Privacy & Security, scroll down and click "Open Anyway". In Arc Host, go to the Settings page and click "Turn it on": within a few seconds it says "It runs, and starts when you log in". Skip M1, M2 and M4.
 - [ ] **M1. Get a certificate, once.** macOS ties what you allow to it. In Xcode's settings, add your Apple account, then under its certificates add "Apple Development". A free account will do. `security find-identity -v -p codesigning` then lists it.
 - [ ] **M2. Build it.** In Terminal:
 
@@ -60,6 +61,10 @@ macOS should ask for something only right after you do the step here.
 - [ ] **M18. Update it.** In the arc-host folder, run `git pull`, then `tools/bundle-macos.sh install`. Quit and open Arc Host. It works as before, and macOS doesn't ask for anything again.
 
 - [ ] **M23. Off and on.** On the Settings page, under "In the background", click "Turn it off". It says "It's off", and layers for apps no longer come. Click "Turn it on": within a few seconds it says "It runs, and starts when you log in".
+
+- [ ] **M25. Update it from a file.** Only if you installed it from one, and were given a newer one. Change a key and don't save. On the Settings page, next to "This app", click "Update from a file…" and pick the new file. Arc Host closes and opens again by itself, "Built …" shows the newer time, and your change is still there, unsaved. macOS doesn't ask for anything again.
+- [ ] **M26. The wrong file.** Click "Update from a file…" and pick any other file. The bottom left says that it isn't an Arc Host update, and nothing changes.
+- [ ] **M27. The icon after a restart.** Restart the Mac and log in. The icon is in the menu bar, and no window opens. A click on the icon shows the window.
 
 ## Going back
 

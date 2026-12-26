@@ -1,14 +1,15 @@
 #!/bin/bash
-# bundle-macos.sh [install]: builds the app with its page, the service, the command line and the meeting helper, and puts
+# bundle-macos.sh [install | package]: builds the app with its page, the service, the command line and the meeting helper, and puts
 # them in a signed app, target/bundle/Arc Host.app. With "install" that goes to ~/Applications, in place of the one there,
-# and the service is started again if it was on. It doesn't turn the service on: the app or `arc service on` does.
+# and the service is started again if it was on. It doesn't turn the service on: the app or `arc service on` does. With
+# "package" it's also put in a zip, target/bundle/Arc-Host-….zip, for another Mac: see docs/app.md, "On another Mac".
 #
 # macOS ties what the user has allowed to the certificate, so it has to be the same one each time. It's the only one in
 # the keychain, or the one that ARC_HOST_SIGN names.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 from=crates/os/macos app="target/bundle/Arc Host.app" installed="$HOME/Applications/Arc Host.app"
-label=local.arc-host.service
+label=local.arc-host.service icon=local.arc-host.icon
 
 identities=$(security find-identity -v -p codesigning | awk '/"/ {print $2}' | sort -u)
 sign=${ARC_HOST_SIGN:-$identities}
@@ -35,11 +36,15 @@ for side in 16 32 128 256; do
   sips -z $((2 * side)) $((2 * side)) app/icons/app.png --out $icons/icon_${side}x$side@2x.png >/dev/null
 done
 iconutil -c icns $icons -o "$app/Contents/Resources/icon.icns"
-cp $from/$label.plist "$app/Contents/Library/LaunchAgents/"
+cp $from/$label.plist $from/$icon.plist "$app/Contents/Library/LaunchAgents/"
 cp $from/Info.plist "$app/Contents/"
 version=$(target/release/arc --version)
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -insert CFBundleVersion -string "$version" "$app/Contents/Info.plist"
+# each build's own, so the app can tell whether the service that runs is from another
+commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+[ -z "$(git status --porcelain 2>/dev/null)" ] || commit="$commit, changed"
+plutil -insert ArcBuild -string "$(date '+%Y-%m-%d %H:%M:%S') ($commit)" "$app/Contents/Info.plist"
 for program in arc arc-service arc-meeting; do
   codesign --force --timestamp=none --sign "$sign" --identifier local.arc-host.${program#arc-} \
     "$app/Contents/MacOS/$program" 2>/dev/null
@@ -47,6 +52,13 @@ done
 codesign --force --timestamp=none --sign "$sign" "$app" 2>/dev/null
 codesign --verify --deep --strict "$app"
 echo "built $app $version"
+
+if [ "${1:-}" = package ]; then
+  zip="target/bundle/Arc-Host-$(date '+%Y-%m-%d-%H%M').zip"
+  rm -f target/bundle/Arc-Host-*.zip
+  ditto -c -k --keepParent "$app" "$zip"
+  echo "packed $zip, for Macs with $(uname -m)"
+fi
 
 if [ "${1:-}" = install ]; then
   # by renames, so there's always a whole app there, and the service that runs keeps its own until it's started again

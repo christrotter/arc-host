@@ -9,7 +9,7 @@ use wire::ident::Feature;
 use wire::packet::Packet;
 use wire::pedals::{Info, Taken, ask_info, ask_keycode, begin, commit, crc_of, piece, read_info, read_taken};
 
-use crate::desk::{Level, Shared, Stage};
+use crate::desk::{Level, Shared, Stage, Tag};
 use crate::line::Line;
 use crate::loaded::Loaded;
 use crate::start::{Again, Trouble, ask_builds, halves, need, own_keycodes, too_old, while_it};
@@ -118,7 +118,12 @@ impl Keeper<'_> {
                 return Ok(());
             }
             if is_check {
-                self.shared.log(None, Level::Info, "the pedals had another block, so they get theirs again");
+                self.shared.log(
+                    None,
+                    Level::Info,
+                    &[Tag::Pedals],
+                    "the pedals had another block, so they get theirs again",
+                );
             }
             self.send(&block)?;
         }

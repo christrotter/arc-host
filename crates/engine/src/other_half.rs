@@ -12,7 +12,7 @@ use flash::{Now, Record, Remark, check};
 use wire::other_half::{Failure, IMAGE_FILE, Left, News, Step, flash_other, image_file, read_news};
 use wire::packet::crc32;
 
-use crate::desk::{Event, Level, Stage};
+use crate::desk::{Event, Level, Stage, Tag};
 use crate::install::Has;
 use crate::keyboard::Keeper;
 use crate::start::{Trouble, while_it};
@@ -93,8 +93,10 @@ impl Keeper<'_> {
             Err(why) => (Err(NotWritten::NotBegun(why.to_string())), Err(why)),
         };
         match &answer {
-            Ok(()) => self.log(Level::Info, "the other half has the new firmware"),
-            Err(why) => self.log(Level::Warning, &format!("the other half's firmware wasn't written: {why:?}")),
+            Ok(()) => self.log(Level::Info, &[Tag::Firmware], "the other half has the new firmware"),
+            Err(why) => {
+                self.log(Level::Error, &[Tag::Firmware], &format!("the other half's firmware wasn't written: {why:?}"))
+            }
         }
         _ = reply.send(answer);
         result
@@ -141,7 +143,7 @@ impl Keeper<'_> {
         if result.is_ok()
             && let Err(why) = self.files.delete(IMAGE_FILE)
         {
-            self.log(Level::Info, &format!("the firmware's file is still on the keyboard: {why}"));
+            self.log(Level::Info, &[Tag::Firmware], &format!("the firmware's file is still on the keyboard: {why}"));
         }
         Ok(result)
     }
@@ -150,7 +152,7 @@ impl Keeper<'_> {
     fn follow(&mut self, crc: u32) -> Result<(), NotWritten> {
         let id = self.line.number();
         self.shared.set_stage(self.key, Stage::WritingOther);
-        self.log(Level::Info, "the keyboard writes the other half's firmware");
+        self.log(Level::Info, &[Tag::Firmware], "the keyboard writes the other half's firmware");
         let mut last = Step::Checking;
         let stopped = |step: Step, why: &str| {
             let left = match step {

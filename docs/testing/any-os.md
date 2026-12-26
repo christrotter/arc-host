@@ -93,7 +93,12 @@ On the Devices page, with "Keyboard" picked.
 
 ## Logs and settings
 
-- [ ] **A43. The logs.** On the Logs page, under "What happened", switch between two apps: new lines come in by themselves. Search for `layer`: it's marked, and Return goes from one to the next. Click a line: all of it is shown below.
+- [ ] **A43. The logs.** On the Logs page, under "What happened", click "Info" and "Debug" so that all four levels are on. Switch between two apps that have a layer: new lines come in by themselves. Search for `layer`: it's marked, and Return goes from one to the next. Click a line: all of it is shown below.
+- [ ] **A49. Levels.** Go to another page and back to Logs. Only "Error" and "Warn" are on, and there are no lines with a green or blue edge. Click "Info": lines with a green edge come. Click it again: they go.
+- [ ] **A50. Tags.** Turn on all four levels, then click "layers" next to them: only lines about layers are left, and "All" is off. Click "boards" too: lines about either are there. Click "All": every line is back, and the other two are off.
+- [ ] **A51. How much is kept.** On the Settings page, under "Logs", "Files of each" is at 10 and "A file is full at" is at 5 MB. Pick others, quit Arc Host and open it again: they're as you set them. Put them back.
+- [ ] **A52. Extra debug lines.** Under "Logs" on the Settings page, set "Extra debug lines" to "Keyboard". On the Logs page, turn on "Debug" and hold a layer key: a line that starts with "it says Layer" comes. Set it to "Off" again.
+- [ ] **A53. Clear the logs.** Only if you don't need them for a report. Under "Logs" on the Settings page, click "Clear logs…", then "Delete them". The size next to it goes down, and on the Logs page only new lines are left.
 - [ ] **A44. Copies in a folder.** On the Settings page, click "Pick one…" and pick an empty folder. Your setup is written there within a few seconds, and again after each save. Click "Stop".
 - [ ] **A48. A folder that isn't it.** On the Settings page, next to "Firmware folder", click "Pick it…" and pick any other folder. The bottom left says that it isn't the keyboard's firmware folder, and nothing is set.
 - [ ] **A45. The meeting keys, off.** Turn "Meeting keys" off. The keys do nothing in a call. Turn them on again.

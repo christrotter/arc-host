@@ -30,6 +30,7 @@ fn the_app_in_front_has_its_layer() {
     assert!(!has_app_layer(&bench, keyboard));
     let line = machine.log().into_iter().rfind(|line| line["text"] == "has no app layer").unwrap();
     assert_eq!((&line["board"], line["ms"].is_number()), (&json!(id), true));
+    assert_eq!((&line["level"], &line["tags"]), (&json!("debug"), &json!(["layers"])));
 }
 
 #[test]

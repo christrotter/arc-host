@@ -344,7 +344,7 @@ fn what_goes_wrong_in_the_app_is_in_the_log() {
     let machine = Machine::new(&bench);
     machine.ok(json!({"do": "note", "text": "a page's error"}));
     let line = machine.log().into_iter().find(|line| line["text"] == "the app: a page's error").unwrap();
-    assert_eq!(line["level"], "warning");
+    assert_eq!(line["level"], "error");
 }
 
 #[test]

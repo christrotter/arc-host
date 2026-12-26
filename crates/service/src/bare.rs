@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
-use engine::{Level, write_whole};
+use engine::{Level, Tag, write_whole};
 use serde_json::{Value, json};
 use wire::packet::crc32;
 
@@ -270,7 +270,7 @@ impl Parts {
                 Err(Ends::Over) => return,
                 Err(Ends::Why(why)) => (Step::Stopped, why),
             };
-            parts.log.write(Level::Info, None, &format!("a new half: {words}"), &[]);
+            parts.log.write(Level::Info, &[Tag::Firmware], None, &format!("a new half: {words}"), &[]);
             _ = parts.bare_step(run, step, words);
         });
         Ok(())
@@ -326,7 +326,7 @@ impl Parts {
                 return Err(format!("What's on it isn't what was written. {again}").into());
             }
         }
-        self.log.write(Level::Info, None, "a new half was written, and reads back right", &[]);
+        self.log.write(Level::Info, &[Tag::Firmware], None, "a new half was written, and reads back right", &[]);
 
         self.bare_step(run, Step::Reset, "It's written. Press reset, and not BOOT.")?;
         let until = Instant::now() + RETURN / self.faster;

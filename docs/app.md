@@ -18,7 +18,7 @@
 | Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
 | Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Logs | the service's logs, which go on as they're written |
-| Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, whether the service runs, and updating the app |
+| Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, how much of the logs is kept, whether the service runs, and updating the app |
 
 ⌘1 to ⌘5 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
 
@@ -32,6 +32,7 @@
 - **The keyboard's own settings, WLED's address, a backup that's brought back and a template's upgrade are changes like any other,** with the same Undo and Save. Some of them make the keyboard start again, and the button then says "Save and restart it".
 - **A layer can be copied for another app,** a base layer too. The copy has everything but the label. What an app layer can't have is then listed as a problem, as anywhere else.
 - **The logs are read by the app itself,** from their folder, so they're there when the service isn't. It reads what's new once a second, only while the window can be seen, and draws only the lines in sight: a full log of 5 MB opens in about 60 ms.
+- **A log starts with its errors and warnings only.** The buttons for levels and tags are kept from one log to the next, but not once the user leaves the page, so a forgotten one hides nothing. No tag picked is All.
 - **To edit a setup as text,** let the service copy it to a folder (Settings), change a copy of those files, and bring that back with "From a folder…" (Devices).
 - **If another computer changed the same thing,** the list of changes asks: "Keep mine" or "Use theirs". Saving waits for that.
 - **Closing the window hides it,** and it goes on following the keyboard.

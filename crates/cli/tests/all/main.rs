@@ -171,10 +171,12 @@ fn what_it_shows() {
     assert!(machine.arc(&["setup", board]).out.contains("\"name\": \"_QWERTY\""));
     assert_eq!(
         machine.arc(&["settings", "meetingKeys", "off"]).out,
-        "firmware     none\nfolder       none\nmeetingKeys  off\n"
+        "debug         off\nfirmware      none\nfolder        none\nlogFiles      10\nlogMegabytes  5\nmeetingKeys   off\n"
     );
     assert_eq!(machine.arc(&["settings", "folder", "/nobody/here"]).code, 0);
-    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "app": {}});
+    assert_eq!(machine.arc(&["settings", "logFiles", "20"]).code, 0);
+    assert_eq!(machine.arc(&["settings", "debug", "off"]).code, 0);
+    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "logFiles": 20, "logMegabytes": 5, "debug": "off", "app": {}});
     assert_eq!(machine.json(&["settings"]), settings);
     assert_eq!(machine.json(&["allow", "site"]), json!("no"));
     assert!(machine.arc(&["allow", "site"]).out.starts_with("it isn't allowed"));

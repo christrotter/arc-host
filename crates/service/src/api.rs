@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 use std::{fs, mem};
 
-use engine::{APPS, Backup, LAYERS, Level, SETTINGS};
+use engine::{APPS, Backup, LAYERS, Level, SETTINGS, Tag};
 use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
@@ -94,10 +95,18 @@ fn talk(parts: &Arc<Parts>, connection: Connection) -> io::Result<()> {
             send(&json!({"id": request["id"], "ok": parts.status()}).to_string())?;
             return events.iter().try_for_each(|event| send(&event));
         }
+        let since = Instant::now();
         let mut answer = match answer(parts, &request) {
             Ok(ok) => json!({"ok": ok}),
             Err(error) => error,
         };
+        if parts.settings.debug().is_for_service() {
+            // not what's in it, which can be the user's own
+            let text = format!("asked for {}", request["do"].as_str().unwrap_or("nothing"));
+            let more =
+                [("ms", as_json::ms(Some(since.elapsed().as_secs_f32() * 1000.0))), ("error", answer["error"].clone())];
+            parts.log.write(Level::Debug, &[Tag::Service], None, &text, &more);
+        }
         answer["id"] = request["id"].clone();
         send(&answer.to_string())?;
     }
@@ -151,7 +160,7 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
         }
         "recent" => Ok(parts.recent()),
         "note" => {
-            parts.log.write(Level::Warning, None, &format!("the app: {}", text(request, "text")?), &[]);
+            parts.log.write(Level::Error, &[Tag::App], None, &format!("the app: {}", text(request, "text")?), &[]);
             Ok(Value::Null)
         }
         "pick" => {
@@ -214,6 +223,11 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
                 parts.use_settings();
             }
             Ok(parts.settings.json())
+        }
+        "clearLogs" => {
+            parts.log.clear().map_err(|why| error(format!("couldn't delete all of the logs: {why}")))?;
+            parts.log.write(Level::Info, &[Tag::Service], None, "the logs before this were deleted", &[]);
+            Ok(Value::Null)
         }
         "allow" => {
             let what = match text(request, "what")? {

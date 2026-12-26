@@ -14,7 +14,7 @@ use flash::{ByCable, Now, PedalsBuild, Plan, Record, Remark, bootloader_serials,
 use wire::firmware::{Build, Field, restarts, start_bootloader};
 use wire::ident::{Feature, Product};
 
-use crate::desk::{Desk, Event, Level, Seat, Shared, Stage};
+use crate::desk::{Desk, Event, Level, Seat, Shared, Stage, Tag};
 use crate::drives::{Drive, Found};
 use crate::keyboard::{Job, Keeper};
 use crate::other_half::{NotWritten, OtherHalf};
@@ -341,8 +341,15 @@ impl Shared {
             desk.restarting.retain(|(status, _)| status.stage != Stage::Flashing);
         });
         match &result {
-            Ok(()) => self.log(Some(&order.board), Level::Info, "it has the new firmware"),
-            Err(why) => self.log(Some(&order.board), Level::Warning, format!("installing firmware ended: {why}")),
+            Ok(()) => self.log(Some(&order.board), Level::Info, &[Tag::Firmware], "it has the new firmware"),
+            Err(why) => {
+                let level = match why {
+                    Stopped::Cancelled { .. } => Level::Info,
+                    Stopped::Checks(_) | Stopped::ServiceEnded => Level::Warning,
+                    _ => Level::Error,
+                };
+                self.log(Some(&order.board), level, &[Tag::Firmware], format!("installing firmware ended: {why}"));
+            }
         }
         result
     }
@@ -371,7 +378,7 @@ fn has_pedals_build(build: &PedalsBuild, one: &Build) -> bool {
 
 impl Run<'_> {
     fn log(&self, text: &str) {
-        self.shared.log(Some(&self.order.board), Level::Info, text);
+        self.shared.log(Some(&self.order.board), Level::Info, &[Tag::Firmware], text);
     }
 
     fn step(&self, step: Step, is_left: Option<bool>) {

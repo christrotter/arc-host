@@ -657,6 +657,50 @@ ol {
   color: var(--secondary);
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.filters .chips {
+  gap: 4px;
+}
+
+.is-error {
+  --level: #d93a30;
+  --on-level: white;
+}
+
+.is-warning {
+  --level: #f2c230;
+  --on-level: black;
+}
+
+.is-info {
+  --level: #23823c;
+  --on-level: white;
+}
+
+.is-debug {
+  --level: #2f6fde;
+  --on-level: white;
+}
+
+.button.level {
+  box-shadow: inset 0 -3px var(--level);
+}
+
+.button.level.on {
+  border-color: var(--level);
+  background: var(--level);
+  color: var(--on-level);
+}
+
+.hidden-lines {
+  margin: 0;
+}
+
 .log {
   flex: 1;
   min-height: 0;
@@ -691,29 +735,39 @@ ol {
   text-overflow: ellipsis;
 }
 
-/* the board, what it was, and what goes with that */
+/* the board, what it's about, what it was, and what goes with that */
 .log:not(.columns) .cell:nth-child(2) {
   width: 64px;
 }
 
 .log:not(.columns) .cell:nth-child(3) {
-  flex: 0 1 auto;
+  width: 64px;
 }
 
 .log:not(.columns) .cell:nth-child(4) {
+  flex: 0 1 auto;
+}
+
+.log:not(.columns) .cell:nth-child(5) {
   flex: 1 1 0;
   min-width: 80px;
 }
 
-.log:not(.columns) .cell:nth-child(4):empty {
+.log:not(.columns) .cell:nth-child(5):empty {
   display: none;
 }
 
 .line .time,
 .log:not(.columns) .cell:nth-child(2),
-.log:not(.columns) .cell:nth-child(4),
+.log:not(.columns) .cell:nth-child(3),
+.log:not(.columns) .cell:nth-child(5),
 .line.head {
   color: var(--secondary);
+}
+
+/* its level, at the edge */
+.log .line:is(.is-error, .is-warning, .is-info, .is-debug) {
+  box-shadow: inset 4px 0 var(--level);
 }
 
 .line .time {

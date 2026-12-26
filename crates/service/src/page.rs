@@ -1,7 +1,7 @@
 //! What the app's pages for a keyboard ask for: how all of it looks with the changes that aren't saved yet, and what there
 //! is to choose from.
 
-use engine::{LOCKS_OUT, Loaded};
+use engine::{LOCKS_OUT, Level, Loaded, Tag};
 use model::{Device, HapticEffect, Pedals, Place, Problem};
 use serde_json::{Value, json};
 use wire::files::{Change, Refused, Templates, as_written, edit, not_there, rebase, settle};
@@ -126,6 +126,8 @@ impl Parts {
             Some("right") => Half::Right,
             _ => Half::Both,
         };
-        self.engine.play(board, &effect, half).map(|()| Value::Null)
+        self.engine.play(board, &effect, half)?;
+        self.log.write(Level::Debug, &[Tag::Haptic], Some(board), &format!("plays {}", effect.0), &[]);
+        Ok(Value::Null)
     }
 }

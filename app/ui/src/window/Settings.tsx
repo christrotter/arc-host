@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useAnswer, useHere, useStore } from '../context.ts';
 import { Button, Chips, Segments } from '../controls.tsx';
-import type { Login } from '../shell.ts';
+import { sizeOf } from '../logs/read.ts';
+import type { Log, Login } from '../shell.ts';
 import { THEMES } from '../theme.ts';
-import type { Allowed, AppSettings, Status } from '../types.ts';
+import type { Allowed, AppSettings, Debug, Status } from '../types.ts';
 import { alone } from '../words.ts';
 import type { Condition } from './conditions.ts';
 import { Block, Page, State } from './Page.tsx';
@@ -20,6 +21,7 @@ export function SettingsPage() {
       {isHere && <Allowances />}
       {isHere && <Copies />}
       {isHere && <Builds />}
+      {isHere && <LogRules />}
       <Service />
       <Version />
     </Page>
@@ -171,6 +173,72 @@ function Builds() {
           </li>
         </ul>
       )}
+    </Block>
+  );
+}
+
+const FILES = [2, 5, 10, 20, 50];
+const MEGABYTES = [1, 2, 5, 8];
+
+/** The usual ones, and what's set if it's another. */
+const numbers = (usual: number[], now: number, unit = '') =>
+  [...new Set([...usual, now])].sort((a, b) => a - b).map((value) => ({ value, title: `${value}${unit}` }));
+
+const DEBUGS: { value: Debug; title: string }[] = [
+  { value: 'off', title: 'Off' },
+  { value: 'service', title: 'Service' },
+  { value: 'keyboard', title: 'Keyboard' },
+  { value: 'all', title: 'All' },
+];
+
+/** How much is kept of each log, and how much goes in. */
+function LogRules() {
+  const { store, shell } = useHere();
+  const { logFiles, logMegabytes, debug } = useStore().status!.settings;
+  const [logs, setLogs] = useState<Log[] | null>(null);
+  const [isSure, setSure] = useState(false);
+  const returns = useReturns();
+  const look = useCallback(() => shell.logs().then(setLogs, () => {}), [shell]);
+  useEffect(() => void look(), [look, returns, logFiles]);
+  const clear = () => {
+    setSure(false);
+    shell.ask({ do: 'clearLogs' }).catch((why: Error) => store.tell(why.message)).then(look);
+  };
+  const size = sizeOf(logs?.reduce((sum, log) => sum + log.size, 0) ?? 0);
+  const files = logs?.length === 1 ? '1 file' : `${logs?.length} files`;
+  return (
+    <Block title="Logs" words="What happened, each build, and each second of the keyboard. When a file is full a new one starts, and the oldest goes">
+      <ul className="rows">
+        <li>
+          <span className="what">Files of each</span>
+          <Segments label="Files of each" options={numbers(FILES, logFiles)} on={logFiles} onPick={(value) => store.change({ logFiles: value })} />
+          <span className="note">With fewer, the oldest are deleted right away</span>
+        </li>
+        <li>
+          <span className="what">A file is full at</span>
+          <Segments
+            label="A file is full at" options={numbers(MEGABYTES, logMegabytes, ' MB')} on={logMegabytes}
+            onPick={(value) => store.change({ logMegabytes: value })}
+          />
+        </li>
+        <li>
+          <span className="what">Extra debug lines</span>
+          <Segments label="Extra debug lines" options={DEBUGS} on={debug} onPick={(value) => store.change({ debug: value })} />
+          <span className="note">What the app asks for, what the keyboard says</span>
+        </li>
+        {logs && logs.length > 0 && (
+          <li>
+            <span className="what">On this computer</span>
+            <span>{size} in {files}</span>
+            {isSure ? (
+              <>
+                <Button isSmall look="danger" onClick={clear}>Delete them</Button>
+                <Button isSmall onClick={() => setSure(false)}>Keep them</Button>
+              </>
+            ) : <Button isSmall onClick={() => setSure(true)}>Clear logs…</Button>}
+          </li>
+        )}
+      </ul>
     </Block>
   );
 }

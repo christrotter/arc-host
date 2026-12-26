@@ -53,14 +53,38 @@ pub enum Event {
     /// a keyboard said something by itself
     Said { board: String, is_active: bool, signal: Signal },
     /// for the log: what about, and what
-    Log { level: Level, board: Option<String>, text: String },
+    Log { level: Level, tags: Tags, board: Option<String>, text: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
-    Info,
+    /// something that was asked for, or that the program had to do, failed
+    Error,
+    /// it isn't as it should be, but goes on, or may come right by itself
     Warning,
+    Info,
+    /// only for finding a fault
+    Debug,
 }
+
+/// What a line in the log is about, to find it by. The app lists those that a log has, so a new one is only added here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tag {
+    Layers,
+    Saving,
+    Boards,
+    Pedals,
+    Haptic,
+    Wled,
+    Meetings,
+    Firmware,
+    Build,
+    Service,
+    App,
+}
+
+/// Each line has at least one.
+pub type Tags = &'static [Tag];
 
 /// How a board is doing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -322,7 +346,7 @@ impl Shared {
             // what the boards are given now isn't due to an app switch
             (desk.active, desk.since) = (active, None);
             let text = if desk.active.is_some() { "this keyboard is in use now" } else { "no keyboard is in use now" };
-            self.log(desk.active.as_deref(), Level::Info, text);
+            self.log(desk.active.as_deref(), Level::Info, &[Tag::Boards], text);
         }
         if desk.active.is_some() && desk.active != remembered.last {
             self.keep(self.store.remember(|remembered| remembered.last = desk.active.clone()));
@@ -357,14 +381,14 @@ impl Shared {
         self.desk().pedals().or(self.store.remembered().pedals())
     }
 
-    pub fn log(&self, board: Option<&str>, level: Level, text: impl Into<String>) {
-        self.host.hear(Event::Log { level, board: board.map(String::from), text: text.into() });
+    pub fn log(&self, board: Option<&str>, level: Level, tags: Tags, text: impl Into<String>) {
+        self.host.hear(Event::Log { level, tags, board: board.map(String::from), text: text.into() });
     }
 
     /// Something that couldn't be written on this computer. The boards don't need it.
     pub fn keep(&self, written: std::io::Result<()>) {
         if let Err(why) = written {
-            self.log(None, Level::Warning, format!("couldn't write to the app's folder: {why}"));
+            self.log(None, Level::Error, &[Tag::Service], format!("couldn't write to the app's folder: {why}"));
         }
     }
 }

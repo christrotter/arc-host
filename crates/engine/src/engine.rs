@@ -20,7 +20,7 @@ use wire::packet::Packet;
 use wire::signals::{Half, Meeting, Signal, demo, haptic, passes_to};
 
 use crate::Timing;
-use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status};
+use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status, Tag};
 use crate::install::{Firmware, Installing, Order, Stopped};
 use crate::keyboard::{self, Job, NotSaved, Save, Saved};
 use crate::line::Line;
@@ -169,7 +169,7 @@ impl<U: Usb> Looker<U> {
     /// It happens again each second, but it's logged once.
     fn failed(&mut self, board: Option<String>, why: String) {
         if self.failed.insert((board.clone(), why.clone())) {
-            self.shared.log(board.as_deref(), Level::Warning, why);
+            self.shared.log(board.as_deref(), Level::Warning, &[Tag::Boards], why);
         }
     }
 

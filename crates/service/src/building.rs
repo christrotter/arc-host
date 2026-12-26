@@ -1,14 +1,14 @@
 //! Building firmware, on a computer that has its folder: its own `build.sh` does it. And making the layers of a keyboard
 //! what the next build starts a new keyboard with: a new version of the template in there.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 
-use engine::Level;
+use engine::{Level, Tag};
 use serde_json::{Value, json};
 use wire::ident::Product;
 
@@ -30,6 +30,8 @@ pub struct Building {
     ended: Option<Result<()>>,
     /// its process, which leads a group of its own
     process: Option<u32>,
+    /// by the user, or with the service
+    is_stopped: bool,
 }
 
 /// Puts the layers, keycodes and animations of a keyboard's `layers.json` in the template, with the next version. Python's
@@ -61,6 +63,20 @@ impl Building {
             "trouble": trouble,
             "lines": self.lines,
         })
+    }
+}
+
+/// How bad it is, by what `build.sh`, QMK and the compiler put on such a line.
+fn level_of(line: &str) -> Level {
+    let is = |starts: &[&str], has: &str, end: &str| {
+        starts.iter().any(|start| line.starts_with(start)) || line.contains(has) || line.trim_end().ends_with(end)
+    };
+    if is(&["ERROR", "FAIL", "☒"], " error: ", "[ERRORS]") {
+        Level::Error
+    } else if is(&["WARN", "⚠"], " warning: ", "[WARNINGS]") {
+        Level::Warning
+    } else {
+        Level::Info
     }
 }
 
@@ -123,17 +139,16 @@ impl Parts {
             }
         };
         lock(&self.building).process = Some(child.id());
-        self.log.write(Level::Info, None, &format!("building in {}", folder.display()), &[]);
+        let text = format!("building in {}", folder.display());
+        self.log.write(Level::Info, &[Tag::Build], None, &text, &[]);
+        self.log.build(Level::Info, &text);
         self.tell_building();
         let parts = self.clone();
         thread::spawn(move || {
-            let mut log = File::create(parts.logs.join("build.log")).ok();
             let out = child.stdout.take().expect("it's piped");
             for line in BufReader::new(out).split(b'\n').map_while(std::result::Result::ok) {
                 let line = without_colours(&String::from_utf8_lossy(&line));
-                if let Some(log) = &mut log {
-                    _ = writeln!(log, "{line}");
-                }
+                parts.log.build(level_of(&line), &line);
                 let mut building = lock(&parts.building);
                 building.lines.push(line.clone());
                 let too_many = building.lines.len().saturating_sub(LINES);
@@ -156,10 +171,13 @@ impl Parts {
     }
 
     fn build_ended(&self, ended: Result<()>) {
-        match &ended {
-            Ok(()) => self.log.write(Level::Info, None, "built", &[]),
-            Err(why) => self.log.write(Level::Warning, None, &format!("nothing was built: {why}"), &[]),
-        }
+        let (level, text) = match &ended {
+            Ok(()) => (Level::Info, "built".into()),
+            Err(_) if lock(&self.building).is_stopped => (Level::Info, "the build was stopped".into()),
+            Err(why) => (Level::Error, format!("nothing was built: {why}")),
+        };
+        self.log.write(level, &[Tag::Build], None, &text, &[]);
+        self.log.build(level, &text);
         {
             let mut building = lock(&self.building);
             (building.ended, building.process) = (Some(ended), None);
@@ -168,7 +186,9 @@ impl Parts {
     }
 
     pub fn stop_building(&self) {
-        if let Some(process) = lock(&self.building).process {
+        let mut building = lock(&self.building);
+        if let Some(process) = building.process {
+            building.is_stopped = true;
             os::end_group(process);
         }
     }
@@ -228,7 +248,7 @@ impl Parts {
                 Err(worse) => format!("{why}, and the template couldn't be put back: {worse}"),
             }
         })?;
-        self.log.write(Level::Info, Some(board), &format!("the template is {new} now"), &[]);
+        self.log.write(Level::Info, &[Tag::Firmware], Some(board), &format!("the template is {new} now"), &[]);
         Ok(json!({"version": new}))
     }
 }

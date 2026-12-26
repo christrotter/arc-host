@@ -9,7 +9,7 @@ use wire::ident::Feature;
 use wire::push::{Taken, read_ack};
 use wire::signals::{Meeting, clock, heartbeat, inactive, meeting};
 
-use crate::desk::{Desk, Event, Level, Shared};
+use crate::desk::{Desk, Event, Level, Shared, Tag};
 use crate::line::{Line, seed};
 use crate::loaded::AppLayer;
 use crate::usb::Gone;
@@ -169,11 +169,13 @@ impl<'a> Talker<'a> {
         self.next_beat = Instant::now() + self.shared.timing.heartbeat;
         if stuck.is_some() != self.is_stuck {
             self.is_stuck = stuck.is_some();
-            let text = match stuck {
-                Some(part) => format!("{part} hangs, so the keyboard isn't told that the computer is there"),
-                None => "nothing hangs any more".into(),
+            let (level, text) = match stuck {
+                Some(part) => {
+                    (Level::Warning, format!("{part} hangs, so the keyboard isn't told that the computer is there"))
+                }
+                None => (Level::Info, "nothing hangs any more".into()),
             };
-            self.shared.log(None, Level::Warning, text);
+            self.shared.log(None, level, &[Tag::Service, Tag::Boards], text);
         }
         match (stuck, is_active) {
             (Some(_), _) => Ok(()),

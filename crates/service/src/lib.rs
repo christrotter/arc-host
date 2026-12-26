@@ -19,8 +19,9 @@ mod page;
 mod settings;
 mod worker;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
+use std::mem::Discriminant;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
@@ -29,10 +30,10 @@ use std::time::{Duration, Instant};
 
 pub use computer::{Allowed, App, Computer, May, ThisComputer};
 use engine::usb::Usb;
-use engine::{Engine, Event, Host, Level, Limits, Order, Timing};
+use engine::{Engine, Event, Host, Level, Limits, Order, Tag, Timing};
 use model::{Front, Os};
 use serde_json::{Value, json};
-use wire::signals::{Meeting, Palette, Time};
+use wire::signals::{Meeting, Palette, Signal, Time};
 
 use crate::api::Api;
 use crate::bare::Bare;
@@ -108,6 +109,8 @@ struct Now {
     palettes: BTreeMap<String, Palette>,
     /// those whose demo runs
     demos: BTreeSet<String>,
+    /// the last of each kind that a keyboard said, while that's logged
+    said: HashMap<(String, Discriminant<Signal>), Signal>,
     meeting: Meeting,
     wled: Option<Address>,
     wled_health: Health,
@@ -161,6 +164,7 @@ impl Parts {
 
     /// They're what the user has set just now, or before.
     fn use_settings(&self) {
+        self.log.limit(self.settings.logs());
         self.meetings.set(self.settings.has_meeting_keys());
         self.engine.boards().into_iter().filter_map(|board| board.id).for_each(|board| self.copies.tell(board));
         self.tell("settings", json!({"settings": self.settings.json()}));
@@ -224,7 +228,13 @@ impl Parts {
 
 /// For a failure that ends the program: the last line in the log.
 pub fn log_failure(logs: &Path, text: &str) {
-    Log::new(logs.into()).write(Level::Warning, None, text, &[("isFatal", json!(true))]);
+    Log::new(logs.into(), settings::Logs::default()).write(
+        Level::Error,
+        &[Tag::Service],
+        None,
+        text,
+        &[("isFatal", json!(true))],
+    );
 }
 
 impl Service {
@@ -252,6 +262,7 @@ impl Service {
         let (installs, orders) = Worker::new();
         let strip = Lights::new(hub.clone(), data.join("wled-awake.json"), faster);
         lights.run("lights", move || strip.run(for_lights));
+        let settings = Settings::open(data.join("settings.json"));
         let parts = Arc::new(Parts {
             engine: Engine::start(usb, Arc::new(host), timing, data.clone(), limits),
             computer,
@@ -263,8 +274,8 @@ impl Service {
             bare: Mutex::default(),
             dfu_util,
             data: data.clone(),
-            settings: Settings::open(data.join("settings.json")),
-            log: Log::new(logs.clone()),
+            log: Log::new(logs.clone(), settings.logs()),
+            settings,
             logs,
             only,
             faster,
@@ -274,7 +285,7 @@ impl Service {
             hub,
         });
         let started = format!("the service {} has started", env!("CARGO_PKG_VERSION"));
-        parts.log.write(Level::Info, None, &started, &[("away", json!(parts.engine.away()))]);
+        parts.log.write(Level::Info, &[Tag::Service], None, &started, &[("away", json!(parts.engine.away()))]);
 
         let (apps, new_apps) = Worker::new();
         let [for_hub, for_copies, for_front, for_installs] = [(); 4].map(|()| parts.clone());
@@ -304,7 +315,7 @@ impl Service {
         self.parts.copies.stop();
         *lock(&self.parts.watchers) = None;
         self.api.stop();
-        self.parts.log.write(Level::Info, None, "the service has stopped", &[]);
+        self.parts.log.write(Level::Info, &[Tag::Service], None, "the service has stopped", &[]);
         self.parts.hub.stop();
     }
 }

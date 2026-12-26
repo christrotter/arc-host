@@ -18,6 +18,8 @@ pub enum Printed {
     Refused,
     /// which layers are on now
     Layers,
+    /// what it says to WLED about the layer that's on, each time that changes
+    WledLayer,
     /// how often it scanned its keys in the last second. It says so every second
     Scans,
     Other,
@@ -81,6 +83,7 @@ impl Printed {
             Some(("Raw-hid", rest)) if rest.starts_with("received unexpected") || rest.starts_with("0x") => {
                 Printed::Refused
             }
+            Some(("Raw-hid", rest)) if rest.starts_with("Send WLED layer") => Printed::WledLayer,
             Some(("Layer changed to", _)) => Printed::Layers,
             Some(("matrix scan frequency", _)) => Printed::Scans,
             _ => Printed::Other,
@@ -144,6 +147,7 @@ mod tests {
             ("Raw-hid: received unexpected type: 44", Some(Printed::Refused)),
             ("Raw-hid: 0xba 0xce 0x44 0x00 0x00", Some(Printed::Refused)),
             ("Raw-hid: we sent this, dropping rebroadcast packet.", Some(Printed::Other)),
+            ("Raw-hid: Send WLED layer data: 240 34 5 1 rgb 126 0 255", Some(Printed::WledLayer)),
             ("Layer changed to: 4", Some(Printed::Layers)),
             ("matrix scan frequency: 3150", Some(Printed::Scans)),
             ("process_record_kb: DRAGSCROLL_MODE_TOGGLE", Some(Printed::Other)),

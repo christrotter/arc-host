@@ -95,6 +95,7 @@ A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it
   | `inputtest: …`: a possible short / started, ended, a half is done / one more key | `warning` / `info` / `debug` | `boards` |
   | `Raw-hid: received unexpected type …`, and the bytes after it | `warning` | `boards` |
   | `Layer changed to: …`, only with `debug` on `keyboard` or `all` | `debug` | `layers` |
+  | `Raw-hid: Send WLED layer data: …`, only then too | `debug` | `layers`, `wled` |
   | `matrix scan frequency: …`, each second, only then too. `telemetry.csv` has it anyway for the keyboard in use | `debug` | `boards` |
   | any other | `debug` | `boards` |
 

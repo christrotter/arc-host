@@ -394,6 +394,8 @@ impl Keyboard {
     fn print_layers(&mut self) {
         let state: u32 = self.layers().iter().map(|layer| 1 << layer).sum();
         self.print(&format!("Layer changed to: {state}"));
+        let top = self.layers().last().copied().unwrap_or_default();
+        self.print(&format!("Raw-hid: Send WLED layer data: 240 34 5 {top} rgb 0 0 0"));
     }
 
     pub fn power_off(&mut self) {

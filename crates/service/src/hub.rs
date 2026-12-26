@@ -257,9 +257,10 @@ impl Parts {
             Printed::SelfTest { has_failed: false } => (Level::Info, &[Tag::Boards, Tag::Haptic]),
             Printed::InputTest(InputTest::Fault) | Printed::Refused => (Level::Warning, &[Tag::Boards]),
             Printed::InputTest(InputTest::Step) => (Level::Info, &[Tag::Boards]),
-            // that's one each time that a layer goes on or off, and one each second
-            Printed::Layers | Printed::Scans if !self.settings.debug().is_for_keyboard() => return,
+            // that's one or more each time that a layer goes on or off, and one each second
+            Printed::Layers | Printed::WledLayer | Printed::Scans if !self.settings.debug().is_for_keyboard() => return,
             Printed::Layers => (Level::Debug, &[Tag::Layers]),
+            Printed::WledLayer => (Level::Debug, &[Tag::Layers, Tag::Wled]),
             Printed::InputTest(InputTest::One) | Printed::Scans | Printed::Other => (Level::Debug, &[Tag::Boards]),
         };
         self.log.write(level, tags, Some(board), text, &[("isPrinted", json!(true))]);

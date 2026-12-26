@@ -221,13 +221,16 @@ fn what_a_keyboard_prints_is_logged() {
     print("Raw-hid: received unexpected type: 44 ");
     print("Layer changed to: 1024");
     print("matrix scan frequency: 3150");
+    print("Raw-hid: Send WLED layer data: 240 34 5 1 rgb 126 0 255");
     // what's typed is nobody's business
     print("keyboard_report: 02 | 04 00 00 00 00 00 ");
     print("something new");
     wait_until("the last one", || machine.has_logged("something new") == 1);
     assert_eq!(machine.has_logged("keyboard_report"), 0);
     let is_too_much = "that's too much for every day";
-    assert_eq!([machine.has_logged("Layer changed"), machine.has_logged("scan frequency")], [0, 0], "{is_too_much}");
+    for text in ["Layer changed", "Send WLED", "scan frequency"] {
+        assert_eq!(machine.has_logged(text), 0, "{text}: {is_too_much}");
+    }
     let log = machine.log();
     let line = |text: &str| log.iter().rfind(|line| line["text"].as_str().unwrap().contains(text)).unwrap();
     for (text, level, tags) in [
@@ -241,7 +244,10 @@ fn what_a_keyboard_prints_is_logged() {
         assert_eq!(line["board"], json!(id));
     }
     machine.ok(json!({"do": "settings", "change": {"debug": "keyboard"}}));
+    print("Raw-hid: Send WLED layer data: 240 34 5 1 rgb 126 0 255");
     print("Layer changed to: 1024");
     wait_until("the user wants those too", || machine.has_logged("Layer changed to: 1024") == 1);
+    let line = machine.log().into_iter().find(|line| line["text"].as_str().unwrap().contains("rgb 126 0 255")).unwrap();
+    assert_eq!([&line["level"], &line["tags"]], [&json!("debug"), &json!(["layers", "wled"])]);
     wait_until("and what it says each second", || machine.has_logged("scan frequency") > 0);
 }

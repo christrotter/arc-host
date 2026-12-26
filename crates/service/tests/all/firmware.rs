@@ -59,7 +59,7 @@ fn a_build_goes_on_the_keyboard() {
         if !now["ended"].is_null() {
             break now["ended"].clone();
         }
-        heard.push(now["now"]["words"].as_str().unwrap().to_string());
+        heard.extend(now["now"]["words"].as_str().map(String::from));
     };
     assert_eq!(
         ended,
@@ -68,8 +68,10 @@ fn a_build_goes_on_the_keyboard() {
             "isDone": true, "isBad": false,
         })
     );
-    assert_eq!(heard[0], "Checking the left half, and keeping what it's set to.");
-    assert_eq!(heard.last().unwrap(), "The keyboard writes the firmware of the right half. Leave the cable in.");
+    // it's told how it stands by then, so a step that's this fast can be over already. The log has them all
+    assert!(!heard.is_empty());
+    assert_eq!(machine.has_logged("Checking the left half, and keeping what it's set to."), 1);
+    assert_eq!(machine.has_logged("The keyboard writes the firmware of the right half. Leave the cable in."), 1);
     assert_eq!(
         bench.keyboard(keyboard, |keyboard| (keyboard.firmware.version, keyboard.other_version)),
         ([5, 49, 0], Some([5, 49, 0]))

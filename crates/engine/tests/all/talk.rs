@@ -331,8 +331,10 @@ fn a_stuck_part_stops_the_heartbeat() {
     let has_host = || bench.keyboard(keyboard, |keyboard| keyboard.has_host(Instant::now()).0);
     wait_until("it shows that the computer's there", has_host);
     machine.engine.sign("the window watcher");
-    wait_until("it doesn't any more", || !has_host());
-    assert!(machine.logged().iter().any(|text| text.starts_with("the window watcher hangs")));
+    // first, as one late heartbeat on a busy computer looks the same to the keyboard
+    let is_logged = || machine.logged().iter().any(|text| text.starts_with("the window watcher hangs"));
+    wait_until("it's logged", is_logged);
+    wait_until("the keyboard doesn't show it any more", || !has_host());
     machine.engine.sign("the window watcher");
     wait_until("it does again", has_host);
 }

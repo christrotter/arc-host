@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use engine::Level;
+use engine::{Level, Tag};
 use wire::signals::{Meeting, MeetingKey, OnOff};
 
 use crate::hub::Heard;
@@ -93,6 +93,7 @@ impl Runner {
     fn run(mut self) {
         let mut last = None;
         while let Some(started) = self.start() {
+            let level = if started.is_ok() { Level::Warning } else { Level::Error };
             let (has_said, how) = match started {
                 Ok(stdout) => self.hear(stdout),
                 Err(why) => (false, format!("couldn't be started: {why}")),
@@ -101,7 +102,7 @@ impl Runner {
             let state = lock(&self.shared.state);
             // the same again and again is said once
             if state.is_on && (has_said || last.as_ref() != Some(&how)) {
-                self.hub.tell(Heard::Log(Level::Info, format!("the meeting helper {how}")));
+                self.hub.tell(Heard::Log(level, &[Tag::Meetings], format!("the meeting helper {how}")));
                 last = Some(how);
             }
             _ = self.shared.changed.wait_timeout_while(state, self.pause, |state| state.is_on);
@@ -131,7 +132,7 @@ impl Runner {
         let mut has_said = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some(text) = line.strip_prefix("log ") {
-                self.hub.tell(Heard::Log(Level::Info, format!("meetings: {text}")));
+                self.hub.tell(Heard::Log(Level::Info, &[Tag::Meetings], format!("meetings: {text}")));
             } else if let Some(meeting) = read(&line) {
                 self.say(meeting);
             }

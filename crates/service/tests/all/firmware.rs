@@ -149,8 +149,13 @@ fn it_runs_the_firmwares_own_build() {
     assert_eq!(titles(&list)[0].0, "5.49.1");
     fs::write(folder.join("broken"), "").unwrap();
     assert_eq!(build()["trouble"], "it is broken");
-    let log = fs::read_to_string(machine.folder.join("logs/build.log")).unwrap();
-    assert!(log.contains("it is broken"));
+    let log = fs::read_to_string(machine.folder.join("logs/build.jsonl")).unwrap();
+    let log: Vec<Value> = log.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let has = |level: &str, text: &str| {
+        log.iter().any(|line| line["level"] == level && line["tags"] == json!(["build"]) && line["text"] == text)
+    };
+    assert!(has("info", "Compiling: keys.c") && has("info", "built"), "the first one is still there");
+    assert!(has("error", "ERROR: it is broken") && has("error", "nothing was built: it is broken"));
 }
 
 #[test]

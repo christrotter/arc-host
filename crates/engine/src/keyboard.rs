@@ -21,7 +21,7 @@ use wire::packet::{Status, crc32};
 use wire::push::ask_keycode;
 use wire::settings::{FIELDS, Memory, memory, read_settings};
 
-use crate::desk::{Event, Level, Shared, Stage};
+use crate::desk::{Event, Level, Shared, Stage, Tag, Tags};
 use crate::files::Files;
 use crate::line::{Line, seed};
 use crate::loaded::{LOCKS_OUT, Loaded, Texts};
@@ -153,8 +153,8 @@ impl<'a> Keeper<'a> {
         self.shared.desk().seat(self.key)?.id().map(String::from)
     }
 
-    pub fn log(&self, level: Level, text: &str) {
-        self.shared.log(self.id().as_deref(), level, text);
+    pub fn log(&self, level: Level, tags: Tags, text: &str) {
+        self.shared.log(self.id().as_deref(), level, tags, text);
     }
 
     fn work(&mut self) -> Result<(), Trouble> {
@@ -331,7 +331,7 @@ impl<'a> Keeper<'a> {
         all.retain(|field| FIELDS.contains(&(&field.name, field.size)));
         all.sort_by_key(|field| field.at);
         if all.len() != FIELDS.len() {
-            self.log(Level::Warning, "it has its settings in a way that this version doesn't know");
+            self.log(Level::Warning, &[Tag::Boards], "it has its settings in a way that this version doesn't know");
             all.clear();
         }
         self.fields = Some(all.clone());
@@ -406,9 +406,9 @@ impl<'a> Keeper<'a> {
         };
         self.is_behind = !is_starting;
         if is_starting {
-            self.log(Level::Info, "it starts again, to go by its new settings");
+            self.log(Level::Info, &[Tag::Saving], "it starts again, to go by its new settings");
         } else {
-            self.log(Level::Warning, "it has new settings, but doesn't start again to go by them");
+            self.log(Level::Warning, &[Tag::Saving], "it has new settings, but doesn't start again to go by them");
             self.shared.set_stage(self.key, Stage::Ready);
         }
         is_starting
@@ -480,7 +480,7 @@ impl<'a> Keeper<'a> {
         if result?.is_ok_and(|saved| saved.restarts) {
             // it's gone in a moment, and this thread with it
             self.shared.pause(self.key, self.line, self.shared.timing.restart)?;
-            self.log(Level::Warning, "it said that it starts again, but it's still there");
+            self.log(Level::Warning, &[Tag::Saving], "it said that it starts again, but it's still there");
             self.is_behind = true;
             self.shared.set_stage(self.key, Stage::Ready);
         }
@@ -518,7 +518,7 @@ impl<'a> Keeper<'a> {
             if let Err(why) = while_it("write its settings", self.write_settings(&is, &wanted)) {
                 let Trouble::Failed(why) = why else { return Err(why) };
                 let why = if is_new { format!("the rest is saved, but it {why}") } else { why };
-                self.log(Level::Warning, &format!("a save failed: {why}"));
+                self.log(Level::Error, &[Tag::Saving], &format!("a save failed: {why}"));
                 self.look_at_settings(loaded)?;
                 return Ok(Err(NotSaved::Failed(why)));
             }
@@ -546,7 +546,7 @@ impl<'a> Keeper<'a> {
             Ok(()) => {}
             Err(Trouble::Gone) => return Err(Trouble::Gone),
             Err(Trouble::Failed(why)) => {
-                self.log(Level::Warning, &format!("a save failed: {why}"));
+                self.log(Level::Error, &[Tag::Saving], &format!("a save failed: {why}"));
                 self.undo_half_a_save()?;
                 let now = self.load(old.board.clone())?;
                 if now.texts != new.texts {
@@ -595,7 +595,11 @@ impl<'a> Keeper<'a> {
         }
         if taken != Some(LiveTaken::Yes) {
             let why = taken.map_or("no answer".into(), |taken| format!("{taken:?}"));
-            self.log(Level::Info, &format!("an edit shows once its files are saved, not before ({why})"));
+            self.log(
+                Level::Info,
+                &[Tag::Saving],
+                &format!("an edit shows once its files are saved, not before ({why})"),
+            );
         }
         Ok(taken == Some(LiveTaken::Yes))
     }
@@ -652,7 +656,7 @@ impl<'a> Keeper<'a> {
             is_old |= before != after && has == before;
         }
         if is_old && !is_new.is_empty() {
-            self.log(Level::Warning, "a save was cut off halfway, so the setup before it is put back");
+            self.log(Level::Warning, &[Tag::Saving], "a save was cut off halfway, so the setup before it is put back");
             for (name, before) in is_new {
                 let put_back = match before == crc32(b"") {
                     // it wasn't there
@@ -683,7 +687,7 @@ impl<'a> Keeper<'a> {
     /// Makes the keyboard forget the live edits whose files never came. It keeps them until it gets a `layers.json` that
     /// none of them is about, so it gets the same one with another end.
     fn drop_live_edits(&mut self, loaded: &Arc<Loaded>) -> Result<Arc<Loaded>, Trouble> {
-        self.log(Level::Info, "the keyboard shows an edit that was never saved, so that's taken back");
+        self.log(Level::Info, &[Tag::Saving], "the keyboard shows an edit that was never saved, so that's taken back");
         let mut texts = loaded.texts.clone();
         match texts.layers.ends_with(b"\n\n") {
             true => _ = texts.layers.pop(),
@@ -703,7 +707,7 @@ impl<'a> Keeper<'a> {
         if (has(LAYERS)?, has(APPS)?, has(OLD_HOST)?) == (is(layers), is(apps), is(old_host)) {
             return Ok(());
         }
-        self.log(Level::Info, "its files changed, so they're read again");
+        self.log(Level::Info, &[Tag::Layers], "its files changed, so they're read again");
         *loaded = self.load(loaded.board.clone())?;
         self.publish(loaded);
         self.send_layers_bin(loaded, false)?;
@@ -740,7 +744,8 @@ impl<'a> Keeper<'a> {
             self.is_sent_again = false;
         } else if warning.is_none() && !self.is_sent_again {
             self.log(
-                Level::Info,
+                Level::Warning,
+                &[Tag::Layers],
                 &format!("the keyboard doesn't use its layers ({:?}), so it gets them again", info.status),
             );
             self.is_sent_again = true;

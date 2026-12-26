@@ -19,6 +19,7 @@ Rank on what's known, not what's feared: a row's priority can't rest on a sympto
 
 ## Adding an entry
 
+- `/idea` leaves unsorted issues, for any of the repos, in the Inbox in `improvements.md`. Sorting one means checking it as below, adding it to the `issues.md` of the repo with the fault, and deleting it from the Inbox.
 - Add one when you notice a problem outside the current task. Check the code first, including the functions it calls, and look for an existing entry in all three files (`issues.md`, `issues-fixed.md`, `wont-do.md`).
 - IDs are never reused: a new one is one more than the highest in all three files, starting at 1. They are separate from the other repos' IDs. From another repo, write `arc #7` for one of these; here, write `old #7` for qmk-hid-host's, `mk22 #7` for the keyboard firmware's, `pedals #7` for the pedals' and `wled #7` for wled-pipeline's.
 - Reference symbols rather than line numbers, since lines move.
@@ -50,10 +51,3 @@ If the change affects behaviour (tasks, channels, HID, packets, files on the key
 | Priority | ID | Found | Type | Where | Issue | Confidence | Status |
 |---|---|---|---|---|---|---|---|
 | P3 | 2 | 2026-12-26 | bug | `pedals::Keeper::work` in `crates/engine` | **The pedals' other foot can stay "not seen yet".** The feet's serials are asked for once, right after the pedals are plugged in. If the feet haven't found each other by then, the Devices page says "Left foot: not seen yet" until the pedals or the service start again, though it has that foot's firmware. Seen on the user's pedals after both were flashed to 1.8.0; it was right after the service's restart. Nothing else is known to go wrong: the pedals are known by the USB serial, and an install copes with a foot that isn't known. Next: ask again with `ask_builds` for as long as the other one is missing, as the keyboard's `Keeper` does, with a test on pretend pedals whose feet meet late | confirmed | open |
-
-## Inbox
-
-Added with `/idea`, not triaged: check it, give it an ID and a priority and move it into the table above (or the firmware's or wled-pipeline's `issues.md`). A fault in the old app goes in `plan.md`'s table of faults not to rebuild.
-
-| Added | Issue | Attachments |
-|---|---|---|

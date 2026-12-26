@@ -9,7 +9,7 @@ use wire::ident::{self, Ident};
 use wire::packet::{Packet, read_keycode};
 
 use crate::Timing;
-use crate::desk::{Level, Shared, Stage};
+use crate::desk::{Level, Shared, Stage, Tag};
 use crate::files;
 use crate::line::Line;
 use crate::usb::Gone;
@@ -67,7 +67,7 @@ impl Again {
         shared.set_stage(key, Stage::Trouble(why.into()));
         if self.said.as_deref() != Some(why) {
             let id = shared.desk().seat(key).and_then(|seat| seat.id().map(String::from));
-            shared.log(id.as_deref(), Level::Warning, why);
+            shared.log(id.as_deref(), Level::Warning, &[Tag::Boards], why);
             self.said = Some(why.into());
         }
     }
@@ -128,7 +128,7 @@ impl Shared {
             if tries == 3 {
                 let text = "it doesn't say who it is";
                 self.set_stage(key, Stage::Trouble(text.into()));
-                self.log(None, Level::Warning, format!("a board is plugged in, but {text}"));
+                self.log(None, Level::Warning, &[Tag::Boards], format!("a board is plugged in, but {text}"));
             }
             self.pause(key, line, if tries < 3 { Duration::ZERO } else { self.timing.check })?;
         }

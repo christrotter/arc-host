@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{mem, thread};
 
-use engine::{Event, Level};
+use engine::{Event, Level, Tag, Tags};
 use model::Front;
 use serde_json::json;
 use wire::ident::Product;
@@ -31,7 +31,7 @@ pub enum Heard {
     Lights(Address, Health),
     /// why the last copy to the user's folder didn't work, if it didn't
     Copies(Option<String>),
-    Log(Level, String),
+    Log(Level, Tags, String),
     /// an install has ended
     Installed,
 }
@@ -61,7 +61,7 @@ impl Parts {
         if is_running != self.engine.away().is_some() {
             let text =
                 if is_running { HAS_THE_BOARDS } else { "the old app has ended, so the boards are used from here" };
-            self.log.write(Level::Info, None, text, &[]);
+            self.log.write(Level::Info, &[Tag::Boards], None, text, &[]);
             self.engine.stay_away(is_running.then(|| HAS_THE_BOARDS.into()));
         }
     }
@@ -88,6 +88,7 @@ impl Parts {
                 let text = as_json::app(meeting).map_or("no meeting".into(), |app| format!("a meeting in {app}"));
                 self.log.write(
                     Level::Info,
+                    &[Tag::Meetings],
                     None,
                     &text,
                     &[("mic", is["mic"].clone()), ("camera", is["camera"].clone())],
@@ -101,22 +102,24 @@ impl Parts {
                     if now.wled.as_ref() != Some(&at) {
                         return;
                     }
-                    std::mem::replace(&mut now.wled_health, health.clone())
+                    mem::replace(&mut now.wled_health, health.clone())
                 };
                 match (&before, &health) {
                     (Health::Trouble(_), Health::Trouble(_)) => {}
                     (_, Health::Trouble(why)) => {
-                        self.log.write(Level::Warning, None, &format!("WLED: {why}"), &[]);
+                        self.log.write(Level::Warning, &[Tag::Wled], None, &format!("WLED: {why}"), &[]);
                     }
-                    (Health::Trouble(_), _) => self.log.write(Level::Info, None, "WLED answers again", &[]),
+                    (Health::Trouble(_), _) => {
+                        self.log.write(Level::Info, &[Tag::Wled], None, "WLED answers again", &[])
+                    }
                     _ => {}
                 }
                 self.tell("wled", json!({"wled": self.wled()}));
             }
             Heard::Copies(trouble) => {
-                let before = std::mem::replace(&mut lock(&self.now).copies_trouble, trouble.clone());
+                let before = mem::replace(&mut lock(&self.now).copies_trouble, trouble.clone());
                 if let Some(why) = trouble.as_ref().filter(|_| trouble != before) {
-                    self.log.write(Level::Warning, None, why, &[]);
+                    self.log.write(Level::Error, &[Tag::Saving], None, why, &[]);
                 }
                 if trouble != before {
                     self.tell("copies", json!({"copies": {"trouble": trouble}}));
@@ -127,13 +130,13 @@ impl Parts {
                 self.find_wled();
                 self.tell_install();
             }
-            Heard::Log(level, text) => self.log.write(level, None, &text, &[]),
+            Heard::Log(level, tags, text) => self.log.write(level, tags, None, &text, &[]),
         }
     }
 
     fn hear_engine(self: &Arc<Parts>, event: Event) {
         match event {
-            Event::Log { level, board, text } => self.log.write(level, board.as_deref(), &text, &[]),
+            Event::Log { level, tags, board, text } => self.log.write(level, tags, board.as_deref(), &text, &[]),
             Event::Boards => {
                 self.find_wled();
                 let there: Vec<_> = self.engine.boards().into_iter().filter_map(|board| board.id).collect();
@@ -161,12 +164,18 @@ impl Parts {
             Event::Pushed { board, layer, ms } => {
                 let text = layer.as_ref().map_or("has no app layer".into(), |layer| format!("has {layer}"));
                 let ms = as_json::ms(ms);
-                self.log.write(Level::Info, Some(&board), &text, &[("ms", ms.clone())]);
+                self.log.write(Level::Debug, &[Tag::Layers], Some(&board), &text, &[("ms", ms.clone())]);
                 self.tell("pushed", json!({"board": board, "layer": layer, "ms": ms}));
             }
             Event::Saved { board, shown, ms } => {
                 let (shown, ms) = (as_json::ms(shown), as_json::ms(Some(ms)));
-                self.log.write(Level::Info, Some(&board), "saved", &[("shownMs", shown.clone()), ("ms", ms.clone())]);
+                self.log.write(
+                    Level::Info,
+                    &[Tag::Saving],
+                    Some(&board),
+                    "saved",
+                    &[("shownMs", shown.clone()), ("ms", ms.clone())],
+                );
                 self.tell("saved", json!({"board": board, "shownMs": shown, "ms": ms}));
             }
             Event::Said { board, is_active, signal } => self.hear_board(&board, is_active, signal),
@@ -186,6 +195,9 @@ impl Parts {
             if has_changed {
                 self.tell("boards", self.boards());
             }
+        }
+        if self.settings.debug().is_for_keyboard() {
+            self.log_signal(board, signal);
         }
         match signal {
             Signal::Telemetry(second) => {
@@ -211,11 +223,27 @@ impl Parts {
                 thread::spawn(move || {
                     if let Err(why) = parts.computer.start_screensaver() {
                         let text = format!("couldn't start the screensaver: {why}");
-                        parts.log.write(Level::Warning, None, &text, &[]);
+                        parts.log.write(Level::Error, &[Tag::Service], None, &text, &[]);
                     }
                 });
             }
             shown => self.lights.tell(lights::Tell::Said(shown)),
+        }
+    }
+
+    /// What a keyboard says again and again is logged when it changes.
+    fn log_signal(&self, board: &str, signal: Signal) {
+        let tag: Tags = match signal {
+            // each second is in a file of its own
+            Signal::Telemetry(_) => return,
+            Signal::Layer(_) | Signal::Mouse(_) | Signal::DragScroll(_) => &[Tag::Layers],
+            Signal::MeetingKey(_) => &[Tag::Meetings],
+            _ => &[Tag::Boards],
+        };
+        let is_a_press = matches!(signal, Signal::MeetingKey(_) | Signal::Screensaver);
+        let before = lock(&self.now).said.insert((board.into(), mem::discriminant(&signal)), signal);
+        if is_a_press || before != Some(signal) {
+            self.log.write(Level::Debug, tag, Some(board), &format!("it says {signal:?}"), &[]);
         }
     }
 

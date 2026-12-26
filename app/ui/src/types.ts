@@ -44,6 +44,9 @@ export interface Health {
 }
 
 /** Whether macOS lets the service do something. */
+/** Whose every step is logged too. */
+export type Debug = 'off' | 'service' | 'keyboard' | 'all';
+
 export type Allowed = 'yes' | 'no' | 'not asked' | 'not running';
 
 /** A setup from before. */
@@ -137,7 +140,7 @@ export interface Status {
   inBootloader: boolean;
   front: Front;
   browser: string;
-  settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean };
+  settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean; logFiles: number; logMegabytes: number; debug: Debug };
   wled: Health & { address: string | null };
   allowed: { site: Allowed; control: Allowed };
   copies: { trouble: string | null };

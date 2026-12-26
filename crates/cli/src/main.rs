@@ -30,7 +30,8 @@ const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
   restore BOARD TIME | FOLDER         put one of them back, or the files in a folder
   demo BOARD [off]                    the keyboard shows off, until a key is pressed
   wled ADDRESS                        how the WLED there is
-  settings [NAME VALUE]               folder PATH | none, firmware PATH | none, meetingKeys on | off
+  settings [NAME VALUE]               folder PATH | none, firmware PATH | none, meetingKeys on | off,
+                                      logFiles N, logMegabytes N, debug off | service | keyboard | all
   allow site | control                have the OS ask you for a permission
   service [on | off]                  whether the service runs, from now on and after each login
 
@@ -202,6 +203,8 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
         ["settings"] => (ask(json!({"do": "settings"})), show::settings),
         ["settings", name, value] => {
             let now = match *value {
+                value if *name == "debug" => Ok(json!(value)),
+                number if number.parse::<u32>().is_ok() => Ok(json!(number.parse::<u32>().ok())),
                 "none" => Ok(Value::Null),
                 "on" => Ok(json!(true)),
                 "off" => Ok(json!(false)),

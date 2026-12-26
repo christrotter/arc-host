@@ -3,6 +3,7 @@
 use std::fs;
 
 use sim::Power;
+use wire::signals::Signal;
 
 use crate::*;
 
@@ -43,6 +44,7 @@ fn a_save_goes_to_the_keyboard_and_the_app_hears_of_it() {
     assert_eq!(saved["board"], json!(id));
     assert!(saved["shownMs"].as_f64().unwrap() < saved["ms"].as_f64().unwrap(), "{saved}");
     let line = machine.log().into_iter().rfind(|line| line["text"] == "saved").unwrap();
+    assert_eq!((&line["level"], &line["tags"]), (&json!("info"), &json!(["saving"])));
     assert_eq!([&line["board"], &line["shownMs"], &line["ms"]], [&saved["board"], &saved["shownMs"], &saved["ms"]]);
     assert_eq!(key(&machine, &id, "_NAV", "R_R1_C4"), "KC_F9");
     let text = bench.keyboard(keyboard, |keyboard| keyboard.storage().text("layers.json").unwrap().to_string());
@@ -181,4 +183,29 @@ fn an_app_that_hangs_is_left() {
     }
     machine.status();
     assert!(start.elapsed() < Duration::from_secs(5), "it took {:?}", start.elapsed());
+}
+
+#[test]
+fn more_is_logged_when_the_user_wants_it() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let signal = |is_on| bench.say(keyboard, vec![Signal::DragScroll(is_on).packet()]);
+    signal(true);
+    machine.status();
+    assert_eq!(machine.has_logged("asked for") + machine.has_logged("it says"), 0);
+    machine.ok(json!({"do": "settings", "change": {"debug": "keyboard"}}));
+    for is_on in [false, false, true] {
+        signal(is_on);
+    }
+    wait_until("each change is there", || machine.has_logged("it says DragScroll") == 2);
+    assert_eq!(machine.has_logged("asked for"), 0);
+    let line = machine.log().into_iter().find(|line| line["text"] == "it says DragScroll(true)").unwrap();
+    assert_eq!([&line["level"], &line["tags"], &line["board"]], [&json!("debug"), &json!(["layers"]), &json!(id)]);
+    machine.ok(json!({"do": "settings", "change": {"debug": "service"}}));
+    machine.status();
+    wait_until("so is what's asked", || machine.has_logged("asked for status") > 0);
+    machine.ok(json!({"do": "clearLogs"}));
+    assert_eq!(machine.has_logged("asked for status"), 0);
+    assert_eq!(machine.has_logged("were deleted"), 1);
 }

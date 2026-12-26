@@ -1,5 +1,6 @@
-//! What happened, in two files: `service.jsonl`, with a JSON object on each line, and `telemetry.csv`, with each second of
-//! a keyboard as it counted it itself. The times are UTC. A file that's full gets a number, and the oldest one goes.
+//! What happened, in three files: `service.jsonl`, with a JSON object on each line, `build.jsonl`, with all that the builds
+//! said in the same way, and `telemetry.csv`, with each second of a keyboard as it counted it itself. The times are UTC. A
+//! file that's full gets a number, and the oldest one goes. The user sets how many are kept.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -7,18 +8,22 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use engine::Level;
+use engine::{Level, Tag, Tags};
 use serde_json::{Value, json};
 use wire::signals::Telemetry;
 
+use crate::settings::Logs;
 use crate::worker::lock;
 
-const FULL: u64 = 5_000_000;
+/// The names of all logs, up to the first dot. `arc savetest` writes one too, and `build.log` is an earlier version's.
+const NAMES: [&str; 4] = ["service", "build", "telemetry", "savetest"];
 /// The old host's columns, so what reads its file can read this one.
 const COLUMNS: &str = "time,device,second,scans,longest_us,storage_ms,idle_ms,other_ms,pages,erases,host_packets,\
 split_rpcs,copy,reads,read_kb,storage_run_ms,cache_hit_pct\n";
 
 pub struct Log {
+    folder: PathBuf,
+    builds: Mutex<File>,
     lines: Mutex<File>,
     telemetry: Mutex<File>,
 }
@@ -33,6 +38,16 @@ struct File {
 }
 
 impl File {
+    fn limit(&mut self, Logs { files, megabytes }: Logs) {
+        if files < self.most {
+            for number in files..self.most {
+                // there may not be as many yet
+                _ = fs::remove_file(self.numbered(number));
+            }
+        }
+        (self.most, self.full) = (files, u64::from(megabytes) * 1_000_000);
+    }
+
     fn numbered(&self, number: u32) -> PathBuf {
         let kind = self.path.extension().expect("a log has a kind").to_string_lossy();
         self.path.with_extension(format!("{number}.{kind}"))
@@ -99,22 +114,79 @@ fn telemetry_line(time: &str, board: &str, second: &Telemetry) -> String {
     fields.join(",") + "\n"
 }
 
+fn level_name(level: Level) -> &'static str {
+    match level {
+        Level::Error => "error",
+        Level::Warning => "warning",
+        Level::Info => "info",
+        Level::Debug => "debug",
+    }
+}
+
+fn tag_name(tag: Tag) -> &'static str {
+    match tag {
+        Tag::Layers => "layers",
+        Tag::Saving => "saving",
+        Tag::Boards => "boards",
+        Tag::Pedals => "pedals",
+        Tag::Haptic => "haptic",
+        Tag::Wled => "wled",
+        Tag::Meetings => "meetings",
+        Tag::Firmware => "firmware",
+        Tag::Build => "build",
+        Tag::Service => "service",
+        Tag::App => "app",
+    }
+}
+
+fn line(level: Level, tags: Tags, board: Option<&str>, text: &str, more: &[(&str, Value)]) -> String {
+    let tags: Vec<_> = tags.iter().map(|tag| tag_name(*tag)).collect();
+    let mut fields = vec![("time", json!(now())), ("level", json!(level_name(level))), ("tags", json!(tags))];
+    fields.extend(board.map(|board| ("board", json!(board))));
+    fields.push(("text", json!(text)));
+    fields.extend_from_slice(more);
+    // by hand, as serde_json would sort them
+    let fields: Vec<_> = fields.iter().map(|(name, value)| format!("\"{name}\":{value}")).collect();
+    format!("{{{}}}\n", fields.join(","))
+}
+
 impl Log {
-    pub fn new(folder: PathBuf) -> Log {
-        let file = |name: &str, head, most| Mutex::new(File { path: folder.join(name), head, most, full: FULL });
-        Log { lines: file("service.jsonl", "", 5), telemetry: file("telemetry.csv", COLUMNS, 10) }
+    pub fn new(folder: PathBuf, limits: Logs) -> Log {
+        let (most, full) = (limits.files, u64::from(limits.megabytes) * 1_000_000);
+        let file = |name: &str, head| Mutex::new(File { path: folder.join(name), head, most, full });
+        let (lines, builds) = (file("service.jsonl", ""), file("build.jsonl", ""));
+        Log { lines, builds, telemetry: file("telemetry.csv", COLUMNS), folder }
+    }
+
+    pub fn limit(&self, limits: Logs) {
+        for file in [&self.lines, &self.builds, &self.telemetry] {
+            lock(file).limit(limits);
+        }
+    }
+
+    /// Deletes all of them, and nothing else that's in the folder.
+    pub fn clear(&self) -> io::Result<()> {
+        let _held = [&self.lines, &self.builds, &self.telemetry].map(lock);
+        for entry in fs::read_dir(&self.folder)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let is_log =
+                name.to_str().and_then(|name| name.split('.').next()).is_some_and(|name| NAMES.contains(&name));
+            if is_log && entry.file_type()?.is_file() {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
     }
 
     /// `more` are the line's own fields.
-    pub fn write(&self, level: Level, board: Option<&str>, text: &str, more: &[(&str, Value)]) {
-        let level = if level == Level::Warning { "warning" } else { "info" };
-        let mut fields = vec![("time", json!(now())), ("level", json!(level))];
-        fields.extend(board.map(|board| ("board", json!(board))));
-        fields.push(("text", json!(text)));
-        fields.extend_from_slice(more);
-        // by hand, as serde_json would sort them
-        let fields: Vec<_> = fields.iter().map(|(name, value)| format!("\"{name}\":{value}")).collect();
-        self.keep(lock(&self.lines).add(&format!("{{{}}}\n", fields.join(","))));
+    pub fn write(&self, level: Level, tags: Tags, board: Option<&str>, text: &str, more: &[(&str, Value)]) {
+        self.keep(lock(&self.lines).add(&line(level, tags, board, text, more)));
+    }
+
+    /// Something that a build said.
+    pub fn build(&self, level: Level, text: &str) {
+        self.keep(lock(&self.builds).add(&line(level, &[Tag::Build], None, text, &[])));
     }
 
     pub fn telemetry(&self, board: &str, second: &Telemetry) {
@@ -155,6 +227,28 @@ mod tests {
         assert_eq!(read("some.csv"), "head\nfive\nsix\n");
         assert_eq!(read("some.1.csv"), "head\nthree\nfour\n");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 3, "the oldest went");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn fewer_files_are_kept_at_once_and_all_can_go() {
+        let folder = std::env::temp_dir().join(format!("arc-host-logs-{}", std::process::id()));
+        _ = fs::remove_dir_all(&folder);
+        let log = Log::new(folder.clone(), Logs { files: 5, megabytes: 1 });
+        log.write(Level::Info, &[Tag::Service], None, "one", &[]);
+        for name in ["service.1.jsonl", "service.2.jsonl", "service.4.jsonl", "build.log", "mine.txt"] {
+            fs::write(folder.join(name), "").unwrap();
+        }
+        let names = || {
+            let mut all: Vec<_> =
+                fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+            all.sort();
+            all
+        };
+        log.limit(Logs { files: 2, megabytes: 1 });
+        assert_eq!(names(), ["build.log", "mine.txt", "service.1.jsonl", "service.jsonl"]);
+        log.clear().unwrap();
+        assert_eq!(names(), ["mine.txt"]);
         fs::remove_dir_all(folder).unwrap();
     }
 

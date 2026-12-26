@@ -17,7 +17,7 @@ mod talker;
 mod timing;
 pub mod usb;
 
-pub use desk::{Event, Host, Level, Limits, Stage, Status};
+pub use desk::{Event, Host, Level, Limits, Stage, Status, Tag, Tags};
 pub use engine::Engine;
 pub use install::{Firmware, Installing, Order, Step, Stopped};
 pub use keyboard::{APPS, LAYERS, NotSaved, SETTINGS, Saved};

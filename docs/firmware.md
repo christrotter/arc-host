@@ -28,7 +28,7 @@ The engine does it (`crates/engine/src/install.rs`), on one board that's named b
 
 ## Building
 
-The service runs `./build.sh build` in the firmware folder, in the user's own shell, so it finds what a terminal would. All that it says is in `build.log`. For the pedals it's the folder next to it, `arcpedals_mk2`. It never runs anything there that flashes.
+The service runs `./build.sh build` in the firmware folder, in the user's own shell, so it finds what a terminal would. All that it says is in `build.jsonl`, with that of the builds before it. For the pedals it's the folder next to it, `arcpedals_mk2`. It never runs anything there that flashes.
 
 **A new template** is what the keyboard in use has saved, with the next version and a line in the template's `CHANGELOG.md`. The firmware's own `gen-layers.py` has to agree, or both files are put back as they were.
 

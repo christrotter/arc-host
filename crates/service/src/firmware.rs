@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use engine::{Firmware, Level, Order, Status, Stopped, write_whole};
+use engine::{Firmware, Level, Order, Status, Stopped, Tag, write_whole};
 use flash::{Chip, ENDING, Image, KeyboardBuild, PedalsBuild, Release, Remark, version_in};
 use serde_json::{Value, json};
 use wire::firmware::Build;
@@ -269,7 +269,7 @@ impl Parts {
         let keyboard = release.keyboard.as_ref().and_then(|build| build.record()).map(|record| record.version);
         let name = release_name(keyboard, release.pedals.as_ref().map(|build| build.version));
         write_whole(&self.opened().join(&name), text).map_err(|why| format!("couldn't keep it: {why}"))?;
-        self.log.write(Level::Info, None, &format!("opened {name}"), &[]);
+        self.log.write(Level::Info, &[Tag::Firmware], None, &format!("opened {name}"), &[]);
         Ok(json!({"id": format!("file/{}", name.trim_end_matches(&format!(".{ENDING}")))}))
     }
 
@@ -324,7 +324,7 @@ impl Parts {
             now.installs.retain(|asked| asked.board != board);
             now.installs.push(Asked { board: board.into(), product, firmware: id.into() });
         }
-        self.log.write(Level::Info, Some(board), &format!("the user installs {}", listed.name), &[]);
+        self.log.write(Level::Info, &[Tag::Firmware], Some(board), &format!("the user installs {}", listed.name), &[]);
         self.installs.tell(Order { board: board.into(), firmware, accepted });
         Ok(())
     }

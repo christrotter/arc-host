@@ -78,9 +78,16 @@ Both come from the firmware, and the old host has them too.
 | `service.jsonl` | what happened, one JSON object on each line. Never a site's name |
 | `telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns |
 | `savetest.jsonl` | each `arc savetest` |
-| `build.log` | all that the last build said |
+| `build.jsonl` | all that each build said, as lines like those of `service.jsonl` |
 
-Times are UTC. A log that reaches 5 MB gets a number, and the oldest one goes.
+Times are UTC. A log that reaches 5 MB gets a number, and of 10 files the oldest one goes. Both numbers are settings (`logFiles` 2 to 100, `logMegabytes` 1 to 8, as the app reads no more than 8 MB of a file), for each log but `savetest.jsonl`, which stays small.
+
+A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it's about one, a `text`, and fields of its own:
+
+- **Levels:** `error` is something that failed, `warning` is something that isn't as it should be but goes on or may come right by itself, `info` is what normally happens, and `debug` is only for finding a fault.
+- **Tags** say what it's about: `layers`, `saving`, `boards`, `pedals`, `haptic`, `wled`, `meetings`, `firmware`, `build`, `service`, `app`. A new one is added to `Tag` in `crates/engine/src/desk.rs` and named in `crates/service/src/log.rs`. The app lists what it finds in the log.
+- **App layers going to a board are `debug`,** and always there: they're most of the lines, but a day of them is about 160 KB.
+- **The setting `debug`** adds what would be too much for every day: `service` for each request to the API (its name, not what's in it), `keyboard` for what the keyboard in use says, when it changes, or `all`.
 
 ## The API
 
@@ -96,7 +103,8 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `pick` | `board`, or null | the boards |
 | `backups` | `board` | their `time` and `files`, and how many `changes` each would make. That's null for one that can't be read |
 | `restore` | `board`, and `time` or `folder` | as `save` |
-| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `meetingKeys`, and `app` for whatever the app keeps there |
+| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `meetingKeys`, `logFiles`, `logMegabytes`, `debug` (`off`, `service`, `keyboard` or `all`), and `app` for whatever the app keeps there |
+| `clearLogs` | | nothing. All logs are deleted, those of `arc savetest` too |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |
 | `look` | `board`, `layer`, `changes`, and maybe `saved`, `isSaving`, `edit` and `open` | all that the app draws of that layer, and the `changes` with the edit in them. Nothing is saved |
 | `about` | `board`, `changes`, `saved` | the keycodes, colours, animations and haptics to pick from |

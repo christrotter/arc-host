@@ -2,7 +2,9 @@
 # has the certificate.
 name: test
 on:
+  # not a release's tag, as main has the same commit
   push:
+    branches: ['**']
   pull_request:
 permissions:
   contents: read

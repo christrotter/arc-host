@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use engine::{Level, write_whole};
+use engine::{Level, Tag, write_whole};
 use model::Effect;
 use serde_json::{Map, Value, json};
 use wire::signals::{LayerLook, Meeting, Mouse, OnOff, Palette, Signal};
@@ -316,8 +316,8 @@ impl Lights {
         self.stripes.shows == Some(true)
     }
 
-    fn log(&self, text: impl Into<String>) {
-        self.hub.tell(Heard::Log(Level::Info, text.into()));
+    fn log(&self, level: Level, text: &str) {
+        self.hub.tell(Heard::Log(level, &[Tag::Wled], text.into()));
     }
 
     fn hear(&mut self, tell: Tell) {
@@ -438,7 +438,7 @@ impl Lights {
             };
             let Some(segments) = SEGMENTS.into_iter().map(kept).collect::<Option<Vec<_>>>() else {
                 // waking couldn't put it back
-                self.log("WLED hasn't got all the segments of the strip, so it stays awake");
+                self.log(Level::Warning, "WLED hasn't got all the segments of the strip, so it stays awake");
                 return Ok(());
             };
             write_whole(&self.saved, json!(segments).to_string().as_bytes())
@@ -490,7 +490,7 @@ impl Lights {
         self.uptime = Some((uptime, now));
         // both count whole seconds
         if uptime + 2 < before + now.duration_since(then).as_secs() {
-            self.log("WLED has started again, so it's told everything again");
+            self.log(Level::Info, "WLED has started again, so it's told everything again");
             self.started = Some(now);
             self.tell_again();
             self.next_look = now;
@@ -499,7 +499,7 @@ impl Lights {
             if !is_right {
                 self.steps = self.show_meeting_now();
                 if !self.is_wrong {
-                    self.log("WLED showed something else for the meeting keys, so it's told again");
+                    self.log(Level::Info, "WLED showed something else for the meeting keys, so it's told again");
                 }
             }
             self.is_wrong = !is_right;
@@ -510,7 +510,7 @@ impl Lights {
     /// The keyboard went to sleep on another computer, and it's on this one now. What the strip showed before is only on
     /// that one, so it gets the preset that WLED starts with.
     fn start_over(&mut self, at: &Address) -> Result<()> {
-        self.log("another computer left WLED asleep, so it shows what it starts with");
+        self.log(Level::Info, "another computer left WLED asleep, so it shows what it starts with");
         let preset = &at.get("/cfg", ANSWER)?["def"]["ps"];
         at.post("/state", &json!({"ps": preset}), ANSWER)?;
         self.tell_again();

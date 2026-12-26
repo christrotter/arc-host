@@ -3,10 +3,13 @@
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
-import { Button, Segments, Text, names } from '../controls.tsx';
+import { Button, Text, names } from '../controls.tsx';
 import type { Log } from '../shell.ts';
 import { Item, Side } from '../window/Side.tsx';
-import { type Line, type Table, details, find, kindOf, marked, read, sizeOf, widths } from './read.ts';
+import {
+  FIRST_FILTER, type Filter, LEVELS, type Level, type Line, type Table, details, filtered, find, kindOf, marked, read, sizeOf, tagsOf,
+  toggled, widths,
+} from './read.ts';
 
 /** Between two looks at the files, in ms. */
 const AGAIN = 1000;
@@ -14,6 +17,8 @@ const AGAIN = 1000;
 const ROW = 22;
 /** How many are drawn beyond what's in sight. */
 const SPARE = 12;
+
+const LEVEL_TITLES: Record<Level, string> = { error: 'Error', warning: 'Warn', info: 'Info', debug: 'Debug' };
 
 const minute = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -53,6 +58,8 @@ export function Logs() {
   const { status } = useStore();
   const [all, setAll] = useState<Log[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  // it's the same for the next log, but not the next time: a filter that's been forgotten would hide something
+  const [filter, setFilter] = useState(FIRST_FILTER);
   useAgain(useCallback(async () => {
     const found = await shell.logs();
     setAll(found.toSorted((a, b) => kindOf(a.name).order - kindOf(b.name).order));
@@ -72,10 +79,12 @@ export function Logs() {
         ))}
         {all?.length === 0 && <p className="none">None yet.</p>}
       </Side>
-      {on ? <LogPage key={on.name} name={on.name} /> : <main className="main" />}
+      {on ? <LogPage key={on.name} name={on.name} filter={filter} onFilter={setFilter} /> : <main className="main" />}
     </>
   );
 }
+
+const NO_LINES: Line[] = [];
 
 /** A log as it is now, and what's added to it. */
 function useLog(name: string): Table | null {
@@ -95,16 +104,61 @@ function useLog(name: string): Table | null {
   return table;
 }
 
-function LogPage({ name }: { name: string }) {
+interface FiltersProps {
+  filter: Filter;
+  tags: string[];
+  onFilter(filter: Filter): void;
+}
+
+function Filters({ filter, tags, onFilter }: FiltersProps) {
+  const pickTags = (now: Set<string>) => onFilter({ ...filter, tags: now });
+  return (
+    <div className="filters">
+      <div className="chips" role="group" aria-label="Levels">
+        {LEVELS.map((level) => (
+          <Button
+            key={level} isSmall isOn={filter.levels.has(level)} aria-pressed={filter.levels.has(level)} className={`level is-${level}`}
+            onClick={() => onFilter({ ...filter, levels: toggled(filter.levels, level) })}
+          >
+            {LEVEL_TITLES[level]}
+          </Button>
+        ))}
+      </div>
+      {tags.length > 0 && (
+        <div className="chips" role="group" aria-label="Tags">
+          <Button isSmall isOn={filter.tags.size === 0} aria-pressed={filter.tags.size === 0} onClick={() => pickTags(new Set())}>All</Button>
+          {tags.map((tag) => (
+            <Button
+              key={tag} isSmall isOn={filter.tags.has(tag)} aria-pressed={filter.tags.has(tag)}
+              onClick={() => pickTags(toggled(filter.tags, tag))}
+            >
+              {tag}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface LogPageProps {
+  name: string;
+  filter: Filter;
+  onFilter(filter: Filter): void;
+}
+
+function LogPage({ name, filter, onFilter }: LogPageProps) {
   const table = useLog(name);
-  const [isShort, setShort] = useState(false);
   const [typed, setTyped] = useState('');
   /** the line that's looked at, and which of those with the search in them */
   const [line, setLine] = useState<Line | null>(null);
   const list = useRef<ListHandle>(null);
 
-  const hasWarnings = !!table?.lines.some(({ isWarning }) => isWarning);
-  const lines = useMemo(() => (table?.lines ?? []).filter(({ isWarning }) => !isShort || isWarning), [table, isShort]);
+  const all = table?.lines ?? NO_LINES;
+  const hasLevels = useMemo(() => all.some(({ level }) => level), [all]);
+  // one that's picked stays there, also in a log that has none of it
+  const tags = useMemo(() => [...new Set([...tagsOf(all), ...filter.tags])].sort(), [all, filter.tags]);
+  const lines = useMemo(() => (hasLevels ? filtered(all, filter) : all), [all, hasLevels, filter]);
   const found = useMemo(() => find(lines, typed), [lines, typed]);
   const now = line ? found.indexOf(lines.indexOf(line)) : -1;
 
@@ -133,12 +187,6 @@ function LogPage({ name }: { name: string }) {
       <header className="searched">
         <h1>{kindOf(name).title}</h1>
         <span className="when">{name}</span>
-        {(hasWarnings || isShort) && (
-          <Segments
-            label="Which lines" options={[{ value: false, title: 'All' }, { value: true, title: 'Warnings' }]} on={isShort}
-            onPick={setShort}
-          />
-        )}
         <Text
           value={typed} placeholder="Search" aria-label="Search the log" data-search onType={setTyped}
           onKeyDown={(event) => {
@@ -149,6 +197,10 @@ function LogPage({ name }: { name: string }) {
         <Button isSmall disabled={found.length === 0} title="The one before it. Return" aria-label="The one before it" onClick={() => step(-1)}>▲</Button>
         <Button isSmall disabled={found.length === 0} title="The one after it. ⇧Return" aria-label="The one after it" onClick={() => step(1)}>▼</Button>
       </header>
+      {hasLevels && <Filters filter={filter} tags={tags} onFilter={onFilter} />}
+      {all.length > 0 && lines.length === 0 && (
+        <p className="note hidden-lines" role="status">Nothing here. The levels and tags above hide {all.length} lines.</p>
+      )}
       {table && (
         <Lines table={table} lines={lines} typed={typed} on={line} handle={list} onPick={(one) => setLine(one === line ? null : one)} />
       )}
@@ -227,7 +279,7 @@ function Lines({ table, lines, typed, on, handle, onPick }: LinesProps) {
         <div style={{ transform: `translateY(${first * ROW}px)` }}>
           {lines.slice(first, last).map((line, i) => (
             <div
-              key={first + i} className={names({ line: true, bad: line.isWarning, on: line === on })} onClick={() => onPick(line)}
+              key={first + i} className={names({ line: true, [`is-${line.level}`]: line.level, on: line === on })} onClick={() => onPick(line)}
             >
               <span className="time">{momentOf(line.time)}</span>
               {line.cells.map(cell)}

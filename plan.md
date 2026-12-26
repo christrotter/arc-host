@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day, and everything else is built, flashing too, but that hasn't been on a real board yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day, and everything else is built. A keyboard has been flashed from it, the pedals haven't yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -21,7 +21,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 2. Service | done 2026-12-25: `arc savetest` passes on the user's keyboard, and the user says it all works. It has been their daily one since |
 | 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works |
 | 4. Rest of the app | built 2026-12-25 and tested on pretend boards. The user's full pass is next |
-| 5. Flashing | built 2026-12-25 and tested on pretend boards. The user's flashes are next |
+| 5. Flashing | built 2026-12-25. The user built firmware and installed it on both halves of their second keyboard the same day. The pedals are next |
 | 6. Package, move both Macs, retire the old app | begun 2026-12-25: the package, updates and the icon at login are built. Moving the Macs is next |
 | 7. Firmware cleanup | |
 | Windows | on hold, see its section |
@@ -221,7 +221,9 @@ Decided on the way:
 - **`arc` can't flash or build.** Only the app can, after a click.
 - **A new half has to be empty.** The old app also wiped a half that has something on it, to give it another bootloader. That isn't here, unless the user wants it.
 
-Left: the user's flashes, which are the first on real boards. The bootloader's drive, its permission, the pedals' way by hand and `dfu-util` on a real chip are all untried.
+On a real keyboard (2026-12-25, by its log): a build made from the app went on the half with the cable in 24 s, through its bootloader's drive, and on the other half through the cable between them in 1 min 48 s. The settings were checked, and both halves have the same firmware.
+
+Left: the pedals, whose bootloader the user starts by hand, and `dfu-util` on a real chip once there's a new half.
 
 **Done when** both halves and the pedals have been flashed from the app. **The user** does every flash.
 

@@ -1,6 +1,6 @@
 # Firmware
 
-How the app installs firmware, builds it, and gives a new half its first. Built in phase 5, on 2026-12-25, and tried on pretend boards only. The firmware's side is in its own `build-and-flash.md` and `bootloader.md`; the requests are in `service.md`.
+How the app installs firmware, builds it, and gives a new half its first. Built in phase 5, on 2026-12-25. Building, and installing on both halves of a real keyboard, worked the same day. The pedals and a new half have been tried on pretend boards only. The firmware's side is in its own `build-and-flash.md` and `bootloader.md`; the requests are in `service.md`.
 
 A person presses the button each time. No test, tool or command does it.
 

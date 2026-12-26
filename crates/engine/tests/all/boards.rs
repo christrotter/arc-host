@@ -1,5 +1,7 @@
 //! Which boards there are, which keyboard is in use, and what happens as they come and go.
 
+use engine::drives::Drives;
+use engine::usb::{Found, Link, Usb};
 use sim::{Fate, Power};
 
 use crate::*;
@@ -70,6 +72,55 @@ fn letting_go_of_two_keyboards_changes_nothing() {
         assert_eq!(machine.logged()[before..], ["no keyboard is in use now"], "{case}");
         let kept: Value = serde_json::from_slice(&std::fs::read(machine.folder.join("boards.json")).unwrap()).unwrap();
         assert_eq!(kept["last"], json!(first), "{case}, and not {second}");
+    }
+}
+
+/// A computer that takes a moment to open a board, as real ones do.
+struct Slow<T>(T);
+
+impl<T: Usb> Usb for Slow<T> {
+    fn boards(&mut self) -> Result<Vec<Found>, String> {
+        self.0.boards()
+    }
+
+    fn open(&mut self, board: &Found) -> Result<Arc<dyn Link>, String> {
+        sleep(Duration::from_millis(30));
+        self.0.open(board)
+    }
+
+    fn drives(&self) -> Arc<dyn Drives> {
+        self.0.drives()
+    }
+}
+
+/// They're opened one after another, and the first isn't in use because it's the only one so far.
+#[test]
+fn starting_with_two_keyboards_goes_on_with_the_last_one() {
+    for last in [0, 1] {
+        let bench = Bench::default();
+        let places = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+        let machine = Machine::new(&bench);
+        let id = machine.plug(&bench, places[last]);
+        let other = machine.plug(&bench, places[1 - last]);
+        machine.engine.stop();
+
+        let (computer, host) = (bench.add_computer(), Arc::new(Ears::default()));
+        for place in places {
+            bench.unplug(place, Power::Goes);
+            bench.plug(place, computer.number());
+        }
+        let folder = machine.folder.clone();
+        let engine = Engine::start(Slow(computer), host.clone(), Timing::faster(FAST), folder, Limits::default());
+        wait_until("both are ready", || {
+            engine.boards().iter().filter(|board| board.stage == Stage::Ready).count() == 2
+        });
+        engine.stop();
+        let in_use = |event: &Event| match event {
+            Event::Log { board, text, .. } if text == "this keyboard is in use now" => board.clone(),
+            _ => None,
+        };
+        let used: Vec<_> = host.0.lock().unwrap().iter().filter_map(in_use).collect();
+        assert_eq!(used, [id], "last: {last}, and never {other}");
     }
 }
 

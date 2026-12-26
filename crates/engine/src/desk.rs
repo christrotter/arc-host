@@ -151,6 +151,8 @@ pub struct Desk {
     pub since: Option<Instant>,
     pub meeting: Meeting,
     pub is_closing: bool,
+    /// boards that are plugged in are being opened, one after another
+    pub is_opening: bool,
     /// where each firmware that was seen has its settings, by the firmware's crc. The half without the cable can't be asked
     pub settings_lists: BTreeMap<u32, Vec<Field>>,
     pub limits: Limits,
@@ -228,7 +230,8 @@ impl Desk {
             |id: &str| is_installing(id) || self.restarting.iter().any(|(status, _)| status.id.as_deref() == Some(id));
         let is_there = |id: &&str| self.keyboards().any(|seat| seat.id() == Some(*id)) || is_restarting(id);
         let only = match self.keyboards().collect::<Vec<_>>()[..] {
-            [seat] => seat.id(),
+            // there may be another one that isn't open yet
+            [seat] if !self.is_opening => seat.id(),
             _ => None,
         };
         let in_use = self.active.as_deref().filter(is_there);

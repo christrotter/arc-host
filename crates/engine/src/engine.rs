@@ -130,10 +130,17 @@ impl<U: Usb> Looker<U> {
                 seat.line.close();
             }
         }
-        for board in found.into_iter().filter(|board| !there.contains(&board.serial)) {
-            if self.shared.desk().may_open(&board) {
-                self.open(board);
+        let mut new: Vec<_> = found.into_iter().filter(|board| !there.contains(&board.serial)).collect();
+        new.retain(|board| self.shared.desk().may_open(board));
+        if !new.is_empty() {
+            self.shared.change(|desk| desk.is_opening = true);
+            for board in new {
+                // it may have been left to another program meanwhile
+                if self.shared.desk().may_open(&board) {
+                    self.open(board);
+                }
             }
+            self.shared.change(|desk| desk.is_opening = false);
         }
         let has_ended = |running: &Running| {
             running.reader.is_finished() && running.others.iter().all(|thread| thread.is_finished())

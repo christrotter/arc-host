@@ -1,6 +1,6 @@
 //! `arc` as a program, with the service on a pretend keyboard that's 50 times as fast as a real one.
 
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
@@ -313,10 +313,13 @@ fn what_it_cant_do() {
 #[test]
 fn watching_goes_on_until_the_service_stops() {
     let machine = Machine::new();
-    let watch = machine.command(&["watch"]).spawn().unwrap();
-    sleep(Duration::from_millis(200));
+    let mut watch = machine.command(&["watch"]).spawn().unwrap();
+    let mut heard = BufReader::new(watch.stdout.take().unwrap()).lines();
+    for _ in 0..4 {
+        heard.next().expect("it goes on").unwrap();
+    }
     machine.service.stop();
+    assert!(heard.all(|line| line.is_ok()));
     let watch = Ran::from(watch.wait_with_output().unwrap());
     assert_eq!((watch.code, watch.err.as_str()), (1, "the service has stopped\n"));
-    assert!(watch.out.lines().count() > 3, "{}", watch.out);
 }

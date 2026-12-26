@@ -64,6 +64,7 @@ macOS should ask for something only right after you do the step here.
 
 - [ ] **M25. Update it from a file.** Only if you installed it from one, and were given a newer one. Change a key and don't save. On the Settings page, next to "This app", click "Update from a file…" and pick the new file. Arc Host closes and opens again by itself, "Built …" shows the newer time, and your change is still there, unsaved. macOS doesn't ask for anything again.
 - [ ] **M26. The wrong file.** Click "Update from a file…" and pick any other file. The bottom left says that it isn't an Arc Host update, and nothing changes.
+- [ ] **M28. Two keyboards, off and on.** Only with two keyboards. Plug both in and run `arc pick none` in Terminal. `arc status` says "in use" for one of them. Do M23 three times: after each, the same one is in use.
 - [ ] **M27. The icon after a restart.** Restart the Mac and log in. The icon is in the menu bar, and no window opens. A click on the icon shows the window.
 
 ## Going back

@@ -220,6 +220,7 @@ impl Desk {
 
     /// The keyboard that's in use: the one the user picked, then the one that already is, then the only one, then the
     /// one that was last. With none of those the user has to pick.
+    /// While the boards are let go, no other one takes over.
     fn choose(&self, picked: Option<&str>, last: Option<&str>) -> Option<String> {
         // it can be away for as long as the user takes to move the cable
         let is_installing = |id: &str| self.installing.as_ref().is_some_and(|installing| installing.board == id);
@@ -231,6 +232,10 @@ impl Desk {
             _ => None,
         };
         let in_use = self.active.as_deref().filter(is_there);
+        // the boards go one after another now, so the last one there isn't the only one that the user has plugged in
+        if self.is_closing || self.limits.away.is_some() {
+            return in_use.map(String::from);
+        }
         let chosen = picked.filter(is_there).or(in_use).or(only).or(last.filter(is_there));
         chosen.map(String::from)
     }

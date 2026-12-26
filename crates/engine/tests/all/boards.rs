@@ -41,6 +41,38 @@ fn one_keyboard_at_a_time_is_in_use() {
     assert_eq!(active(&machine), [second.as_str()], "the picked one is in use whenever it's there");
 }
 
+/// The boards are let go one after another, and the last one isn't in use because it's the only one left.
+#[test]
+fn letting_go_of_two_keyboards_changes_nothing() {
+    // whichever of them goes first, when the engine stops and when another program gets the boards
+    for (slow, is_stop) in [(0, true), (1, true), (0, false), (1, false)] {
+        let bench = Bench::default();
+        let places = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+        let machine = Machine::new(&bench);
+        let first = machine.plug(&bench, places[0]);
+        let second = machine.plug(&bench, places[1]);
+        assert_eq!(active(&machine), [first.as_str()]);
+        let before = machine.logged().len();
+        // its thread can't end before this packet has gone
+        bench.on_packet(move |place, _| {
+            if place == places[slow] {
+                sleep(Duration::from_millis(60));
+            }
+            Fate::Arrives
+        });
+        if is_stop {
+            machine.engine.stop();
+        } else {
+            machine.engine.stay_away(Some("another program has them".into()));
+        }
+        machine.wait_until_gone();
+        let case = format!("slow: {slow}, stop: {is_stop}");
+        assert_eq!(machine.logged()[before..], ["no keyboard is in use now"], "{case}");
+        let kept: Value = serde_json::from_slice(&std::fs::read(machine.folder.join("boards.json")).unwrap()).unwrap();
+        assert_eq!(kept["last"], json!(first), "{case}, and not {second}");
+    }
+}
+
 #[test]
 fn the_cable_can_be_in_either_half() {
     let (bench, keyboard) = bench();

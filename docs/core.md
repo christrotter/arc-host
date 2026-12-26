@@ -29,7 +29,8 @@ There are two ways a keyboard keeps its layers, by its firmware. `Board::has_lay
 
 | What | Where |
 |---|---|
-| the pedals' block | `wire::pedals` |
+| the pedals' part of a layer, from their firmware 2.0 | `wire::layer_cells`, as the keyboard's from 6.0 |
+| before that, the pedals' block | `wire::pedals` |
 | files on the keyboard, `_IDENT`, a keyboard's two halves | `wire::storage`, `wire::ident`, `wire::firmware` |
 | a save's list of changes, and the setup as the API gives it | `wire::files`: `Change`, `apply`, `setup_json` |
 | what the user does in the app, as changes, and what's left of them after a save | `wire::files`: `edit`, `as_written`, `not_there`, `rebase` |
@@ -51,9 +52,9 @@ Whatever makes something for a board gives two things: what it made, and a list 
 
 ### Led numbers that aren't a colour
 
-A colour is a hue and a saturation. **With 6.0** three pairs mean something else, on every layer and part: 255, 255 the layer below's, 254, 255 off, and 0, 0 the base effect. `WHITE` is white and `BLACK` is off, by name too.
+A colour is a hue and a saturation. **With 6.0, and on pedals with 2.0,** three pairs mean something else, on every layer and part: 255, 255 the layer below's, 254, 255 off, and 0, 0 the base effect. `WHITE` is white and `BLACK` is off, by name too.
 
-**Before 6.0,** and on the pedals, it depends on where they are:
+**Before that** it depends on where they are:
 
 | Numbers | Keys, dpads and wing panels; encoders of base layers | Encoders of app layers; pedals |
 |---|---|---|
@@ -71,7 +72,7 @@ The template in the firmware still means the base effect by `WHITE`. So the olde
 |---|---|
 | Files, `layers.bin`, pushes, live edits and the pedals' block | `cargo test`, on four made-up setups in `crates/wire/tests/cases`. Each has the input files and `expected.json`, what the old host made from them |
 | 6.0's files and cells | `cargo test`: every made-up setup there and back, and damaged files |
-| 6.0's files against the firmware's own code | `ARC_KEYBOARD_FIRMWARE=<the firmware's mk22 folder> cargo test -p wire --test all firmware`. It builds the firmware's `layer_store.c` for the Mac. **Run it after a change to `layer_cells` or `layer_files`** |
+| 6.0's files against the firmware's own code | `ARC_KEYBOARD_FIRMWARE=<the firmware's mk22 folder> cargo test -p wire --test all firmware`. It builds the firmware's `layer_store.c` for the Mac, with the keyboard's parts and with the pedals'. **Run it after a change to `layer_cells` or `layer_files`** |
 | Requests, and what's read in the replies | `crates/wire/tests/requests.json`: what the old host's own clients sent to a pretend board, and read in its answers |
 | The same on real files and on random setups | `~/git/arc-host-spikes/reference/check.py real`, and `random`. On this Mac only, as it uses the user's files and a copy of the old host. **Run both after a change to `wire`;** they take 10 s each. `samples` makes `expected.json` and `requests.json` again |
 | Every field on every kind of layer | `tests/all/every_field.rs`: a value arrives at the board, or a gap says why it doesn't |

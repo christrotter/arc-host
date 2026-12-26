@@ -1,14 +1,15 @@
-//! One layer as the keyboard takes it from firmware 6.0, whatever turns the layer on: a list of cells. A layer's file has
-//! them and so do the packets that show one at once. The format is in the firmware's `layer-files.md`.
+//! One layer as the keyboard takes it from firmware 6.0 and the pedals from 2.0, whatever turns the layer on: a list of
+//! cells. A layer's file has the keyboard's, and the packets that show a layer at once have either's. The format is in the firmware's `layer-files.md`.
 
 use std::collections::BTreeMap;
 
 use model::{AppPlace, Board, Hs, Layer, LayerField, LayerValue, Lookup, Problem};
 
 use crate::gaps::MAX_ANIMATIONS;
+use crate::ident::Product;
 use crate::layers_bin::{
     At, Cell, KEY, KEY_HAPTIC, LAYER_HAPTIC, LAYER_LABEL, TABLE, TRACKBALL, TURN_HAPTIC, UNSET, bytes, is_known,
-    number, places, table_cells,
+    number, places_on, table_cells,
 };
 use crate::memory::leads_out;
 use crate::numbers::{Built, Field, Given, LedNumber, Number, Table, as_colour, read_animation};
@@ -22,8 +23,8 @@ pub fn sum(cells: &[Cell]) -> u32 {
     crc32(cells.as_flattened())
 }
 
-/// What a layer sets, but for what the keyboard can't take. The pedals' keys aren't in it.
-pub fn layer_cells(look: &Lookup, layer: &Layer) -> Built<Cells> {
+/// What a layer sets on a board, but for what that can't take.
+pub fn layer_cells(on: Product, look: &Lookup, layer: &Layer) -> Built<Cells> {
     let mut problems = Vec::new();
     let number = if layer.when.is_app() { look.board.app_place() } else { look.board.layer(&layer.name) };
     let Some(number) = number else {
@@ -35,14 +36,14 @@ pub fn layer_cells(look: &Lookup, layer: &Layer) -> Built<Cells> {
     let layer = with_place.as_ref().unwrap_or(layer);
 
     let (mut table, mut out) = (Table::new(MAX_ANIMATIONS), Cells::new());
-    for field in Field::all().filter(|field| !places(*field).is_empty()) {
+    for field in Field::all().filter(|field| !places_on(on, *field).is_empty()) {
         let set = Number::of(look, layer, field).and_then(|of| match of == Number::unset(field) {
             true => Ok(vec![]),
             false => bytes(with_colour(of), &mut table),
         });
         match set {
             Ok(bytes) => {
-                let cells = places(field).into_iter().zip(bytes);
+                let cells = places_on(on, field).into_iter().zip(bytes);
                 let is_set = |([kind, ..], value): &(At, [u8; 2])| *value != unset(*kind);
                 out.extend(cells.filter(is_set).map(|([kind, index, sub], [a, b])| [number, kind, index, sub, a, b]));
             }
@@ -89,10 +90,10 @@ pub fn has_way_out(cells: &[Cell], board: &Board) -> bool {
     cells.iter().any(|cell| cell[1] == KEY && leads_out(u16_at(cell, 4), board))
 }
 
-/// The other way. Fails if there's a cell that the keyboard doesn't know, as it refuses the whole layer then.
-pub fn read_layer(cells: &[Cell]) -> Result<Given, String> {
-    if let Some(cell) = cells.iter().find(|cell| !is_known(**cell)) {
-        return Err(format!("the keyboard doesn't know {cell:?}"));
+/// The other way. Fails if there's a cell that the board doesn't know, as it refuses the whole layer then.
+pub fn read_layer(on: Product, cells: &[Cell]) -> Result<Given, String> {
+    if let Some(cell) = cells.iter().find(|cell| !is_known(on, **cell)) {
+        return Err(format!("there's no such thing on it: {cell:?}"));
     }
     let all: BTreeMap<At, [u8; 2]> =
         cells.iter().map(|[_, kind, index, sub, a, b]| ([*kind, *index, *sub], [*a, *b])).collect();
@@ -105,7 +106,7 @@ pub fn read_layer(cells: &[Cell]) -> Result<Given, String> {
     let table: Vec<_> = (0..MAX_ANIMATIONS as u8).map(row).collect();
     let mut out = Given::new();
     for field in Field::all() {
-        let places = places(field);
+        let places = places_on(on, field);
         if places.iter().any(|at| all.contains_key(at)) {
             let bytes: Vec<_> = places.iter().map(|at| all.get(at).copied().unwrap_or(unset(at[0]))).collect();
             let number = number(field, &bytes, &table).ok_or_else(|| format!("{} isn't a value", field.on("")))?;

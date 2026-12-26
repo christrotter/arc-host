@@ -11,6 +11,7 @@ use model::{
 
 use crate::files::{LayersFile, cell_name};
 use crate::gaps::MAX_ANIMATIONS;
+use crate::ident::Product;
 use crate::keycodes::keycode_section;
 pub use crate::keycodes::{Keycodes, read_keycodes};
 use crate::numbers::{Built, Field, Given, LedNumber, Number, Table, read_animation};
@@ -256,7 +257,24 @@ pub(crate) fn table_cells(at: u8, animation: &Animation, colour: impl Fn(Hs) -> 
     std::array::from_fn(|sub| [TABLE, at, sub as u8, fields[sub][0], fields[sub][1]])
 }
 
-/// Where a field goes, a cell for each part of its number. The pedals have a block of their own (`pedals`).
+/// Where a field goes on a board, a cell for each part of its number. None if it isn't that board's.
+pub(crate) fn places_on(on: Product, field: Field) -> Vec<At> {
+    match (on, field) {
+        (Product::Keyboard, _) | (_, Field::Own(LayerField::Label | LayerField::Colour | LayerField::Animation)) => {
+            places(field)
+        }
+        // their keys and leds are numbered like the pedals themselves, the left foot's first
+        (Product::Pedals, Field::Of(part, of)) if part.kind() == PartKind::Pedal => match of {
+            PartField::Key => vec![[KEY, part.index() as u8, 0]],
+            PartField::Led => vec![[LED, part.index() as u8, 0]],
+            PartField::Animation => vec![[ANIMATION, part.index() as u8, 0]],
+            _ => vec![],
+        },
+        (Product::Pedals, _) => vec![],
+    }
+}
+
+/// The same on the keyboard, which has nothing of the pedals'.
 pub(crate) fn places(field: Field) -> Vec<At> {
     let (part, field) = match field {
         Field::Own(LayerField::Label) => return (0..4).map(|i| [LAYER_LABEL, i, 0]).collect(),
@@ -324,16 +342,17 @@ pub fn is_taken(cell: Cell, board: &Board) -> bool {
     (layer as usize) < board.layers.len()
         && (!is_apps || matches!(kind, LAYER_COLOUR | LAYER_LABEL))
         && (kind != TABLE || layer == 0)
-        && is_known(cell)
+        && is_known(Product::Keyboard, cell)
 }
 
-/// Whether the firmware has such a thing, and can set it to that.
-pub fn is_known(cell: Cell) -> bool {
+/// Whether a board's firmware has such a thing, and can set it to that.
+pub fn is_known(on: Product, cell: Cell) -> bool {
     let ([_, kind, index, sub, a, b], value) = (cell, u16_at(&cell, 4));
-    static PLACES: LazyLock<BTreeSet<At>> = LazyLock::new(|| Field::all().flat_map(places).collect());
+    static PLACES: LazyLock<[BTreeSet<At>; 2]> =
+        LazyLock::new(|| Product::ALL.map(|on| Field::all().flat_map(|field| places_on(on, field)).collect()));
     let is_place = match kind {
         TABLE => (index as usize) < MAX_ANIMATIONS && sub < 6,
-        _ => PLACES.contains(&[kind, index, sub]),
+        _ => PLACES[on as usize].contains(&[kind, index, sub]),
     };
     // these can be left out
     let is_effect = value == UNSET || (value as usize) < HapticEffect::COUNT;

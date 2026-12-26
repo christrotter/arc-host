@@ -1,5 +1,5 @@
-//! What the firmware can't do for a layer. The app says so next to the setting. Firmware 6.0 keeps and takes every layer
-//! in the same way, which closes most of them.
+//! What the firmware can't do for a layer. The app says so next to the setting. The keyboard's from 6.0 and the pedals'
+//! from 2.0 take every layer in the same way, which closes most of them.
 
 use model::{Board, Colour, Hs, Led, Lookup, PartId, PartKind, PartValue, When};
 
@@ -37,8 +37,10 @@ pub enum Layers {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Firmware {
     Any,
-    /// before 6.0
+    /// the keyboard's before 6.0
     Older,
+    /// the pedals' before 2.0
+    OlderPedals,
 }
 
 const PLAIN_COLOUR: &str = "from an app layer, the keyboard takes any value here as a colour";
@@ -68,14 +70,14 @@ pub const GAPS: &[Gap] = &[
     },
     Gap {
         on: Layers::Apps,
-        with: Firmware::Any,
+        with: Firmware::OlderPedals,
         what: "a pedal's led off",
         why: "from an app layer, the pedals take any value here as a colour",
         of: Of::Stopped(|_, part, value| part.kind() == PartKind::Pedal && led(value) == Some(&Led::Off)),
     },
     Gap {
         on: Layers::Every,
-        with: Firmware::Any,
+        with: Firmware::OlderPedals,
         what: "a pedal's led showing the base effect",
         why: "the pedals have no value for it",
         of: Of::Stopped(|_, part, value| part.kind() == PartKind::Pedal && led(value) == Some(&Led::Base)),
@@ -105,7 +107,7 @@ pub const GAPS: &[Gap] = &[
     },
     Gap {
         on: Layers::Others,
-        with: Firmware::Any,
+        with: Firmware::OlderPedals,
         what: "more than 8 different animations on the pedals",
         why: "the pedals have room for 8, for all of these layers together",
         of: Of::Other,
@@ -136,13 +138,27 @@ pub const GAPS: &[Gap] = &[
     Gap {
         on: Layers::Others,
         with: Firmware::Older,
-        what: "an animation on a key, a dpad or a pedal whose colour is a lower layer's",
-        why: "the boards play it only where its layer sets the colour too. From an app layer they play it either way",
+        what: "an animation on a key or a dpad whose colour is a lower layer's",
+        why: "the keyboard plays it only where its layer sets the colour too. From an app layer it plays it either way",
+        of: Of::Other,
+    },
+    Gap {
+        on: Layers::Others,
+        with: Firmware::OlderPedals,
+        what: "an animation on a pedal whose colour is a lower layer's",
+        why: "the pedals play it only where its layer sets the colour too. From an app layer they play it either way",
         of: Of::Other,
     },
     Gap {
         on: Layers::Others,
         with: Firmware::Any,
+        what: "keeping more than about 330 settings on the pedals while they're unplugged",
+        why: "they have 2 KB of memory for it. More than that work too, but only until they're unplugged",
+        of: Of::Other,
+    },
+    Gap {
+        on: Layers::Others,
+        with: Firmware::OlderPedals,
         what: "a colour of the user's on the lights between the pedals",
         why: "the pedals show the one that's built into their firmware, and nothing sends them another",
         of: Of::Other,
@@ -191,7 +207,11 @@ pub fn takes_any_colour(is_app: bool, part: PartKind) -> bool {
 
 impl Gap {
     pub fn is_on(&self, board: &Board, when: &When) -> bool {
-        let is_its_firmware = self.with == Firmware::Any || !board.has_layer_files;
+        let is_its_firmware = match self.with {
+            Firmware::Any => true,
+            Firmware::Older => !board.has_layer_files,
+            Firmware::OlderPedals => board.has_older_pedals(),
+        };
         is_its_firmware
             && match self.on {
                 Layers::Every => true,

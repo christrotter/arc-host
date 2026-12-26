@@ -32,8 +32,8 @@ pub struct Remembered {
     /// the keyboard that the user picked, and the one that was in use last, by their ids
     pub picked: Option<String>,
     pub last: Option<String>,
-    /// the pedals' own keycodes by their layout id, for while they're unplugged
-    pub pedals: Option<(u32, BTreeMap<String, u16>)>,
+    /// what the pedals said about themselves, for while they're unplugged
+    pub pedals: Option<Pedals>,
 }
 
 /// One version of a keyboard's setup.
@@ -115,22 +115,26 @@ fn numbered(folder: &Path) -> Vec<(u64, PathBuf)> {
 }
 
 impl Remembered {
-    pub fn pedals(self) -> Option<Pedals> {
-        self.pedals.map(|(layout_id, keycodes)| Pedals { layout_id, keycodes })
-    }
-
     fn read(value: &Value) -> Remembered {
         let text = |name: &str| value[name].as_str().map(String::from);
         let pedals = || {
             let keycodes = value["pedals"]["keycodes"].as_object()?;
             let keycodes = keycodes.iter().filter_map(|(name, n)| Some((name.clone(), n.as_u64()? as u16)));
-            Some((value["pedals"]["layoutId"].as_u64()? as u32, keycodes.collect()))
+            Some(Pedals {
+                layout_id: value["pedals"]["layoutId"].as_u64()? as u32,
+                keycodes: keycodes.collect(),
+                takes_layers: value["pedals"]["takesLayers"] == true,
+            })
         };
         Remembered { picked: text("picked"), last: text("last"), pedals: pedals() }
     }
 
     fn json(&self) -> Value {
-        let pedals = self.pedals.as_ref().map(|(id, keycodes)| json!({"layoutId": id, "keycodes": keycodes}));
+        let pedals = |pedals: &Pedals| {
+            let Pedals { layout_id, keycodes, takes_layers } = pedals;
+            json!({"layoutId": layout_id, "keycodes": keycodes, "takesLayers": takes_layers})
+        };
+        let pedals = self.pedals.as_ref().map(pedals);
         json!({"picked": self.picked, "last": self.last, "pedals": pedals})
     }
 }
@@ -328,7 +332,8 @@ mod tests {
     #[test]
     fn what_was_in_use_is_remembered() {
         let store = store("remembered");
-        let pedals = Some((7, BTreeMap::from([("PD_NEXT".to_string(), 0x7E40)])));
+        let keycodes = BTreeMap::from([("PD_NEXT".to_string(), 0x7E40)]);
+        let pedals = Some(Pedals { layout_id: 7, keycodes, takes_layers: true });
         let all = Remembered { picked: Some("A".into()), last: Some("B".into()), pedals };
         store.remember(|remembered| *remembered = all.clone()).unwrap();
         assert_eq!(Store::open(store.folder.clone()).remembered(), all);

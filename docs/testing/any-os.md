@@ -85,6 +85,16 @@ Only if the line that starts with `keyboard` in `arc status` has 6.0.0 or later.
 - [ ] **A67. Reset on the keyboard itself.** Only after A2, as it puts your own layers back as they were made. Give a key that you can spare the keycode `LAYERS_RESET` and save, then press it. With Arc Host open, wait until it says "Connected". The keyboard's own layers are as they were made, in the window and on the keyboard, and your layers for apps are still there. Then put your setup back with `arc restore`, as in A2.
 - [ ] **A68. Start with the layers it was made with.** Unplug the keyboard. On the half that the cable goes in, hold the second thumb key, the one after Backspace or Space, while you plug it in. It has the layers that it was made with, and no app's layer comes on. Unplug it and plug it in without holding anything: yours are back.
 
+### Firmware 2.0 on the pedals
+
+Only if the line that starts with `pedals` in `arc status` has 2.0.0 or later.
+
+- [ ] **A69. The pedals work as before.** Press each pedal on both feet, on your bottom layer and while you hold each layer key in turn. They do what they did before the new firmware, and their colours are as they were. Only the lights between the pedals may differ: they have the layer's colour as the window shows it.
+- [ ] **A70. A pedal's led, off.** On an app's layer, set a pedal's led to off and save. While that app is in front the led is dark, and otherwise as before.
+- [ ] **A71. The cable on the other foot.** Give a pedal on each foot another key and save. Wait 5 seconds, then plug the cable into the other foot. Both pedals still do what you set.
+- [ ] **A72. A layer's colour.** Give a layer that you get to with a key another colour in "The layer's settings", and save. Hold its key: the lights between the pedals have the new colour, on both feet.
+- [ ] **A73. The pedals as they were made.** Unplug the pedals. On the foot that the cable goes in, hold the pedal on the right down while you plug it in. The pedals do what they were made with, and an app's layer changes nothing on them. Unplug them and plug them in without holding anything: yours are back.
+
 ## Your own keycodes
 
 On the Keycodes page. Save after each one, as before.

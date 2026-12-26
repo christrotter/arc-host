@@ -14,6 +14,7 @@ use super::changes::{read_template, read_when, template_json, when_json};
 use super::layers::{read_section, write_section};
 use super::values::{self, File, Object, Writer};
 use super::{Fields, document, read_settings, unknown, wled_address, write_settings};
+use crate::ident::Product;
 use crate::keycodes::keycode_section;
 use crate::layer_cells::layer_cells;
 use crate::layer_files::{FileKind, Files, KEYCODES, MAX_FILES, SETUP, file, layer_file, list, parts};
@@ -149,7 +150,7 @@ impl SetupFiles {
         for layer in &setup.layers {
             let fields = self.layers.entry(layer.name.clone()).or_insert_with(empty);
             write_layer(fields, layer, &writer);
-            let Built { made: cells, problems: theirs } = layer_cells(look, layer);
+            let Built { made: cells, problems: theirs } = layer_cells(Product::Keyboard, look, layer);
             problems.extend(theirs);
             let bytes = file(FileKind::Layer, id, cells.as_flattened(), &text(fields));
             files.insert(layer_file(&layer.name), bytes);

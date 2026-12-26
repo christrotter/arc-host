@@ -362,7 +362,7 @@ impl Shared {
         let loaded = desk.active().and_then(|seat| seat.loaded.clone());
         desk.in_use = loaded.or(desk.in_use.take());
         if let Some(loaded) = desk.in_use.clone() {
-            let pedals = desk.pedals().or(remembered.pedals());
+            let pedals = desk.pedals().or(remembered.pedals);
             let is_same = desk
                 .made_from
                 .as_ref()
@@ -386,7 +386,7 @@ impl Shared {
 
     /// The pedals that are plugged in, or that last were.
     pub fn pedals(&self) -> Option<Pedals> {
-        self.desk().pedals().or(self.store.remembered().pedals())
+        self.desk().pedals().or(self.store.remembered().pedals)
     }
 
     pub fn log(&self, board: Option<&str>, level: Level, tags: Tags, text: impl Into<String>) {

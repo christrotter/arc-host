@@ -66,6 +66,15 @@ impl<'a> Stack<'a> {
         self.layers.iter().enumerate().find_map(|(at, layer)| Some((at, layer.get(part, field)?)))
     }
 
+    /// Whether the board that this is on takes every layer in the same way: the keyboard's firmware from 6.0, the pedals'
+    /// from 2.0.
+    fn takes_layers(&self, part: PartId) -> bool {
+        match part.kind() {
+            PartKind::Pedal => !self.look.board.has_older_pedals(),
+            _ => self.look.board.has_layer_files,
+        }
+    }
+
     /// What a layer has the board do. A value that can't go to the board isn't there either.
     fn number(&self, at: usize, field: Field) -> Option<Number> {
         Number::of(self.look, self.layers[at], field).ok()
@@ -106,9 +115,8 @@ impl<'a> Stack<'a> {
             return Some((from, animation, false));
         }
         (0..from).find_map(|at| {
-            // the pedals and older firmware play it from an app layer only
-            let is_any = part.kind() != PartKind::Pedal && self.look.board.has_layer_files;
-            let is_alone = is_any || self.layers[at].when.is_app();
+            // older firmware plays it from an app layer only
+            let is_alone = self.takes_layers(part) || self.layers[at].when.is_app();
             let alone = is_alone.then(|| self.animation(at, part)).flatten();
             let own = || Some((at, self.own_animation(at, Target::Leds)?, true));
             alone.map(|animation| (at, animation, false)).or_else(own)
@@ -150,9 +158,8 @@ impl<'a> Stack<'a> {
             PartKind::Key | PartKind::Pedal => found.and_then(|(from, _)| self.animation_over(part, from)),
         };
         if let Some((at, mut animation, wave)) = animation {
-            // white is a colour like any other from firmware 6.0 on
-            let is_white = self.look.board.has_layer_files && part.kind() != PartKind::Pedal;
-            let real = |hs: Hs| if is_white { as_colour(hs) } else { hs };
+            // white is a colour like any other then
+            let real = |hs: Hs| if self.takes_layers(part) { as_colour(hs) } else { hs };
             animation.colour = animation.colour.map(real);
             led.moves = moves(&animation, hs.map(real), wave);
             led.animated_by = Some(at);
@@ -187,7 +194,7 @@ impl<'a> Stack<'a> {
 }
 
 /// An animation on a led of this colour, as the firmware's `led_anim_rgb` has it. White, which is how the keyboard says
-/// base effect, stays as it is but for a rainbow. (From firmware 6.0 on, white has other numbers.)
+/// base effect, stays as it is but for a rainbow. (Newer firmware has other numbers for white.)
 pub fn moves(animation: &Animation, led: Option<Hs>, wave: bool) -> Option<Moves> {
     let Animation { effect, period, depth, colour, colour2, stagger } = *animation;
     let Hs(hue, saturation) = colour.or(led).unwrap_or(Hs(0, 0));

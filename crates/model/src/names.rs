@@ -46,14 +46,21 @@ pub struct Board {
 }
 
 /// What the foot pedals say about themselves, through the keyboard or on a cable of their own.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pedals {
     pub layout_id: u32,
     /// their own keycodes
     pub keycodes: BTreeMap<String, u16>,
+    /// they take any layer in the same way, as a keyboard with firmware 6.0 does: from their firmware 2.0
+    pub takes_layers: bool,
 }
 
 impl Board {
+    /// Whether its pedals are known to have firmware before 2.0.
+    pub fn has_older_pedals(&self) -> bool {
+        self.pedals.as_ref().is_some_and(|pedals| !pedals.takes_layers)
+    }
+
     pub fn layer(&self, name: &str) -> Option<u8> {
         self.layers.iter().position(|l| l.name == name).map(|i| i as u8)
     }

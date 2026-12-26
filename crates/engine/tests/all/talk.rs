@@ -1,8 +1,13 @@
 //! What the boards are told and say: app layers, the pedals' keys, the time, meetings, and what passes from one board to
 //! another.
 
+use model::{LayerField, PartField, PartId};
 use sim::{Fate, Power};
+use wire::ident::Product;
+use wire::layer_cells::read_layer;
+use wire::numbers::{Field, Given, Number};
 use wire::packet::{Kind, Packet};
+use wire::pedals::read_block;
 use wire::push::Push;
 use wire::signals::{Meeting, OnOff, Signal};
 
@@ -11,6 +16,35 @@ use crate::*;
 /// The packets that begin and end an app layer on its way to the keyboard, and where the first one's sum is.
 const BEGIN: [u8; 2] = if HAS_LAYER_FILES { [Kind::Layers as u8, 8] } else { [Kind::Profile as u8, 1] };
 const END: [u8; 2] = if HAS_LAYER_FILES { [Kind::Layers as u8, 10] } else { [Kind::Profile as u8, 3] };
+
+/// What the pedals have on each of their layers, however they take them.
+fn theirs(pedals: &Pedals) -> BTreeMap<u8, Given> {
+    if pedals.version >= [2, 0, 0] {
+        let all = pedals.cells().into_iter().map(|cells| read_layer(Product::Pedals, &cells).unwrap());
+        return (0..).zip(all).collect();
+    }
+    read_block(pedals.block()).unwrap_or_default()
+}
+
+/// Whether they have what this keyboard's setup says, on all of its own layers.
+fn have_it(machine: &Machine, pedals: &Pedals, id: &str) -> bool {
+    let (Some(known), setup) = (machine.engine.pedals(), machine.setup(id)) else { return false };
+    if !known.takes_layers {
+        return pedals.block() == setup.block(&known);
+    }
+    let cells = pedals.cells();
+    setup.pedal_layers(&known).into_iter().all(|(layer, wanted)| cells[layer as usize] == wanted)
+}
+
+fn label_of(pedals: &Pedals, place: u8) -> Option<String> {
+    if pedals.version < [2, 0, 0] {
+        return label(pedals.app_layer().clone());
+    }
+    match theirs(pedals)[&place].get(&Field::Own(LayerField::Label))? {
+        Number::Label(text) => Some(String::from_utf8_lossy(text).trim_end_matches('\0').to_string()),
+        other => panic!("{other:?} isn't a label"),
+    }
+}
 
 fn label(push: Push) -> Option<String> {
     (push != Push::default()).then(|| String::from_utf8_lossy(&push.label).trim_end_matches('\0').to_string())
@@ -49,11 +83,12 @@ fn pushed(machine: &Machine, id: &str) -> Vec<(Option<String>, bool)> {
 #[test]
 fn the_app_in_front_gives_the_layer() {
     let (bench, keyboard) = bench();
-    let pedals = bench.add_pedals(made_up::pedals(times()));
+    let pedals = bench.add_pedals(pedals());
     let (machine, id) = with_apps(&bench, keyboard);
+    let place = machine.setup(&id).board.app_place().unwrap();
     bench.plug(pedals, machine.number);
     let is = |name: Option<&str>| {
-        let theirs = label(bench.pedals(pedals, |pedals| pedals.app_layer().clone()));
+        let theirs = bench.pedals(pedals, |pedals| label_of(pedals, place));
         app_label(&bench, keyboard).as_deref() == name && theirs.as_deref() == name
     };
     machine.front("com.example.editor", None);
@@ -203,50 +238,50 @@ fn a_layer_from_another_computer_goes() {
 fn the_pedals_get_their_keys() {
     let bench = Bench::default();
     let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
-    let pedals = bench.add_pedals(made_up::pedals(times()));
+    let pedals = bench.add_pedals(pedals());
     let machine = Machine::new(&bench);
     bench.plug(pedals, machine.number);
     let first = machine.plug(&bench, one);
-    let block = || bench.pedals(pedals, |pedals| pedals.block().to_vec());
-    let expected = |id: &str| {
-        let known = machine.engine.pedals().unwrap();
-        machine.setup(id).block(&known)
-    };
-    wait_until("they have the keyboard's block", || !block().is_empty() && block() == expected(&first));
+    let theirs = || bench.pedals(pedals, |pedals| theirs(pedals));
+    let have = |id: &str| bench.pedals(pedals, |pedals| have_it(&machine, pedals, id));
+    wait_until("they have the keyboard's", || have(&first));
 
     // a change to one of them, while another one is held down
-    let before = block();
+    let before = theirs();
     bench.pedals(pedals, |pedals| pedals.hold_a_pedal(true));
     machine.save(&first, &[machine.change(&first, "_NAV", "PEDAL_L_TOE", "KC_F9")]).unwrap();
     sleep(Duration::from_millis(30));
-    assert_eq!(block(), before, "it waits for the pedal");
+    assert_eq!(theirs(), before, "it waits for the pedal");
     // and another one while that's still waiting
     machine.save(&first, &[machine.change(&first, "_NAV", "PEDAL_L_LEFT", "KC_F8")]).unwrap();
     bench.pedals(pedals, |pedals| pedals.hold_a_pedal(false));
-    wait_until("they have both changes", || block() == expected(&first));
-    assert_ne!(block(), before);
+    wait_until("they have both changes", || have(&first));
+    assert_ne!(theirs(), before);
 
     // another keyboard has another setup
     let second = machine.plug(&bench, two);
     machine.engine.pick(Some(second.clone()));
-    wait_until("they have the other keyboard's", || block() == expected(&second));
+    wait_until("they have the other keyboard's", || have(&second));
     // and they keep it when there's no keyboard
-    let kept = block();
+    let kept = theirs();
     bench.unplug(one, Power::Goes);
     wait_until("the first one is gone", || machine.status(&first).is_none());
     bench.unplug(two, Power::Goes);
     sleep(Duration::from_millis(150));
-    assert_eq!(block(), kept);
+    assert_eq!(theirs(), kept);
+    // nor do they lose it with their power
+    bench.unplug(pedals, Power::Goes);
+    assert_eq!(theirs(), kept);
 }
 
 /// Packets get lost on the way to the pedals too.
 #[test]
-fn a_block_gets_there_in_pieces_that_get_lost() {
+fn their_keys_get_there_in_packets_that_get_lost() {
     let (bench, keyboard) = bench();
-    let pedals = bench.add_pedals(made_up::pedals(times()));
+    let pedals = bench.add_pedals(pedals());
     let mut count = 0;
-    bench.on_packet(move |_, packet| {
-        if packet[2] != Kind::PedalLayers as u8 {
+    bench.on_packet(move |board, packet| {
+        if board != pedals || ![Kind::PedalLayers as u8, Kind::Layers as u8].contains(&packet[2]) {
             return Fate::Arrives;
         }
         count += 1;
@@ -259,17 +294,41 @@ fn a_block_gets_there_in_pieces_that_get_lost() {
     let machine = Machine::new(&bench);
     bench.plug(pedals, machine.number);
     let id = machine.plug(&bench, keyboard);
-    wait_until("they have the block", || {
-        let known = machine.engine.pedals();
-        known.is_some_and(|known| bench.pedals(pedals, |pedals| pedals.block() == machine.setup(&id).block(&known)))
-    });
+    wait_until("they have them", || bench.pedals(pedals, |pedals| have_it(&machine, pedals, &id)));
+}
+
+/// The boards get their new firmware one at a time, so each has to work with the other's old one.
+#[test]
+fn one_board_can_be_older_than_the_other() {
+    let bench = Bench::default();
+    let keyboard = bench.add_keyboard(keyboard(1));
+    let other = if HAS_LAYER_FILES { made_up::pedals(times()) } else { made_up::new_pedals(times()) };
+    let pedals = bench.add_pedals(other);
+    let (machine, id) = with_apps(&bench, keyboard);
+    let place = machine.setup(&id).board.app_place().unwrap();
+    bench.plug(pedals, machine.number);
+    wait_until("they have the keyboard's", || bench.pedals(pedals, |pedals| have_it(&machine, pedals, &id)));
+    machine.save(&id, &[machine.change(&id, "_NAV", "PEDAL_L_TOE", "KC_F9")]).unwrap();
+    let toe = Field::Of(PartId::from_name("PEDAL_L_TOE").unwrap(), PartField::Key);
+    let nav = machine.setup(&id).board.layer("_NAV").unwrap();
+    let has = || bench.pedals(pedals, |pedals| theirs(pedals)[&nav].get(&toe) == Some(&Number::Keycode(0x0042)));
+    wait_until("they have the change", has);
+
+    let is = |name: Option<&str>| {
+        let theirs = bench.pedals(pedals, |pedals| label_of(pedals, place));
+        app_label(&bench, keyboard).as_deref() == name && theirs.as_deref() == name
+    };
+    machine.front("com.example.editor", None);
+    wait_until("both have the editor's", || is(Some("Editor")));
+    machine.front("com.example.other", None);
+    wait_until("both have none", || is(None));
 }
 
 #[test]
 fn layers_and_keys_pass_between_the_boards() {
     let bench = Bench::default();
     let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
-    let pedals = bench.add_pedals(made_up::pedals(times()));
+    let pedals = bench.add_pedals(pedals());
     let machine = Machine::new(&bench);
     bench.plug(pedals, machine.number);
     machine.plug(&bench, one);

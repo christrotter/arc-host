@@ -6,6 +6,7 @@ use std::process::Command;
 use model::*;
 use serde_json::{Value, json};
 use wire::files::{SetupFiles, layers_in, with_real_colours};
+use wire::ident::Product;
 use wire::layer_cells::layer_cells;
 use wire::layer_files::{FileKind, Files, KEYCODES, SETUP, file, layer_file, listed, parts};
 use wire::layers_bin::{Source, all_cells, read_keycodes};
@@ -148,7 +149,7 @@ fn every_layer_has_room_for_as_many_animations() {
     let (names_of, board) = (crate::made_up::names(), new_board());
     let look = Lookup::new(&setup, &names_of, &board, Os::MacOs);
     for name in names {
-        let built = layer_cells(&look, setup.layer(name).unwrap());
+        let built = layer_cells(Product::Keyboard, &look, setup.layer(name).unwrap());
         assert_eq!(built.problems.len(), 1, "{name}: only the last one is too many");
         assert_eq!(built.made.iter().filter(|cell| cell[1] == 10).count(), 32 * 6, "{name}");
     }
@@ -161,7 +162,7 @@ fn an_app_layer_without_a_colour_has_the_one_of_its_place() {
     let (names, board) = (names(), new_board());
     let look = Lookup::new(&setup, &names, &board, Os::MacOs);
     let colour = |name: &str| {
-        let cells = layer_cells(&look, setup.layer(name).unwrap()).made;
+        let cells = layer_cells(Product::Keyboard, &look, setup.layer(name).unwrap()).made;
         cells.into_iter().find(|cell| cell[1] == 6).map(|cell| [cell[4], cell[5]])
     };
     assert_eq!(colour("Atlas"), Some([20, 30]));
@@ -208,7 +209,7 @@ fn the_older_files_give_the_same_layers() {
         // the keyboard's own layers, but for the leds that had white for the base effect
         let (before, after) = (all_cells(ours.look), read.layers.iter().filter(|layer| !layer.when.is_app()));
         let after: BTreeMap<_, _> = after
-            .flat_map(|layer| layer_cells(&look, layer).made)
+            .flat_map(|layer| layer_cells(Product::Keyboard, &look, layer).made)
             .map(|[layer, kind, index, sub, a, b]| ([layer, kind, index, sub], [a, b]))
             .collect();
         for [layer, kind, index, sub, a, b] in before.into_iter().filter(|cell| !matches!(cell[1], 9..=11)) {
@@ -290,9 +291,15 @@ fn the_firmware_reads_them_the_same() {
             let name = layer_file(&layer.name);
             assert_eq!(run(&["name", &layer.name]).trim(), name);
             assert_eq!(run(&["setup", &path(SETUP), &name]).trim(), format!("{:08x}", crc32(&files[&name])));
-            let cells = layer_cells(&look, layer).made;
+            let cells = layer_cells(Product::Keyboard, &look, layer).made;
             let number = if layer.when.is_app() { board.app_place() } else { board.layer(&layer.name) }.unwrap();
             let theirs = run(&["cells", &path(&name), &number.to_string()]);
+            assert_eq!(theirs.lines().collect::<Vec<_>>(), cells.iter().map(crate::hex).collect::<Vec<_>>());
+            // the pedals have no files, but their part of a layer is read by the same code
+            let cells = layer_cells(Product::Pedals, &look, layer).made;
+            let bytes = file(FileKind::Layer, board.layout_id, cells.as_flattened(), "");
+            std::fs::write(out.join("pedals"), bytes).unwrap();
+            let theirs = run(&["pedal-cells", &path("pedals"), &number.to_string()]);
             assert_eq!(theirs.lines().collect::<Vec<_>>(), cells.iter().map(crate::hex).collect::<Vec<_>>());
         }
     }

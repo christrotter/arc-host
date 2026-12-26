@@ -2,11 +2,12 @@
 
 use model::*;
 use wire::files::{AppsFile, LayersFile, SetupFiles};
+use wire::ident::Product;
 use wire::layer_cells::{layer_cells, read_layer, sum};
 use wire::layer_files::{self, FileKind, layer_file};
 use wire::layers::SetLayer;
 use wire::layers_bin::{LayersBin, Source, layers_bin, read_cells, read_keycodes};
-use wire::numbers::{Built, Given, Number};
+use wire::numbers::{Built, Field, Given, Number};
 use wire::pedals::{block, read_block};
 use wire::push::{Push, push};
 
@@ -60,13 +61,22 @@ pub fn board() -> Board {
         layers: ["_QWERTY", "_APP", "_MOUSE", "_NAV"].map(layer).into(),
         keycodes: [("FLIP".into(), 0x7E40)].into(),
         has_layer_files: false,
-        pedals: Some(Pedals { layout_id: 0x5678, keycodes: [("PD_NEXT".into(), 0x7E40)].into() }),
+        pedals: Some(Pedals { layout_id: 0x5678, keycodes: [("PD_NEXT".into(), 0x7E40)].into(), takes_layers: false }),
     }
 }
 
 /// The same with firmware 6.0.
 pub fn new_board() -> Board {
-    Board { has_layer_files: true, ..board() }
+    let [.., newest] = boards();
+    newest
+}
+
+/// The keyboard and the pedals each with old firmware and with new.
+pub fn boards() -> [Board; 4] {
+    [(false, false), (false, true), (true, false), (true, true)].map(|(has_layer_files, takes_layers)| {
+        let pedals = board().pedals.map(|pedals| Pedals { takes_layers, ..pedals });
+        Board { has_layer_files, pedals, ..board() }
+    })
 }
 
 /// The files on the keyboard.
@@ -98,7 +108,10 @@ impl Files {
             }
             for layer in &setup.layers {
                 let (id, numbers, _) = layer_files::parts(FileKind::Layer, &files[&layer_file(&layer.name)]).unwrap();
-                assert_eq!((id, numbers), (look.board.layout_id, layer_cells(look, layer).made.as_flattened()));
+                assert_eq!(
+                    (id, numbers),
+                    (look.board.layout_id, layer_cells(Product::Keyboard, look, layer).made.as_flattened())
+                );
             }
             return setup;
         }
@@ -112,36 +125,58 @@ impl Files {
 
 /// What the boards are given for a layer, from the bytes that go to them, and what was reported.
 pub fn send(ours: Source, factory: Source, layer: &Layer) -> (Given, Vec<Problem>) {
-    if ours.look.board.has_layer_files {
-        return send_whole(ours, layer);
-    }
-    if layer.when.is_app() {
+    let board = ours.look.board;
+    let (is_new, is_app) = (board.has_layer_files, layer.when.is_app());
+    let older = || {
         let Built { made, problems } = push(ours.look, layer);
-        return (Push::read(&made.packets(7)).unwrap().given(), problems);
+        (Push::read(&made.packets(7)).unwrap().given(), problems)
+    };
+    let (mut given, mut problems) = match (is_new, is_app) {
+        (true, _) => send_whole(Product::Keyboard, ours, layer),
+        (false, true) => older(),
+        (false, false) => {
+            let keyboards = layers_bin(ours, factory);
+            let file = LayersBin::read(&keyboards.made.bytes()).unwrap();
+            read_keycodes(&file.keycodes, factory.look.behaviours.len() as u8).unwrap();
+            let mut all = read_cells(&file.cells, board).unwrap();
+            (all.remove(&number_of(board, layer).unwrap()).unwrap_or_default(), keyboards.problems)
+        }
+    };
+    let (of_pedals, theirs) = match (board.has_older_pedals(), is_app) {
+        (false, _) => send_whole(Product::Pedals, ours, layer),
+        // it's one push for both
+        (true, true) if !is_new => return (given, problems),
+        (true, true) => older(),
+        (true, false) => {
+            let Built { made, problems } = block(ours);
+            (read_block(&made).unwrap().remove(&number_of(board, layer).unwrap()).unwrap(), problems)
+        }
+    };
+    // what they have of the layer's own is a copy, and an older block only has the animation's targets that they show
+    let mine = |field: &Field| given.get(field).copied().filter(|number| *number != Number::unset(*field));
+    for (field, number) in of_pedals.iter().filter(|(field, _)| matches!(field, Field::Own(_))) {
+        let expected = match (mine(field), *number) {
+            (Some(Number::LayerAnimation(Some((animation, targets)))), _) if board.has_older_pedals() && !is_app => {
+                Number::LayerAnimation(Some((animation, targets & 3)).filter(|(_, targets)| *targets != 0))
+            }
+            (mine, _) => mine.unwrap_or(Number::unset(*field)),
+        };
+        // the older firmware has other numbers for white
+        let has_other_white = is_new == board.has_older_pedals() && *field == Field::Own(LayerField::Colour);
+        assert!(*number == expected || has_other_white, "{field:?}: {number:?}, not {expected:?}");
     }
-    let number = ours.look.board.layer(&layer.name).unwrap();
-    let (keyboards, pedals) = (layers_bin(ours, factory), block(ours));
-    let file = LayersBin::read(&keyboards.made.bytes()).unwrap();
-    read_keycodes(&file.keycodes, factory.look.behaviours.len() as u8).unwrap();
-    let mut given = read_cells(&file.cells, ours.look.board).unwrap().remove(&number).unwrap_or_default();
-    for (field, number) in read_block(&pedals.made).unwrap().remove(&number).unwrap() {
-        // the pedals have a copy of the layer's own animation, for their leds and fins
-        if let Number::LayerAnimation(on_pedals) = number {
-            let whole = match given.get(&field) {
-                Some(Number::LayerAnimation(whole)) => *whole,
-                _ => None,
-            };
-            assert_eq!(on_pedals, whole.map(|(a, targets)| (a, targets & 3)).filter(|(_, targets)| *targets != 0));
-        } else {
-            given.insert(field, number);
+    given.extend(of_pedals.into_iter().filter(|(field, _)| matches!(field, Field::Of(..))));
+    for problem in theirs {
+        if !problems.contains(&problem) {
+            problems.push(problem);
         }
     }
-    (given, [keyboards.problems, pedals.problems].concat())
+    (given, problems)
 }
 
-/// The same with firmware 6.0: every layer goes to the keyboard in one way, and the pedals still get theirs as before.
-fn send_whole(ours: Source, layer: &Layer) -> (Given, Vec<Problem>) {
-    let Built { made: cells, mut problems } = layer_cells(ours.look, layer);
+/// The packets for a board that takes every kind of layer in one way.
+fn send_whole(on: Product, ours: Source, layer: &Layer) -> (Given, Vec<Problem>) {
+    let Built { made: cells, problems } = layer_cells(on, ours.look, layer);
     let packets = SetLayer { number: 3, layer: 1, cells: &cells }.packets(ours.look.board.layout_id, 9);
     let [begin, some @ .., done] = &packets[..] else { panic!("there's a first and a last") };
     assert_eq!((begin[6], begin[7], done[6]), (3, 1, 3));
@@ -150,19 +185,7 @@ fn send_whole(ours: Source, layer: &Layer) -> (Given, Vec<Problem>) {
         some.iter().flat_map(|packet| packet[8..].as_chunks::<6>().0[..packet[7] as usize].to_vec()).collect();
     assert_eq!(arrived, cells);
     assert!(cells.is_sorted() && cells.iter().all(|cell| Some(cell[0]) == number_of(ours.look.board, layer)));
-
-    let mut given = read_layer(&arrived).unwrap();
-    let of_pedals = if layer.when.is_app() {
-        let Built { made, problems: theirs } = push(ours.look, layer);
-        problems.extend(theirs);
-        made.given()
-    } else {
-        let Built { made, problems: theirs } = block(ours);
-        problems.extend(theirs);
-        read_block(&made).unwrap().remove(&number_of(ours.look.board, layer).unwrap()).unwrap()
-    };
-    given.extend(of_pedals.into_iter().filter(|(field, _)| matches!(field, wire::numbers::Field::Of(..))));
-    (given, problems)
+    (read_layer(on, &arrived).unwrap(), problems)
 }
 
 fn number_of(board: &Board, layer: &Layer) -> Option<u8> {

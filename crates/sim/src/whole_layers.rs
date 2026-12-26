@@ -1,12 +1,14 @@
 //! A pretend keyboard's layers with firmware 6.0, as its `layers_run.c` keeps them: every layer is one list of cells,
-//! from the template, its file, or the computer.
+//! from the template, its file, or the computer. The pedals' from 2.0 are the same without the files (`pedal_layers.c`).
 
 use model::Board;
+use wire::ident::Product;
 use wire::layer_cells::{Cells, has_way_out, read_layer, sum};
 use wire::layer_files::{FileKind, KEYCODES, RESET, SETUP, layer_file, listed, parts};
 use wire::layers_bin::{Cell, read_keycodes};
 use wire::packet::{Packet, u32_at};
 
+use crate::keyboard::layer_name;
 use crate::storage::Storage;
 
 // its status
@@ -49,6 +51,7 @@ struct Read {
 }
 
 pub struct WholeLayers {
+    on: Product,
     template: Vec<Cells>,
     /// each with where it's from
     layers: Vec<(Cells, u8)>,
@@ -61,9 +64,9 @@ pub struct WholeLayers {
 }
 
 impl WholeLayers {
-    pub fn new(template: Vec<Cells>) -> WholeLayers {
+    pub fn new(on: Product, template: Vec<Cells>) -> WholeLayers {
         let layers = template.iter().map(|cells| (cells.clone(), TEMPLATE)).collect();
-        WholeLayers { template, layers, status: NO_FILES, in_use: 0, next: None, slots: vec![] }
+        WholeLayers { on, template, layers, status: NO_FILES, in_use: 0, next: None, slots: vec![] }
     }
 
     pub fn cells(&self, layer: u8) -> &Cells {
@@ -118,7 +121,7 @@ impl WholeLayers {
                     let cells = numbers.as_chunks::<6>().0.to_vec();
                     let is_right = cells.as_flattened().len() == numbers.len()
                         && cells.iter().all(|cell| cell[0] == number)
-                        && read_layer(&cells).is_ok();
+                        && read_layer(self.on, &cells).is_ok();
                     match is_right {
                         true => out.layers[number as usize] = (cells, FILE),
                         false => out.status = DAMAGED,
@@ -151,8 +154,31 @@ impl WholeLayers {
         before != sums(&self.layers)
     }
 
+    /// Without power only the layers that are kept stay, and they don't have the app's.
+    pub fn power_off(&mut self, board: &Board) {
+        self.slots.clear();
+        let place = board.app_place().expect("they have a place for the app's");
+        self.layers[place as usize] = (vec![], TEMPLATE);
+    }
+
+    /// The answer to one of the computer's packets, from its seventh byte on. `None` if it has none.
+    pub fn answer(&mut self, packet: &Packet, board: &Board) -> Option<Vec<u8>> {
+        Some(match packet[3] {
+            1 => self.info(board),
+            2 => layer_name(board, packet[6]),
+            7 => self.state(packet[6]),
+            8 => vec![self.begin(packet, board), packet[6]],
+            9 => {
+                self.take_cells(packet);
+                return None;
+            }
+            10 => vec![self.done(packet, board), packet[6]],
+            _ => return None,
+        })
+    }
+
     /// The reply to INFO, from its seventh byte on.
-    pub fn info(&self, board: &Board) -> Vec<u8> {
+    fn info(&self, board: &Board) -> Vec<u8> {
         let status = if self.next.is_some() { WAITING } else { self.status };
         let mut out = vec![2, status];
         out.extend(board.layout_id.to_be_bytes());
@@ -161,13 +187,13 @@ impl WholeLayers {
         out
     }
 
-    pub fn state(&self, layer: u8) -> Vec<u8> {
+    fn state(&self, layer: u8) -> Vec<u8> {
         let Some((cells, from)) = self.layers.get(layer as usize) else { return vec![layer] };
         let is_waiting = self.slots.iter().any(|slot| slot.layer == layer && slot.is_waiting);
         [&[layer, *from, u8::from(is_waiting)][..], &sum(cells).to_be_bytes()].concat()
     }
 
-    pub fn begin(&mut self, request: &Packet, board: &Board) -> u8 {
+    fn begin(&mut self, request: &Packet, board: &Board) -> u8 {
         let (number, layer) = (request[6], request[7]);
         if u32_at(request, 12) != board.layout_id || layer as usize >= self.layers.len() {
             return SET_OTHER_FIRMWARE;
@@ -181,7 +207,7 @@ impl WholeLayers {
         SET_IN_USE
     }
 
-    pub fn take_cells(&mut self, request: &Packet) {
+    fn take_cells(&mut self, request: &Packet) {
         let slot = self.slots.iter_mut().find(|slot| slot.number == request[6] && !slot.is_waiting);
         let some = request[8..].as_chunks::<6>().0.iter().take(request[7] as usize);
         if let Some(slot) = slot {
@@ -189,7 +215,7 @@ impl WholeLayers {
         }
     }
 
-    pub fn done(&mut self, request: &Packet, board: &Board) -> u8 {
+    fn done(&mut self, request: &Packet, board: &Board) -> u8 {
         let Some(at) = self.slots.iter().position(|slot| slot.number == request[6]) else { return SET_INCOMPLETE };
         let slot = &mut self.slots[at];
         if slot.is_waiting {
@@ -198,7 +224,7 @@ impl WholeLayers {
         slot.cells.sort();
         slot.cells.dedup();
         let layer = slot.layer;
-        if read_layer(&slot.cells).is_err() || slot.cells.iter().any(|cell: &Cell| cell[0] != layer) {
+        if read_layer(self.on, &slot.cells).is_err() || slot.cells.iter().any(|cell: &Cell| cell[0] != layer) {
             self.slots.remove(at);
             return SET_UNKNOWN;
         }
@@ -210,7 +236,8 @@ impl WholeLayers {
             false => has_way_out(self.cells(other), board),
         };
         let mut own = (0..self.layers.len() as u8).filter(|other| board.app_place() != Some(*other));
-        if board.app_place() != Some(layer) && !own.any(has_out) {
+        // each foot has a button for its bootloader
+        if self.on == Product::Keyboard && board.app_place() != Some(layer) && !own.any(has_out) {
             self.slots.remove(at);
             return SET_REFUSED;
         }
@@ -218,7 +245,7 @@ impl WholeLayers {
         SET_WAITING
     }
 
-    /// Whether a layer from the computer still waits for keys, just after [`WholeLayers::done`] and a settle.
+    /// Whether a layer from the computer still waits for keys, just after its last packet and a settle.
     pub fn is_waiting(&self, number: u8) -> bool {
         self.slots.iter().any(|slot| slot.number == number && slot.is_waiting)
     }

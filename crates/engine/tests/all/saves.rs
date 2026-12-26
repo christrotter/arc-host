@@ -4,6 +4,7 @@ use model::{Lookup, Os, PartId, PartKind, Setup};
 use serde_json::json;
 use sim::{Bench, Fate, Place, Power};
 use wire::files::{Change, LayersFile, Refused, SetupFiles, read_names};
+use wire::ident::Product;
 use wire::layer_cells::layer_cells;
 use wire::layers_bin::{Source, layers_bin};
 use wire::packet::Kind;
@@ -23,7 +24,10 @@ pub fn by_files(bench: &Bench, keyboard: Place) -> Shown {
             assert_eq!(setup.unread, []);
             let look = Lookup::new(&setup, &names, board, Os::MacOs);
             let own = board.layers.iter().filter(|known| !known.is_app_place);
-            return Shown::Each(own.map(|known| layer_cells(&look, setup.layer(&known.name).unwrap()).made).collect());
+            return Shown::Each(
+                own.map(|known| layer_cells(Product::Keyboard, &look, setup.layer(&known.name).unwrap()).made)
+                    .collect(),
+            );
         }
         let read = |text: &[u8]| -> (LayersFile, Setup) { LayersFile::read(text).unwrap() };
         let (factory, ours) =

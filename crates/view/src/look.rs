@@ -306,10 +306,10 @@ impl View<'_> {
         [Some(self.stack.colour(true)), None, None, mouse]
     }
 
-    /// The pedals have the colours of the keyboard's own layers built in, as the template has them.
+    /// Older pedals have the colours of the keyboard's own layers built in, as the template has them.
     fn posts(&self) -> Led {
         let mut posts = self.stack.colour(false);
-        if !self.layer().when.is_app() {
+        if self.stack.look.board.has_older_pedals() && !self.layer().when.is_app() {
             let theirs =
                 self.templates.base().layer(&self.layer().name).and_then(|layer| layer.settings.colour.clone());
             let colour = theirs.and_then(|colour| self.stack.look.colour(&colour).ok());

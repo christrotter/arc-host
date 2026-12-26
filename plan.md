@@ -152,7 +152,7 @@ Rust is installed (Homebrew, 1.100). Tauri is at 2.13.1, which needs 1.92 or new
 - It reads and writes the on-keyboard files as they are now: `layers.json`, `profiles.json`, `layers.bin` (format 4) and the names and factory files. Fields the new model doesn't use stay, `homeBase` included, because the old host still reads these files.
 - The new model sits above them. `layers.json` and `profiles.json` become one list of layers when read, and are split again when written.
 - It supports keyboard firmware 5.48 and later and pedals 1.7 and later only. The layers overlay, the older `layers.bin` formats and everything for firmware without `_IDENT` are left out.
-- It also makes and reads the packets for live edits, the pedals' block, files on the keyboard and `_IDENT`.
+- It also makes and reads the packets for live edits, the older pedals' block, files on the keyboard and `_IDENT`.
 - What it makes is compared with what a copy of the old host makes from the same files. That test lives outside both repos, in `~/git/arc-host-spikes/reference`, because it uses real files. Run it after a change to `wire`, until phase 6.
 
 **Done when** the user's real files go in and come out byte-identical, `layers.bin` and every profile's packets match the old host's, and the every-field-on-every-layer test passes: done. Over 2,000 made-up setups match as well, and every older version of the user's files on this Mac also comes out as it went in. **The user** checks nothing.
@@ -275,8 +275,8 @@ State:
 | | |
 |---|---|
 | Keyboard firmware 6.0.0 | built and tested on this Mac, not on a board. `layer-files.md` ends with what to check on one |
-| Arc Host with 6.0.0 and with older firmware | built, and tested on pretend keyboards with both. Not on a board |
-| The pedals' firmware 2.0 | to do |
+| The pedals' firmware 2.0.0 | the same. Its checks are at the end of `layers-on-pedals.md` |
+| Arc Host with these and with older firmware | built, and tested on pretend boards with new and old firmware in every combination. Not on a board |
 | What's there only for the old host | to do |
 | The four extras | to do |
 
@@ -323,7 +323,7 @@ The code wins over these docs if they disagree. The firmware is at `~/git/qmk_fi
 |---|---|---|
 | Every packet type | `keymaps/christrotter/hid_functionality.h` | `src/keyboard.rs`, `src/keyboard/requests.rs` |
 | What a device can do | `ident.md` (its feature table) | `src/ident.rs` |
-| Firmware 6.0: every layer's file and packets | `layer-files.md` | none |
+| Keyboard 6.0 and pedals 2.0: every layer's file and packets | `layer-files.md` | none |
 | Before 6.0: `layers.json`, `layers.bin` | `layers-on-keyboard.md`, `layers-overlay.md`, `factory-layers.md` | `src/layer_file.rs`, `src/layers.rs` |
 | Before 6.0: live edits | `live-layer-edits.md` | `src/layers.rs` |
 | Before 6.0: app layers (the profile push) | `app-profiles.md` | `src/profiles/` |

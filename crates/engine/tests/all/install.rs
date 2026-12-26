@@ -266,11 +266,11 @@ fn pedals_build() -> PedalsBuild {
 }
 
 fn feet(bench: &Bench, version: [u8; 3]) -> [Place; 2] {
-    let known = || made_up::pedals(times());
-    let known = known();
+    let known = made_up::pedals(times());
+    let layers = keyboard(1).firmware.board.layers;
     let chips = [[7; 12], [8; 12]];
     [0, 1].map(|at: usize| {
-        let mut foot = Pedals::new(known.known.clone(), chips[at], times());
+        let mut foot = Pedals::new(known.known.clone(), layers.clone(), chips[at], times());
         (foot.is_left, foot.version, foot.may_flash) = (at == 0, version, version >= [1, 8, 0]);
         foot.other = (version >= [1, 8, 0]).then(|| OtherFoot { chip: chips[1 - at], version, crc: 1 });
         bench.add_pedals(foot)

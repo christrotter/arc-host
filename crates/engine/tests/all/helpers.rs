@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use engine::{Engine, Event, Host, Limits, Loaded, NotSaved, Saved, Stage, Status, Timing};
 use model::{Front, Os};
 use serde_json::{Value, json};
-use sim::{Bench, Keyboard, Place, Times, made_up};
+use sim::{Bench, Keyboard, Pedals, Place, Times, made_up};
 use wire::files::Change;
 use wire::layer_cells::Cells;
 use wire::layer_files::{FileKind, KEYCODES, SETUP, layer_file, listed, parts};
@@ -151,6 +151,11 @@ fn times() -> Times {
 /// A made-up keyboard with the firmware that these tests are for.
 fn keyboard(number: u8) -> Keyboard {
     if HAS_LAYER_FILES { made_up::new_keyboard(number, times()) } else { made_up::keyboard(number, times()) }
+}
+
+/// The pedals that go with it: with firmware 2.0 for a keyboard with 6.0.
+fn pedals() -> Pedals {
+    if HAS_LAYER_FILES { made_up::new_pedals(times()) } else { made_up::pedals(times()) }
 }
 
 /// A bench with one keyboard on it that isn't plugged in.

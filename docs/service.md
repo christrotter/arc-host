@@ -53,6 +53,7 @@ It has a file for each layer, whatever turns the layer on, and `setup`, which li
 - **An app switch is the same packets,** with `_APP` as the layer.
 - **Putting right:** the keyboard gives a checksum for each layer. One that isn't what its file says is sent again, without a save.
 - **`LAYERS_RESET` on the keyboard** puts its own layers back as they were made. App layers stay, as they do with Reset in the app.
+- **The pedals take the same packets from their firmware 2.0 on,** with the pedals' part of each layer: all of the keyboard's own layers when they're plugged in or the setup changes, and the app's with each switch. They keep the keyboard's own. The code is `crates/engine/src/pedals.rs`. Older pedals still get one block, and either works with either keyboard firmware.
 - **The first time a keyboard has 6.0** the files are made from `layers.json` and `profiles.json`. Those stay as they are and aren't written any more, so older firmware brings back the setup of that day.
 - **A backup has one file, `setup.json`,** with all of it. A backup from before 6.0 can still be restored.
 
@@ -62,6 +63,7 @@ What a person notices:
 - A layer of the keyboard's own can have everything that an app layer can, and the other way round, but for what's in `GAPS`.
 - `WHITE` is white. A key that showed the base effect because of that name still does, and says so in the app.
 - Holding the second thumb key while plugging in leaves out app layers too.
+- With pedals 2.0: a pedal's led can be off or show the base effect, on any layer. The lights between the pedals have the layer's colour as it's set in the app, where they had the one built into the pedals.
 
 ### The computer
 
@@ -85,7 +87,7 @@ Both come from the firmware, and the old host has them too. The second is only t
 | In `~/Library/Application Support/arc-host` | |
 |---|---|
 | `settings.json` | what `arc settings` shows |
-| `boards.json` | the keyboard that's picked, the last one in use, and the pedals' own keycodes |
+| `boards.json` | the keyboard that's picked, the last one in use, and what the pedals said about themselves |
 | `backups/<board>/` | the last 5 setups of each keyboard, for Restore. `keyboard.json` in there is made by the service, and has the keyboard's own settings |
 | `templates/` | each version of a template that a keyboard came with, to tell the user's changes from those of a later one |
 | `copies/` | files that keyboards have, by their crc |

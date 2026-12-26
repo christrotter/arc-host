@@ -37,6 +37,14 @@ fn layout_id(device: &Value) -> u32 {
     device["layout_id"].as_u64().expect("it's a number") as u32
 }
 
+fn layers(device: &Value) -> Vec<LayerName> {
+    let layer = |layer: &Value| LayerName {
+        name: layer["name"].as_str().expect("it has a name").into(),
+        is_app_place: layer["host"] == true,
+    };
+    device["layers"].as_array().expect("it lists its layers").iter().map(layer).collect()
+}
+
 /// A chip that's like no other's.
 fn chip(number: u8) -> [u8; 12] {
     [0xA0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, number]
@@ -49,15 +57,11 @@ pub fn keyboard(number: u8, times: Times) -> Keyboard {
 
 pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
     let device = device(case, "keyboard");
-    let layer = |layer: &Value| LayerName {
-        name: layer["name"].as_str().expect("it has a name").into(),
-        is_app_place: layer["host"] == true,
-    };
     let firmware = Firmware {
         version: [5, 48, 1],
         board: Board {
             layout_id: layout_id(&device),
-            layers: device["layers"].as_array().expect("it lists its layers").iter().map(layer).collect(),
+            layers: layers(&device),
             keycodes: keycodes(&device),
             has_layer_files: false,
             pedals: None,
@@ -99,6 +103,14 @@ pub fn pedals(times: Times) -> Pedals {
 }
 
 pub fn pedals_of(case: Case, times: Times) -> Pedals {
-    let device = device(case, "pedals");
-    Pedals::new(Known { layout_id: layout_id(&device), keycodes: keycodes(&device) }, chip(0xF0), times)
+    let [keyboard, device] = ["keyboard", "pedals"].map(|which| device(case, which));
+    let known = Known { layout_id: layout_id(&device), keycodes: keycodes(&device), takes_layers: false };
+    Pedals::new(known, layers(&keyboard), chip(0xF0), times)
+}
+
+/// The same with firmware 2.0.
+pub fn new_pedals(times: Times) -> Pedals {
+    let mut pedals = pedals(times);
+    pedals.version = [2, 0, 0];
+    pedals
 }

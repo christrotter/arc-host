@@ -1,18 +1,22 @@
-//! The pedals' share of a setup: what each of them does on each of the keyboard's layers, in one block. They keep it
-//! themselves, so they only need another one when the setup changes, or another keyboard is in use.
+//! The pedals' share of a setup: what each of them does on each of the keyboard's layers. From firmware 2.0 they take a
+//! layer at a time as the keyboard does, and before that all of them in one block. They keep it themselves, so they only
+//! need another one when the setup changes, or another keyboard is in use.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use model::Pedals;
 use wire::ident::Feature;
-use wire::packet::Packet;
+use wire::layers;
+use wire::packet::{Packet, Status};
 use wire::pedals::{Info, Taken, ask_info, ask_keycode, begin, commit, crc_of, piece, read_info, read_taken};
 
 use crate::desk::{Level, Shared, Stage, Tag};
+use crate::keyboard::LAYER_FILES;
 use crate::line::Line;
 use crate::loaded::Loaded;
 use crate::start::{Again, Trouble, ask_builds, halves, need, own_keycodes, too_old, while_it};
+use crate::whole_layers::{has_layer, send_layer};
 
 /// How often a block is sent before it waits for the next look.
 const TRIES: u32 = 3;
@@ -42,12 +46,16 @@ impl Keeper<'_> {
         if ident.is_too_old() {
             return Err(too_old(&ident));
         }
-        let layout_id = self.info()?.layout_id;
-        let keycodes = own_keycodes(self.line, self.shared.timing.answer, ask_keycode);
-        let pedals = Arc::new(Pedals { layout_id, keycodes: while_it("ask for their keycodes", keycodes)? });
+        let takes_layers = ident.feature(Feature::Layers) >= LAYER_FILES;
+        let (layout_id, ask) = match takes_layers {
+            true => (self.layers_info()?.layout_id, layers::ask_keycode as fn(u8, u16) -> Packet),
+            false => (self.info()?.layout_id, ask_keycode as _),
+        };
+        let keycodes = own_keycodes(self.line, self.shared.timing.answer, ask);
+        let keycodes = while_it("ask for their keycodes", keycodes)?;
+        let pedals = Arc::new(Pedals { layout_id, keycodes, takes_layers });
         // for the app layers and the app, while they're unplugged
-        let known = (layout_id, pedals.keycodes.clone());
-        self.shared.keep(self.shared.store.remember(|remembered| remembered.pedals = Some(known)));
+        self.shared.keep(self.shared.store.remember(|remembered| remembered.pedals = Some((*pedals).clone())));
         self.shared.change(|desk| {
             if let Some(seat) = desk.seat(self.key) {
                 seat.pedals = Some(pedals.clone());
@@ -67,7 +75,10 @@ impl Keeper<'_> {
         loop {
             let (loaded, is_check) = self.wait_for_setup(has.as_ref())?;
             if let Some(loaded) = &loaded {
-                self.give(loaded, &pedals, is_check)?;
+                match takes_layers {
+                    true => self.give_layers(loaded, &pedals, is_check)?,
+                    false => self.give(loaded, &pedals, is_check)?,
+                }
             }
             if is_check || has.is_none() {
                 ask_builds(self.shared, self.key, self.line, &[])?;
@@ -102,6 +113,39 @@ impl Keeper<'_> {
 
     fn info(&self) -> Result<Info, Trouble> {
         need(self.line, self.shared.timing.answer, ask_info(self.line.number())).map(|reply| read_info(&reply))
+    }
+
+    /// The same from firmware 2.0 on.
+    fn layers_info(&self) -> Result<layers::Info, Trouble> {
+        let ask = layers::ask_info(self.line.number());
+        need(self.line, self.shared.timing.answer, ask).map(|reply| layers::read_info(&reply))
+    }
+
+    /// Gives them the layers that aren't as this setup has them.
+    fn give_layers(&self, loaded: &Loaded, pedals: &Pedals, is_check: bool) -> Result<(), Trouble> {
+        let info = self.layers_info()?;
+        if info.layout_id != pedals.layout_id {
+            return Err(Trouble::Failed("they have other firmware now".into()));
+        }
+        if info.status == Some(Status::SafeStart) {
+            // that's what somebody wanted who held a pedal down while plugging them in. They take nothing until next time
+            return Ok(());
+        }
+        let mut last = 0;
+        for (layer, cells) in loaded.pedal_layers(pedals) {
+            if has_layer(self.shared, self.line, layer, &cells)? {
+                continue;
+            }
+            let name = &loaded.board.layers[layer as usize].name;
+            if is_check {
+                let text = format!("the pedals had something else on {name}, so they get theirs again");
+                self.shared.log(None, Level::Info, &[Tag::Pedals], text);
+            }
+            if !send_layer(self.shared, self.line, &mut last, pedals.layout_id, layer, &cells)? {
+                return Err(Trouble::Failed(format!("they didn't take what they do on {name}")));
+            }
+        }
+        Ok(())
     }
 
     /// Sees to it that they have this setup's block.

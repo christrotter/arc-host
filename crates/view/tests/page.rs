@@ -39,7 +39,7 @@ impl Case {
             layers: device["keyboard"]["layers"].as_array().unwrap().iter().map(layer).collect(),
             keycodes: keycodes(&device["keyboard"]),
             has_layer_files: false,
-            pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]) }),
+            pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]), takes_layers: false }),
         };
         let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
         AppsFile::read(&file("profiles.json"), &mut setup).unwrap();

@@ -10,6 +10,7 @@ use wire::files::{
     AppsFile, Change, LayersFile, OldHostFile, SetupFiles, changes_to, keyboard_json, read_keyboard_json, read_names,
     setup_json, with_real_colours, with_white_as_numbers,
 };
+use wire::ident::Product;
 use wire::layer_cells::{Cells, has_way_out, layer_cells};
 use wire::layer_files::{FileKind, Files, KEYCODES, SETUP, layer_file, listed, parts};
 use wire::layers_bin::{Cell, Source, layers_bin};
@@ -67,10 +68,11 @@ pub struct Loaded {
 pub struct AppLayer {
     /// `None` for no layer
     pub name: Option<String>,
-    /// for the pedals, and for a keyboard before firmware 6.0
+    /// for a keyboard before firmware 6.0 and pedals before 2.0
     pub push: Push,
-    /// for one from 6.0 on
+    /// for the ones since: the keyboard's part of it, and the pedals'
     pub cells: Cells,
+    pub pedal_cells: Cells,
 }
 
 fn text<'t>(texts: &'t Texts, name: &str) -> &'t [u8] {
@@ -366,6 +368,16 @@ impl Loaded {
         self.with(None, |ours, factory| layers_bin(ours, factory).made.bytes())
     }
 
+    /// What pedals with firmware 2.0 have on each of the keyboard's own layers, by number.
+    pub fn pedal_layers(&self, pedals: &Pedals) -> BTreeMap<u8, Cells> {
+        let own = (0..).zip(&self.board.layers).filter(|(_, known)| !known.is_app_place);
+        self.look(Some(pedals), |look| {
+            let cells = |name: &str| self.setup.layer(name).map(|l| layer_cells(Product::Pedals, look, l).made);
+            own.map(|(number, known)| (number, cells(&known.name).unwrap_or_default())).collect()
+        })
+    }
+
+    /// The same for older ones.
     pub fn block(&self, pedals: &Pedals) -> Vec<u8> {
         self.with(Some(pedals), |ours, _| block(ours).made)
     }
@@ -377,7 +389,11 @@ impl Loaded {
             name: Some(layer.name.clone()),
             push: self.look(pedals, |look| push(look, layer).made),
             cells: match self.board.has_layer_files {
-                true => self.look(pedals, |look| layer_cells(look, layer).made),
+                true => self.look(pedals, |look| layer_cells(Product::Keyboard, look, layer).made),
+                false => vec![],
+            },
+            pedal_cells: match pedals.is_some_and(|pedals| pedals.takes_layers) {
+                true => self.look(pedals, |look| layer_cells(Product::Pedals, look, layer).made),
                 false => vec![],
             },
         };
@@ -405,7 +421,13 @@ impl Loaded {
                 Kept::Each(files) => files.clone().write(ours.look).problems,
             };
             let mut all = [self.setup.unread.clone(), made].concat();
-            all.extend(block(ours).problems);
+            match ours.look.board.has_older_pedals() {
+                true => all.extend(block(ours).problems),
+                false => {
+                    let cells = |layer: &Layer| layer_cells(Product::Pedals, ours.look, layer).problems;
+                    all.extend(self.setup.layers.iter().flat_map(cells));
+                }
+            }
             let apps = self.setup.layers.iter().filter(|layer| layer.when.is_app());
             all.extend(apps.flat_map(|layer| push(ours.look, layer).problems));
             // nothing is known about the keycodes of pedals that have never been plugged in

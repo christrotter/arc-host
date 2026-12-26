@@ -1,6 +1,7 @@
 //! `_LAYERS` (`0x10`): what the keyboard says about its layers, and live edits: changed cells, which it shows at once
 //! while the files that have the change are still on their way. In the firmware's `layers-overlay.md` and
-//! `live-layer-edits.md`. From firmware 6.0 it takes whole layers instead, of any kind, as its `layer-files.md` says.
+//! `live-layer-edits.md`. From firmware 6.0 it takes whole layers instead, of any kind, as its `layer-files.md` says, and
+//! so do the pedals from 2.0.
 
 use model::LayerName;
 

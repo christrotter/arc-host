@@ -63,7 +63,11 @@ fn board(device: &Value) -> Board {
         layers: keyboard["layers"].as_array().unwrap().iter().map(layer).collect(),
         keycodes: keycodes(keyboard),
         has_layer_files: false,
-        pedals: Some(Pedals { layout_id: number(&pedals["layout_id"]), keycodes: keycodes(pedals) }),
+        pedals: Some(Pedals {
+            layout_id: number(&pedals["layout_id"]),
+            keycodes: keycodes(pedals),
+            takes_layers: false,
+        }),
     }
 }
 

@@ -9,7 +9,7 @@ use wire::gaps::{GAPS, Of, gap};
 use wire::layers_bin::Source;
 use wire::numbers::{Field, Given, LedNumber, Number};
 
-use crate::made_up::{Files, board, colour, keycode, names, new_board, send, setup, when};
+use crate::made_up::{Files, boards, colour, keycode, names, send, setup, when};
 
 /// What a part's field is tried with: every kind of thing that it can be.
 fn part_values(part: PartId, field: PartField) -> Vec<PartValue> {
@@ -123,8 +123,7 @@ fn value(field: Field, round: usize) -> Value {
 }
 
 fn every_field_on(name: &str) {
-    every_field_with(board(), name);
-    every_field_with(new_board(), name);
+    boards().into_iter().for_each(|board| every_field_with(board, name));
 }
 
 fn every_field_with(board: Board, name: &str) {

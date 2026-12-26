@@ -134,7 +134,7 @@ mod tests {
         let board = Board {
             layers: vec![layer("_QWERTY", false), layer("_APP", true), layer("_NAV", false)],
             keycodes: [("ALT_TAB".into(), 0x7E40), ("RESET_ALL".into(), 0x7E4F), ("DRG_TOG".into(), 0xFFF1)].into(),
-            pedals: Some(Pedals { layout_id: 1, keycodes: [("PD_NEXT".into(), 0x7E41)].into() }),
+            pedals: Some(Pedals { layout_id: 1, keycodes: [("PD_NEXT".into(), 0x7E41)].into(), takes_layers: false }),
             ..Default::default()
         };
         let names = Names {

@@ -173,7 +173,7 @@ fn firmware_that_is_too_old_is_left_alone() {
 #[test]
 fn every_thread_ends() {
     let (bench, keyboard) = bench();
-    let pedals = bench.add_pedals(made_up::pedals(times()));
+    let pedals = bench.add_pedals(pedals());
     let machine = Machine::new(&bench);
     for wait in (0..40).chain([80, 120, 160]) {
         bench.plug(keyboard, machine.number);

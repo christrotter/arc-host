@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use wire::firmware::stripes;
-use wire::ident::Feature;
+use wire::ident::{Feature, Product};
 use wire::layers::{LayerTaken, SetLayer, read_layer_answer};
 use wire::packet::Packet;
 use wire::push::{Taken, read_ack};
@@ -48,10 +48,22 @@ enum Next {
 /// How a board takes an app layer.
 #[derive(Clone, Copy)]
 enum Place {
-    /// as a layer like any other: its number and the keyboard's layout id
-    Layer(u8, u32),
-    /// in the packets of the pedals, and of the keyboard before firmware 6.0
+    /// as a layer like any other: its number and the board's layout id
+    Layer(Product, u8, u32),
+    /// in the packets for a keyboard before firmware 6.0 and pedals before 2.0
     Push,
+}
+
+impl Place {
+    /// Whether two app layers are the same to the board. What's for the other one can differ.
+    fn is_same(self, a: &AppLayer, b: &AppLayer) -> bool {
+        a.name == b.name
+            && match self {
+                Place::Layer(Product::Keyboard, ..) => a.cells == b.cells,
+                Place::Layer(Product::Pedals, ..) => a.pedal_cells == b.pedal_cells,
+                Place::Push => a.push == b.push,
+            }
+    }
 }
 
 fn as_taken(layer: LayerTaken) -> Taken {
@@ -107,12 +119,17 @@ impl<'a> Talker<'a> {
         let none = Arc::default();
         let seat = desk.seats.iter().find(|seat| seat.key == self.key)?;
         let has_layer_files = seat.ident.as_ref().is_some_and(|ident| ident.feature(Feature::Layers) >= LAYER_FILES);
-        let place = match seat.is_keyboard() && has_layer_files {
-            true => {
+        let place = match (has_layer_files, seat.found.product) {
+            (true, Product::Keyboard) => {
                 let board = &seat.loaded.as_ref()?.board;
-                Place::Layer(board.app_place()?, board.layout_id)
+                Place::Layer(Product::Keyboard, board.app_place()?, board.layout_id)
             }
-            false => Place::Push,
+            // they number the layers as the keyboard does
+            (true, Product::Pedals) => {
+                let place = desk.in_use.as_ref()?.board.app_place()?;
+                Place::Layer(Product::Pedals, place, seat.pedals.as_ref()?.layout_id)
+            }
+            (false, _) => Place::Push,
         };
         let wanted = match () {
             // it would stay on without a computer
@@ -122,7 +139,8 @@ impl<'a> Talker<'a> {
             () if seat.is_keyboard() && seat.loaded.is_none() => return None,
             () => desk.app_layer.clone()?,
         };
-        (self.has.as_ref() != Some(&wanted)).then_some((wanted, place))
+        let has_it = self.has.as_ref().is_some_and(|has| place.is_same(has, &wanted));
+        (!has_it).then_some((wanted, place))
     }
 
     fn next(&mut self) -> Option<Next> {
@@ -234,9 +252,13 @@ impl<'a> Talker<'a> {
                     let packets = app_layer.push.packets(number);
                     self.line.ask(&packets, wait, move |reply| read_ack(reply, number))?
                 }
-                Place::Layer(layer, layout_id) => {
+                Place::Layer(product, layer, layout_id) => {
+                    let cells = match product {
+                        Product::Keyboard => &app_layer.cells,
+                        Product::Pedals => &app_layer.pedal_cells,
+                    };
                     // the thread for files has the odd numbers
-                    let set = SetLayer { number: (number as u8) << 1, layer, cells: &app_layer.cells };
+                    let set = SetLayer { number: (number as u8) << 1, layer, cells };
                     let read = move |reply: &Packet| read_layer_answer(reply, number);
                     self.line.ask(&set.packets(layout_id, number), wait, read)?.map(as_taken)
                 }

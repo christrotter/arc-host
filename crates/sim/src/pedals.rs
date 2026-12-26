@@ -1,15 +1,17 @@
 //! Pretend foot pedals: what they do with an app layer, with the block of the keyboard's own layers, and with the
-//! keyboard's layer state. As their `layer_block.c` and `app_profile.c`.
+//! keyboard's layer state. As their `pedal_layers.c`, and before 2.0 their `layer_block.c` and `app_profile.c`.
 
 use std::time::Instant;
 
 use flash::Chip;
-use model::Pedals as Known;
+use model::{Board, LayerName, Pedals as Known};
 use wire::ident::Product;
+use wire::layer_cells::Cells;
 use wire::packet::{Kind, Packet, Status, crc32, u16_at, u32_at};
 use wire::pedals::read_block;
 use wire::push::Push;
 
+use crate::whole_layers::WholeLayers;
 use crate::{Times, from_board, is_from_host};
 
 const MAX_BLOCK: usize = 512;
@@ -34,10 +36,14 @@ pub struct Pedals {
     pub version: [u8; 3],
     /// their own keycodes, and their layout id
     pub known: Known,
+    /// the layers that they know, which are the keyboard's
+    board: Board,
     times: Times,
     chip: [u8; 12],
     /// their block, which a power cut leaves as it is
     block: Vec<u8>,
+    /// the same from firmware 2.0 on
+    whole: WholeLayers,
     on: Option<Running>,
 }
 
@@ -56,8 +62,11 @@ struct Running {
 }
 
 impl Pedals {
-    pub fn new(known: Known, chip: [u8; 12], times: Times) -> Pedals {
+    pub fn new(known: Known, layers: Vec<LayerName>, chip: [u8; 12], times: Times) -> Pedals {
+        let whole = WholeLayers::new(Product::Pedals, vec![vec![]; layers.len()]);
         Pedals {
+            board: Board { layout_id: known.layout_id, layers, ..Board::default() },
+            whole,
             is_left: true,
             other: None,
             may_flash: false,
@@ -83,6 +92,16 @@ impl Pedals {
     /// From this version on they say more of their firmware, and start their bootloader when they're asked to.
     fn is_new(&self) -> bool {
         self.version >= [1, 8, 0]
+    }
+
+    /// From this one on they take every layer as the keyboard does.
+    fn takes_layers(&self) -> bool {
+        self.version >= [2, 0, 0]
+    }
+
+    /// What they have on each layer, the app's too.
+    pub fn cells(&self) -> Vec<Cells> {
+        (0..self.board.layers.len() as u8).map(|layer| self.whole.cells(layer).clone()).collect()
     }
 
     pub fn serial(&self) -> String {
@@ -123,6 +142,7 @@ impl Pedals {
 
     pub fn power_off(&mut self) {
         self.on = None;
+        self.whole.power_off(&self.board);
     }
 
     pub fn hold_a_pedal(&mut self, is_down: bool) {
@@ -137,11 +157,13 @@ impl Pedals {
 
     fn settle(&mut self) {
         let running = self.on.as_mut().expect("they have power");
-        if !running.is_pedal_down
-            && let Some(block) = running.waiting.take()
-        {
+        if running.is_pedal_down {
+            return;
+        }
+        if let Some(block) = running.waiting.take() {
             self.block = block;
         }
+        self.whole.settle(&self.board);
     }
 
     /// What they make of a block: whether they can use it.
@@ -159,7 +181,7 @@ impl Pedals {
         if packet[..2] == Product::Pedals.id().to_be_bytes() || self.on.is_none() {
             return vec![];
         }
-        let is_new = self.is_new();
+        let (is_new, takes_layers) = (self.is_new(), self.takes_layers());
         let sides = 1 | u8::from(self.is_left) << 1;
         let running = self.on.as_mut().expect("they have power");
         let kind = |kind: Kind| packet[2] == kind as u8;
@@ -169,8 +191,10 @@ impl Pedals {
             0x14 => running.follows = Some((u32_at(packet, 4), now)),
             _ if kind(Kind::Ident) && packet[3] == 1 && is_from_host(packet) => {
                 running.is_asked = true;
-                // its features' versions, as 1.7 has them
-                let features = [5, 0, 0, 0, 1 + u8::from(is_new), 0, u8::from(is_new), 0, 0, 0, 0, 0, 0, 0, 3];
+                // its features' versions, as 1.7 and 2.0 have them
+                let [app_layers, layers, block] = if takes_layers { [0, 14, 1] } else { [5, 0, 3] };
+                let is_new = u8::from(is_new);
+                let features = [app_layers, 0, 0, layers, 1 + is_new, 0, is_new, 0, 0, 0, 0, 0, 0, 0, block];
                 put(6, &[1]);
                 put(7, &self.version);
                 put(10, &[sides, features.len() as u8]);
@@ -212,13 +236,29 @@ impl Pedals {
                 }
                 return vec![reply];
             }
-            _ if kind(Kind::Profile) => return self.app_layer_packet(packet),
-            _ if kind(Kind::PedalLayers) && is_from_host(packet) && running.is_asked => {
+            _ if kind(Kind::Layers) && takes_layers && is_from_host(packet) && running.is_asked => {
+                return self.layers_packet(packet, reply);
+            }
+            _ if kind(Kind::Profile) && !takes_layers => return self.app_layer_packet(packet),
+            _ if kind(Kind::PedalLayers) && !takes_layers && is_from_host(packet) && running.is_asked => {
                 return self.block_packet(packet, reply);
             }
             _ => {}
         }
         vec![]
+    }
+
+    fn layers_packet(&mut self, packet: &Packet, mut reply: Packet) -> Vec<Packet> {
+        if packet[3] == 6 {
+            return vec![crate::keycode(Product::Pedals, packet, &self.known.keycodes)];
+        }
+        let Some(answer) = self.whole.answer(packet, &self.board) else { return vec![] };
+        reply[6..6 + answer.len()].copy_from_slice(&answer);
+        self.settle();
+        if packet[3] == 10 && reply[6] == 1 {
+            reply[6] = u8::from(self.whole.is_waiting(packet[6]));
+        }
+        vec![reply]
     }
 
     fn app_layer_packet(&mut self, packet: &Packet) -> Vec<Packet> {

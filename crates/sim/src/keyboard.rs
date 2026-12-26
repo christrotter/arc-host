@@ -175,7 +175,7 @@ struct OtherHalf {
 }
 
 /// The reply to a layer's NAME, from its seventh byte on.
-fn layer_name(board: &Board, number: u8) -> Vec<u8> {
+pub(crate) fn layer_name(board: &Board, number: u8) -> Vec<u8> {
     let mut out = vec![number, board.layers.len() as u8];
     if let Some(layer) = board.layers.get(number as usize) {
         out.extend([u8::from(layer.is_app_place), 0]);
@@ -373,9 +373,11 @@ impl Keyboard {
         let look = Lookup::new(&setup, &names, board, Os::MacOs);
         let overlay = Overlay::new(&look);
         // the app layers' place is empty until the computer fills it
-        let own = |name: &String| setup.layer(name).map(|layer| layer_cells(&look, layer).made).unwrap_or_default();
+        let own = |name: &String| {
+            setup.layer(name).map(|layer| layer_cells(Product::Keyboard, &look, layer).made).unwrap_or_default()
+        };
         let template = || board.layers.iter().map(|known| own(&known.name)).collect();
-        let whole = self.has_layer_files().then(|| WholeLayers::new(template()));
+        let whole = self.has_layer_files().then(|| WholeLayers::new(Product::Keyboard, template()));
         self.on = Some(Running {
             since: now,
             is_mounted: false,
@@ -703,19 +705,10 @@ impl Keyboard {
         let running = self.on.as_mut().expect("it has power");
         let whole = running.whole.as_mut().expect("it has them");
         let board = &self.firmware.board;
-        let answer = match packet[3] {
-            1 => whole.info(board),
-            2 => layer_name(board, packet[6]),
-            6 => return vec![crate::keycode(Product::Keyboard, packet, &board.keycodes)],
-            7 => whole.state(packet[6]),
-            8 => vec![whole.begin(packet, board), packet[6]],
-            9 => {
-                whole.take_cells(packet);
-                return vec![];
-            }
-            10 => vec![whole.done(packet, board), packet[6]],
-            _ => return vec![],
-        };
+        if packet[3] == 6 {
+            return vec![crate::keycode(Product::Keyboard, packet, &board.keycodes)];
+        }
+        let Some(answer) = whole.answer(packet, board) else { return vec![] };
         reply[6..6 + answer.len()].copy_from_slice(&answer);
         self.settle();
         if packet[3] == 10 && reply[6] == 1 {

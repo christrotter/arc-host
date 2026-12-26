@@ -454,7 +454,12 @@ impl Writer<'_> {
     pub fn part(&self, part: PartId, value: &PartValue) -> Option<Value> {
         let device = if part.kind() == PartKind::Pedal { Device::Pedals } else { Device::Keyboard };
         let only_colours = self.file == File::Apps && takes_any_colour(true, part.kind());
+        // the old host doesn't know these names there, but it doesn't know such pedals either
+        let has_names = self.file == File::Apps && device == Device::Pedals && !self.look.board.has_older_pedals();
         Some(match value {
+            PartValue::Led(Led::Off) if has_names => json!(OFF),
+            PartValue::Led(Led::Base) if has_names => json!(BASE),
+            PartValue::Led(Led::Colour(Colour::Named(name))) if has_names => json!(name),
             PartValue::Key(k) | PartValue::Ccw(k) | PartValue::Cw(k) => json!(self.keycode(k, device)),
             PartValue::Led(Led::Off | Led::Base)
             | PartValue::CcwLed(Led::Off | Led::Base)

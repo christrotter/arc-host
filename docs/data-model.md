@@ -170,7 +170,7 @@ classDiagram
 - **`_APP` in `layers.json`** (`"host": true`) isn't a layer in the model. It marks the app layers' place in the stack, and its label and colour are kept with the setup.
 - **How "the layer below's" was written stays in the file's own document,** not in the model: a transparent cell or a missing part. So do fields that this version doesn't know. See "Rules" in `core.md`.
 - **A colour or keycode can go by any name on any layer.** The firmware's names count first, then QMK's. Until phase 6 a name that the old host doesn't know in that file is written as its numbers.
-- **Not in the setup, because it's worked out from it:** `layers.bin`, the profile packets and the pedals' layer block.
+- **Not in the setup, because it's worked out from it:** `layers.bin`, the profile packets and what the pedals get.
 - **Only read:** `layers-factory.json` (the template Reset uses) and `layer-names.json`.
 
 ## Gaps
@@ -179,6 +179,6 @@ What the firmware or its files can't do for a layer is in one table, `GAPS` in `
 
 | Layers | Can't be done |
 |---|---|
-| App layers | a pedal's led off. Before 6.0 also an encoder's; more than 8 different animations (the other layers share 32) |
-| Base layers | a new layer, or another order; an animation on a pedal whose colour is the layer below's. Before 6.0 also that on a key or a dpad; a name for what an encoder does |
+| App layers | before 6.0: an encoder's led off, and more than 8 different animations (the other layers share 32). Before the pedals' 2.0: a pedal's led off |
+| Base layers | a new layer, or another order. Before 6.0: a name for what an encoder does, and an animation on a key or a dpad whose colour is the layer below's. Before the pedals' 2.0: that on a pedal, and another colour for the lights between the pedals |
 | Every layer | a text, a macro or a tap / hold on a pedal. Before 6.0 also white by its name on a key, which shows the base effect |

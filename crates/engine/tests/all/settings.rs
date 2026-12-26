@@ -268,7 +268,7 @@ fn which_motors_it_has() {
 #[test]
 fn which_firmware_is_on_which_half() {
     let (bench, keyboard) = bench();
-    let pedals = bench.add_pedals(made_up::pedals(times()));
+    let pedals = bench.add_pedals(pedals());
     bench.keyboard(keyboard, |keyboard| keyboard.other_version = None);
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
@@ -288,7 +288,8 @@ fn which_firmware_is_on_which_half() {
     let is_known = |status: &Status| status.product == wire::ident::Product::Pedals && status.builds[0].is_some();
     wait_until("the pedals say it too", || machine.engine.boards().iter().any(is_known));
     let pedals = machine.engine.boards().into_iter().find(is_known).unwrap();
-    assert_eq!((pedals.builds[0].as_ref().unwrap().crc, &pedals.builds[1]), (None, &None), "1.7 knows no more");
+    let crc = pedals.builds[0].as_ref().unwrap().crc;
+    assert_eq!((crc, &pedals.builds[1]), (HAS_LAYER_FILES.then_some(1), &None), "1.7 knows no more than its version");
 }
 
 #[test]

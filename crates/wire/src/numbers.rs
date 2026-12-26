@@ -135,7 +135,10 @@ impl Number {
 
     fn of_part(look: &Lookup, part: PartId, value: PartValue) -> Result<Number, String> {
         let device = if part.kind() == PartKind::Pedal { Device::Pedals } else { Device::Keyboard };
-        let is_new = look.board.has_layer_files && device == Device::Keyboard;
+        let is_new = match device {
+            Device::Keyboard => look.board.has_layer_files,
+            Device::Pedals => !look.board.has_older_pedals(),
+        };
         Ok(match value {
             PartValue::Key(k) | PartValue::Ccw(k) | PartValue::Cw(k) => Number::Keycode(look.keycode(&k, device)?),
             PartValue::Led(led) | PartValue::CcwLed(led) | PartValue::CwLed(led) => Number::Led(match led {

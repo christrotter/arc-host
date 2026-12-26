@@ -13,10 +13,12 @@ use wire::layers::{LayerTaken, SetLayer, ask_state, read_layer_answer, read_stat
 use wire::layers_bin::Cell;
 use wire::packet::{Status, crc32};
 
-use crate::desk::{Level, Tag};
+use crate::desk::{Level, Shared, Tag};
 use crate::keyboard::{APPS, Keeper, LAYERS, OLD_HOST, Outcome};
+use crate::line::Line;
 use crate::loaded::{Loaded, Texts};
 use crate::start::{Trouble, need, while_it};
+use crate::usb::Gone;
 
 /// How often a layer is sent.
 const TRIES: u32 = 3;
@@ -201,9 +203,7 @@ impl Keeper<'_> {
     fn mend_layers(&mut self, loaded: &Loaded) -> Result<bool, Trouble> {
         let mut are_right = true;
         for (layer, cells) in loaded.own_layers() {
-            let ask = ask_state(layer, self.line.number());
-            let state = read_state(&need(self.line, self.shared.timing.answer, ask)?);
-            if !state.is_waiting && state.sum != wire::layer_cells::sum(&cells) {
+            if !has_layer(self.shared, self.line, layer, &cells)? {
                 let name = &loaded.board.layers[layer as usize].name;
                 self.log(Level::Info, &[Tag::Layers], &format!("{name} isn't as its file has it, so it's sent again"));
                 are_right &= self.send_layer(loaded, layer, &cells)?;
@@ -228,18 +228,37 @@ impl Keeper<'_> {
     }
 
     fn send_layer(&mut self, loaded: &Loaded, layer: u8, cells: &[Cell]) -> Result<bool, Trouble> {
-        for _ in 0..TRIES {
-            self.line.works();
-            // the app layers have the even numbers
-            self.live = self.live.wrapping_add(2) | 1;
-            let id = self.line.number();
-            let packets = SetLayer { number: self.live, layer, cells }.packets(loaded.board.layout_id, id);
-            match self.line.ask(&packets, self.shared.timing.answer, move |reply| read_layer_answer(reply, id))? {
-                Some(LayerTaken::Yes | LayerTaken::Waiting) => return Ok(true),
-                None | Some(LayerTaken::Incomplete | LayerTaken::Busy) => {}
-                Some(LayerTaken::Unknown | LayerTaken::Refused | LayerTaken::OtherFirmware) => break,
-            }
-        }
-        Ok(false)
+        Ok(send_layer(self.shared, self.line, &mut self.live, loaded.board.layout_id, layer, cells)?)
     }
+}
+
+/// Whether a board has these cells for one of its layers. One that's waiting for a key counts too.
+pub fn has_layer(shared: &Shared, line: &Line, layer: u8, cells: &[Cell]) -> Result<bool, Trouble> {
+    let state = read_state(&need(line, shared.timing.answer, ask_state(layer, line.number()))?);
+    Ok(state.is_waiting || state.sum == wire::layer_cells::sum(cells))
+}
+
+/// Gives a board one of its layers: the keyboard from firmware 6.0, or the pedals from 2.0. `last` is the number of the one
+/// before it. Says whether the board took it.
+pub fn send_layer(
+    shared: &Shared,
+    line: &Line,
+    last: &mut u8,
+    layout_id: u32,
+    layer: u8,
+    cells: &[Cell],
+) -> Result<bool, Gone> {
+    for _ in 0..TRIES {
+        line.works();
+        // the app layers have the even numbers
+        *last = last.wrapping_add(2) | 1;
+        let id = line.number();
+        let packets = SetLayer { number: *last, layer, cells }.packets(layout_id, id);
+        match line.ask(&packets, shared.timing.answer, move |reply| read_layer_answer(reply, id))? {
+            Some(LayerTaken::Yes | LayerTaken::Waiting) => return Ok(true),
+            None | Some(LayerTaken::Incomplete | LayerTaken::Busy) => {}
+            Some(LayerTaken::Unknown | LayerTaken::Refused | LayerTaken::OtherFirmware) => break,
+        }
+    }
+    Ok(false)
 }

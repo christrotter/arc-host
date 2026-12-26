@@ -19,7 +19,7 @@ use wire::packet::crc32;
 use wire::storage::Meta;
 
 /// The copies of files that are kept, over all keyboards.
-const COPIES: usize = 40;
+const COPIES: usize = 200;
 const BACKUPS: usize = 5;
 
 pub struct Store {
@@ -164,6 +164,17 @@ impl Store {
     pub fn copy(&self, name: &str, meta: &Meta) -> Option<Vec<u8>> {
         let bytes = fs::read(self.copy_of(name, meta.size, meta.crc)).ok()?;
         (bytes.len() == meta.size as usize && crc32(&bytes) == meta.crc).then_some(bytes)
+    }
+
+    /// The same for a file that the keyboard should have and hasn't, of which only the crc is known.
+    pub fn copy_with(&self, name: &str, crc: u32) -> Option<Vec<u8>> {
+        let all = fs::read_dir(self.folder.join("copies")).into_iter().flatten().flatten().map(|entry| entry.path());
+        let size = |path: &Path| {
+            let rest = path.file_name()?.to_str()?.strip_prefix(&format!("{crc:08x}-"))?;
+            rest.strip_suffix(name)?.strip_suffix('-')?.parse::<u32>().ok()
+        };
+        let found = all.into_iter().find(|path| size(path).is_some())?;
+        fs::read(found).ok().filter(|bytes| crc32(bytes) == crc)
     }
 
     pub fn keep_copy(&self, name: &str, bytes: &[u8]) -> io::Result<()> {

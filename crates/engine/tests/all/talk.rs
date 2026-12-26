@@ -8,12 +8,9 @@ use wire::signals::{Meeting, OnOff, Signal};
 
 use crate::*;
 
-const PUSH: u8 = Kind::Profile as u8;
-
-/// The label is how these tests tell app layers apart.
-fn shown(bench: &Bench, keyboard: Place) -> Option<String> {
-    label(bench.keyboard(keyboard, |keyboard| keyboard.app_layer().clone()))
-}
+/// The packets that begin and end an app layer on its way to the keyboard, and where the first one's sum is.
+const BEGIN: [u8; 2] = if HAS_LAYER_FILES { [Kind::Layers as u8, 8] } else { [Kind::Profile as u8, 1] };
+const END: [u8; 2] = if HAS_LAYER_FILES { [Kind::Layers as u8, 10] } else { [Kind::Profile as u8, 3] };
 
 fn label(push: Push) -> Option<String> {
     (push != Push::default()).then(|| String::from_utf8_lossy(&push.label).trim_end_matches('\0').to_string())
@@ -57,7 +54,7 @@ fn the_app_in_front_gives_the_layer() {
     bench.plug(pedals, machine.number);
     let is = |name: Option<&str>| {
         let theirs = label(bench.pedals(pedals, |pedals| pedals.app_layer().clone()));
-        shown(&bench, keyboard).as_deref() == name && theirs.as_deref() == name
+        app_label(&bench, keyboard).as_deref() == name && theirs.as_deref() == name
     };
     machine.front("com.example.editor", None);
     wait_until("both have the editor's", || is(Some("Editor")));
@@ -87,11 +84,11 @@ fn the_app_in_front_gives_the_layer() {
 #[test]
 fn only_an_app_switch_is_timed() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let (machine, first) = with_apps(&bench, one);
     let second = machine.plug(&bench, two);
     machine.save(&second, &app_layers()).unwrap();
-    let has = |keyboard, name: Option<&str>| shown(&bench, keyboard).as_deref() == name;
+    let has = |keyboard, name: Option<&str>| app_label(&bench, keyboard).as_deref() == name;
     machine.front("com.example.editor", None);
     wait_until("the one in use has the editor's", || has(one, Some("Editor")));
     machine.engine.pick(Some(second.clone()));
@@ -119,9 +116,12 @@ fn nothing_is_shown_until_the_setup_is_there() {
     wait_until("it has the app layer", || machine.status(&id).unwrap().app_layer.is_some());
     let expected = machine.setup(&id);
     let front = Front { bundle_id: Some("com.example.atlas".into()), ..Default::default() };
-    let expected = expected.app_layer(&front, None).push;
-    assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.app_layer().clone()), expected);
-    let begun = packets.lock().unwrap().iter().filter(|packet| packet[2..4] == [PUSH, 1]).count();
+    let expected = expected.app_layer(&front, None);
+    match HAS_LAYER_FILES {
+        true => assert!(bench.keyboard(keyboard, |keyboard| keyboard.cells().contains(&expected.cells))),
+        false => assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.app_layer().clone()), expected.push),
+    }
+    let begun = packets.lock().unwrap().iter().filter(|packet| packet[2..4] == BEGIN).count();
     assert_eq!(begun, 1, "it's pushed once, and right");
 }
 
@@ -129,24 +129,27 @@ fn nothing_is_shown_until_the_setup_is_there() {
 #[test]
 fn a_keyboard_never_gets_anothers_app_layer() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let (machine, _) = with_apps(&bench, one);
     machine.front("com.example.editor", None);
-    wait_until("the first one has the editor's", || shown(&bench, one).as_deref() == Some("Editor"));
+    wait_until("the first one has the editor's", || app_label(&bench, one).as_deref() == Some("Editor"));
     let second = bench.keyboard(two, |keyboard| keyboard.id());
     machine.engine.pick(Some(second.clone()));
     let pushed = Arc::new(Mutex::new(Vec::new()));
     let seen = pushed.clone();
     bench.on_packet(move |to, packet| {
-        if to == two && packet[2..4] == [PUSH, 1] {
-            seen.lock().unwrap().push(packet[12..20].to_vec());
+        if to == two && packet[2..4] == BEGIN {
+            seen.lock().unwrap().push(packet[if HAS_LAYER_FILES { 8..12 } else { 12..20 }].to_vec());
         }
         Fate::Arrives
     });
     machine.plug(&bench, two);
     assert!(machine.status(&second).unwrap().is_active);
     wait_until("it was told", || !pushed.lock().unwrap().is_empty());
-    assert_eq!(*pushed.lock().unwrap(), [[0; 8]], "it has no layer for the editor");
+    assert!(
+        matches!(&pushed.lock().unwrap()[..], [one] if one.iter().all(|byte| *byte == 0)),
+        "it has no layer for the editor"
+    );
 }
 
 #[test]
@@ -156,14 +159,14 @@ fn a_push_that_gets_lost_is_sent_again() {
     let mut left = 4;
     // the first tries are lost, and then the first one of the next look
     bench.on_packet(move |_, packet| {
-        if packet[2..4] == [PUSH, 3] && left > 0 {
+        if packet[2..4] == END && left > 0 {
             left -= 1;
             return if left % 2 == 0 { Fate::IsLost } else { Fate::ReplyIsLost };
         }
         Fate::Arrives
     });
     machine.front("com.example.editor", None);
-    wait_until("it has it even so", || shown(&bench, keyboard).as_deref() == Some("Editor"));
+    wait_until("it has it even so", || app_label(&bench, keyboard).as_deref() == Some("Editor"));
 }
 
 /// The keyboard shows the last one, however fast they follow each other.
@@ -176,9 +179,9 @@ fn the_newest_app_wins() {
             machine.front(app, None);
         }
     }
-    wait_until("it's the editor's", || shown(&bench, keyboard).as_deref() == Some("Editor"));
+    wait_until("it's the editor's", || app_label(&bench, keyboard).as_deref() == Some("Editor"));
     sleep(Duration::from_millis(50));
-    assert_eq!(shown(&bench, keyboard).as_deref(), Some("Editor"));
+    assert_eq!(app_label(&bench, keyboard).as_deref(), Some("Editor"));
     assert_eq!(machine.status(&id).unwrap().app_layer.as_deref(), Some("Editor"));
 }
 
@@ -188,18 +191,18 @@ fn a_layer_from_another_computer_goes() {
     let (bench, keyboard) = bench();
     let (first, id) = with_apps(&bench, keyboard);
     first.front("com.example.editor", None);
-    wait_until("it has the editor's", || shown(&bench, keyboard).is_some());
+    wait_until("it has the editor's", || app_label(&bench, keyboard).is_some());
     bench.unplug(keyboard, Power::Stays);
-    assert!(shown(&bench, keyboard).is_some(), "it stays on by itself");
+    assert!(app_label(&bench, keyboard).is_some(), "it stays on by itself");
     let second = Machine::new(&bench);
     assert_eq!(second.plug(&bench, keyboard), id);
-    wait_until("it goes", || shown(&bench, keyboard).is_none());
+    wait_until("it goes", || app_label(&bench, keyboard).is_none());
 }
 
 #[test]
 fn the_pedals_get_their_keys() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let pedals = bench.add_pedals(made_up::pedals(times()));
     let machine = Machine::new(&bench);
     bench.plug(pedals, machine.number);
@@ -265,7 +268,7 @@ fn a_block_gets_there_in_pieces_that_get_lost() {
 #[test]
 fn layers_and_keys_pass_between_the_boards() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let pedals = bench.add_pedals(made_up::pedals(times()));
     let machine = Machine::new(&bench);
     bench.plug(pedals, machine.number);

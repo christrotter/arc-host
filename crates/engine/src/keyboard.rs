@@ -3,6 +3,8 @@
 //!
 //! A save that needs more than one of the setup's files leaves a note on the keyboard until it's done. If the cable is pulled
 //! before that, the next computer that it's plugged into, whichever it is, finds the note and puts the old files back.
+//!
+//! That's for firmware before 6.0. From then on each layer has a file, and [`crate::whole_layers`] does what's different.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -16,10 +18,12 @@ use wire::firmware::{
     restarts, start_bootloader, write_memory,
 };
 use wire::gaps::MAX_LIVE_CELLS;
-use wire::layers::{LiveEdit, LiveTaken, ask_info, ask_name, read_info, read_live_taken, read_name};
+use wire::ident::Feature;
+use wire::layers::{self, LiveEdit, LiveTaken, ask_info, ask_name, read_info, read_live_taken, read_name};
 use wire::packet::{Status, crc32};
-use wire::push::ask_keycode;
+use wire::push;
 use wire::settings::{FIELDS, Memory, NEWER, memory, read_settings};
+use wire::storage::Meta;
 
 use crate::desk::{Event, Level, Shared, Stage, Tag, Tags};
 use crate::files::Files;
@@ -30,8 +34,8 @@ use crate::start::{Again, Trouble, ask_builds, halves, need, own_keycodes, too_o
 
 pub const LAYERS: &str = "layers.json";
 pub const APPS: &str = "profiles.json";
-const FACTORY: &str = "layers-factory.json";
-const NAMES: &str = "layer-names.json";
+pub const FACTORY: &str = "layers-factory.json";
+pub const NAMES: &str = "layer-names.json";
 const LAYERS_BIN: &str = "layers.bin";
 /// The old host's settings, for where WLED is.
 pub const OLD_HOST: &str = "qmk-hid-host.json";
@@ -39,11 +43,23 @@ pub const OLD_HOST: &str = "qmk-hid-host.json";
 pub const SETTINGS: &str = "keyboard.json";
 /// The note that a save is under way: each file's crc, before and after.
 const NOTE: &str = "arc-save.json";
+/// The first version of the firmware's layers with a file for each.
+pub const LAYER_FILES: u8 = 14;
 /// How often the keyboard is asked whether its storage is there yet.
 const WHILE_STARTING: Duration = Duration::from_millis(250);
 
 /// The files that a setup is in, and what the note calls them.
 const NOTED: [(&str, &str); 3] = [("layers", LAYERS), ("apps", APPS), ("oldHost", OLD_HOST)];
+
+/// The versions of a file that the keyboard keeps besides the last one.
+const VERSIONS: u8 = 5;
+
+/// A file from the keyboard.
+pub struct Fetched {
+    pub bytes: Vec<u8>,
+    /// it's the last version of it that the keyboard has
+    pub is_last: bool,
+}
 
 type Work = Box<dyn FnOnce(&mut Keeper) -> Result<(), Trouble> + Send>;
 
@@ -86,14 +102,14 @@ pub struct Keeper<'a> {
     jobs: Receiver<Job>,
     /// when the last one was begun
     asked: Instant,
-    /// the last live edit's number
-    live: u8,
+    /// the last live edit's number, or the last layer's that was sent by itself
+    pub live: u8,
     /// the last one whose files are on the keyboard
     finished: Option<u8>,
     /// a live edit that isn't, and since when
     left_behind: Option<(u8, Instant)>,
-    /// `layers.bin` has been sent again as the keyboard didn't use it
-    is_sent_again: bool,
+    /// `layers.bin`, or whatever its layers are in, has been sent again as the keyboard didn't use it
+    pub is_sent_again: bool,
     /// where its settings are in its memory. `None` until it's been asked, and empty if it has them in another way
     fields: Option<Vec<Field>>,
     /// with those that don't count here
@@ -106,7 +122,7 @@ pub struct Keeper<'a> {
 }
 
 /// How a save went, and after how many ms it showed. A failure of the thread's own work is a [`Trouble`].
-type Outcome = Result<Result<Option<f32>, String>, Trouble>;
+pub type Outcome = Result<Result<Option<f32>, String>, Trouble>;
 
 impl<'a> Keeper<'a> {
     pub fn new(shared: &'a Shared, key: u64, line: &'a Line, jobs: Receiver<Job>) -> Keeper<'a> {
@@ -165,13 +181,7 @@ impl<'a> Keeper<'a> {
         self.ask_halves()?;
         let board = self.ask_board()?;
         self.wait_for_storage()?;
-        let has_note = self.undo_half_a_save()?;
-        let mut loaded = self.load(board)?;
-        self.publish(&loaded);
-        self.send_layers_bin(&loaded, false)?;
-        if has_note && self.info()?.live > 0 {
-            loaded = self.drop_live_edits(&loaded)?;
-        }
+        let mut loaded = if board.has_layer_files { self.open_each(board)? } else { self.open_older(board)? };
         self.back_up(&loaded);
         self.ask_builds()?;
 
@@ -191,6 +201,14 @@ impl<'a> Keeper<'a> {
         }
     }
 
+    fn open_older(&mut self, board: Board) -> Result<Arc<Loaded>, Trouble> {
+        let has_note = self.undo_half_a_save()?;
+        let loaded = self.load(board)?;
+        self.publish(&loaded);
+        self.send_layers_bin(&loaded, false)?;
+        if has_note && self.info()?.live > 0 { self.drop_live_edits(&loaded) } else { Ok(loaded) }
+    }
+
     fn ask_halves(&self) -> Result<(), Trouble> {
         let seat = |desk: &mut crate::desk::Desk| {
             let seat = desk.seat(self.key)?;
@@ -206,17 +224,20 @@ impl<'a> Keeper<'a> {
         Ok(())
     }
 
-    fn info(&self) -> Result<wire::layers::Info, Trouble> {
+    pub fn info(&self) -> Result<wire::layers::Info, Trouble> {
         need(self.line, self.shared.timing.answer, ask_info(self.line.number())).map(|reply| read_info(&reply))
     }
 
     fn ask_board(&self) -> Result<Board, Trouble> {
         let wait = self.shared.timing.answer;
-        let keycodes = while_it("ask for its keycodes", own_keycodes(self.line, wait, ask_keycode))?;
+        let ident = self.shared.desk().seat(self.key).and_then(|seat| seat.ident.clone());
+        let has_layer_files = ident.is_some_and(|ident| ident.feature(Feature::Layers) >= LAYER_FILES);
+        let ask = if has_layer_files { layers::ask_keycode } else { push::ask_keycode };
+        let keycodes = while_it("ask for its keycodes", own_keycodes(self.line, wait, ask))?;
         let info = self.info()?;
         let name = |number| need(self.line, wait, ask_name(number, self.line.number())).map(|reply| read_name(&reply));
         let layers = (0..info.layers).map(name).collect::<Result<_, _>>()?;
-        Ok(Board { layout_id: info.layout_id, layers, keycodes, pedals: None })
+        Ok(Board { layout_id: info.layout_id, layers, keycodes, has_layer_files, pedals: None })
     }
 
     fn wait_for_storage(&self) -> Result<(), Trouble> {
@@ -234,36 +255,58 @@ impl<'a> Keeper<'a> {
         }
     }
 
-    /// Reads some files, or takes this computer's copies of the ones that it has already. Some can be missing.
-    fn fetch<const N: usize>(&self, names: [&str; N]) -> Result<[Vec<u8>; N], Trouble> {
-        let mut metas = Vec::new();
-        for name in names {
-            let meta = while_it(&format!("read {name}"), self.files.meta(name, 0))?;
-            let copy = meta.as_ref().and_then(|meta| self.shared.store.copy(name, meta));
-            metas.push((name, meta, copy));
+    /// Reads some files, or takes this computer's copies of the ones that it has already. A file can have a crc that it
+    /// has to have. Then it's an earlier version of it, if the last one is another.
+    pub fn fetch(&self, wanted: &[(&str, Option<u32>)]) -> Result<Vec<Option<Fetched>>, Trouble> {
+        let mut all = Vec::new();
+        for (name, crc) in wanted {
+            let ask = |version| while_it(&format!("read {name}"), self.files.meta(name, version));
+            let last = ask(0)?;
+            let is_it = |meta: &Meta| crc.is_none_or(|crc| crc == meta.crc);
+            let mut found = last.clone().filter(is_it).map(|meta| (0, meta));
+            let is_earlier = last.is_some() && found.is_none();
+            for version in (1..=VERSIONS).filter(|_| is_earlier) {
+                let Some(meta) = ask(version)? else { break };
+                if is_it(&meta) {
+                    found = Some((version, meta));
+                    break;
+                }
+            }
+            let copy = match (&found, crc) {
+                (Some((_, meta)), _) => self.shared.store.copy(name, meta),
+                (None, Some(crc)) => self.shared.store.copy_with(name, *crc),
+                (None, None) => None,
+            };
+            // the wrong one is better than none
+            let found = found.or(last.filter(|_| copy.is_none()).map(|meta| (0, meta)));
+            all.push((*name, found, copy));
         }
-        let missing = |(_, meta, copy): &(_, Option<wire::storage::Meta>, Option<Vec<u8>>)| match (meta, copy) {
-            (Some(meta), None) => meta.size as usize,
+        let missing = |(_, found, copy): &(_, Option<(u8, Meta)>, Option<Vec<u8>>)| match (found, copy) {
+            (Some((_, meta)), None) => meta.size as usize,
             _ => 0,
         };
-        let of: usize = metas.iter().map(missing).sum();
+        let of: usize = all.iter().map(missing).sum();
         let progress = Progress::new(self.shared, self.id(), of);
         if of > 0 {
             self.files.show_bar(0, of)?;
         }
-        let mut out = [const { Vec::new() }; N];
-        for ((name, meta, copy), out) in metas.into_iter().zip(&mut out) {
-            *out = match (meta, copy) {
+        let mut out = Vec::new();
+        for (name, found, copy) in all {
+            let is_last = found.as_ref().is_some_and(|(version, _)| *version == 0);
+            let bytes = match (found, copy) {
                 (_, Some(copy)) => copy,
-                (Some(meta), None) => {
-                    let read = self.files.read(name, 0, &meta, &|bytes| progress.moved(bytes));
+                (Some((version, meta)), None) => {
+                    let read = self.files.read(name, version, &meta, &|bytes| progress.moved(bytes));
                     let bytes = while_it(&format!("read {name}"), read)?;
                     self.shared.keep(self.shared.store.keep_copy(name, &bytes));
                     bytes
                 }
-                (None, None) if [APPS, OLD_HOST].contains(&name) => continue,
-                (None, None) => return Err(Trouble::Failed(format!("it has no {name}"))),
+                (None, None) => {
+                    out.push(None);
+                    continue;
+                }
             };
+            out.push(Some(Fetched { bytes, is_last }));
         }
         if of > 0 {
             self.files.end_bar(true)?;
@@ -272,8 +315,24 @@ impl<'a> Keeper<'a> {
     }
 
     fn load(&mut self, board: Board) -> Result<Arc<Loaded>, Trouble> {
-        let [names, factory, layers, apps, old_host] = self.fetch([NAMES, FACTORY, LAYERS, APPS, OLD_HOST])?;
-        let (texts, os) = (Texts { layers, apps, old_host }, self.shared.host.os());
+        let names = [LAYERS, APPS, OLD_HOST];
+        let found = self.fetch(&names.map(|name| (name, None)))?;
+        let there = names.into_iter().zip(found).filter_map(|(name, file)| Some((name.to_string(), file?.bytes)));
+        let texts: Texts = there.collect();
+        if !texts.contains_key(LAYERS) {
+            return Err(Trouble::Failed(format!("it has no {LAYERS}")));
+        }
+        self.load_from(texts, board)
+    }
+
+    /// The setup that these files are, with what else the keyboard says about itself.
+    pub fn load_from(&mut self, texts: Texts, board: Board) -> Result<Arc<Loaded>, Trouble> {
+        let mut found = self.fetch(&[(NAMES, None), (FACTORY, None)])?.into_iter();
+        let mut need = |name: &str| {
+            let file = found.next().flatten().ok_or_else(|| Trouble::Failed(format!("it has no {name}")));
+            file.map(|file| file.bytes)
+        };
+        let (names, factory, os) = (need(NAMES)?, need(FACTORY)?, self.shared.host.os());
         let store = &self.shared.store;
         let older = |loaded: &Loaded| Some(store.older_templates(loaded.factory().template.as_ref()?));
         let read = |older: &[Vec<u8>]| Loaded::read(&names, &factory, older, texts.clone(), board.clone(), os);
@@ -288,7 +347,7 @@ impl<'a> Keeper<'a> {
     }
 
     /// From now on this is the keyboard's setup, for everyone.
-    fn publish(&self, loaded: &Arc<Loaded>) {
+    pub fn publish(&self, loaded: &Arc<Loaded>) {
         let id = self.shared.change(|desk| {
             let seat = desk.seat(self.key)?;
             seat.loaded = Some(loaded.clone());
@@ -302,7 +361,7 @@ impl<'a> Keeper<'a> {
         }
     }
 
-    fn back_up(&self, loaded: &Loaded) {
+    pub fn back_up(&self, loaded: &Loaded) {
         if let Some(id) = self.id() {
             self.shared.keep(self.shared.store.back_up(&id, &loaded.backup()));
         }
@@ -514,7 +573,12 @@ impl<'a> Keeper<'a> {
         // the files come first, as they take a while. Its settings are there at once
         let mut shown = None;
         if is_new {
-            match self.write(&Arc::new(new.with_settings(&is)), loaded)? {
+            let new = Arc::new(new.with_settings(&is));
+            let written = match new.board.has_layer_files {
+                true => self.write_each(&new, loaded),
+                false => self.write(&new, loaded),
+            };
+            match written? {
                 Ok(when) => shown = when,
                 Err(why) => return Ok(Err(NotSaved::Failed(why))),
             }
@@ -570,7 +634,7 @@ impl<'a> Keeper<'a> {
         Ok(Ok(shown))
     }
 
-    fn ms(&self) -> f32 {
+    pub fn ms(&self) -> f32 {
         self.asked.elapsed().as_secs_f32() * 1000.0
     }
 
@@ -612,42 +676,48 @@ impl<'a> Keeper<'a> {
     /// `layers.bin` follows `layers.json` at once: without it the keyboard would start with only what's built in.
     fn write_files(&self, old: &Loaded, new: &Loaded) -> Result<(), Trouble> {
         let bin = new.layers_bin();
-        let (mut all, mut note, mut count) = (Vec::<(&str, &[u8])>::new(), json!({}), 0);
+        let (mut all, mut note, mut count) = (Vec::<(&str, Vec<u8>)>::new(), json!({}), 0);
         for (key, name) in NOTED {
-            let (old, new) = (old.texts.get(name), new.texts.get(name));
-            note[key] = json!([crc32(old), crc32(new)]);
+            let text = |of: &'_ Loaded| of.texts.get(name).cloned().unwrap_or_default();
+            let (old, new) = (text(old), text(new));
+            note[key] = json!([crc32(&old), crc32(&new)]);
             if old != new {
                 count += 1;
                 all.push((name, new));
-                all.extend((name == LAYERS).then_some((LAYERS_BIN, bin.as_slice())));
+                all.extend((name == LAYERS).then(|| (LAYERS_BIN, bin.clone())));
             }
         }
-        let of = all.iter().map(|(_, bytes)| bytes.len()).sum();
-        let progress = Progress::new(self.shared, self.id(), of);
-        let write = || -> Result<(), Trouble> {
-            self.files.show_bar(of, 0)?;
+        self.with_bar(all.iter().map(|(_, bytes)| bytes.len()).sum(), |progress| {
             if count > 1 {
                 while_it("start the save", self.files.write(NOTE, note.to_string().as_bytes(), &|_| {}))?;
             }
-            for (name, bytes) in all {
-                let written = self.files.write(name, bytes, &|bytes| progress.moved(bytes));
-                while_it(&format!("write {name}"), written)?;
-                self.shared.keep(self.shared.store.keep_copy(name, bytes));
-            }
+            all.iter().try_for_each(|(name, bytes)| self.write_file(name, bytes, progress))?;
             if count > 1 {
                 while_it("finish the save", self.files.delete(NOTE))?;
             }
             Ok(())
-        };
-        let result = write();
+        })
+    }
+
+    /// Writes some files with a bar on the keyboard and in the app, for this many bytes.
+    pub fn with_bar(&self, of: usize, write: impl FnOnce(&Progress) -> Result<(), Trouble>) -> Result<(), Trouble> {
+        let progress = Progress::new(self.shared, self.id(), of);
+        let result = self.files.show_bar(of, 0).map_err(Trouble::from).and_then(|()| write(&progress));
         if !matches!(result, Err(Trouble::Gone)) {
             self.files.end_bar(result.is_ok())?;
         }
         result
     }
 
+    pub fn write_file(&self, name: &str, bytes: &[u8], progress: &Progress) -> Result<(), Trouble> {
+        let written = self.files.write(name, bytes, &|bytes| progress.moved(bytes));
+        while_it(&format!("write {name}"), written)?;
+        self.shared.keep(self.shared.store.keep_copy(name, bytes));
+        Ok(())
+    }
+
     /// Puts the old files back if a save was cut off between two of them. Says whether one was cut off at all.
-    fn undo_half_a_save(&self) -> Result<bool, Trouble> {
+    pub fn undo_half_a_save(&self) -> Result<bool, Trouble> {
         let Some(meta) = self.files.meta(NOTE, 0)? else { return Ok(false) };
         let note = self.files.read(NOTE, 0, &meta, &|_| {})?;
         let note: Value = serde_json::from_slice(&note).unwrap_or_default();
@@ -677,7 +747,7 @@ impl<'a> Keeper<'a> {
 
     /// An earlier version of a file, which the keyboard keeps itself.
     fn version_of(&self, name: &str, crc: u32) -> Result<Vec<u8>, Trouble> {
-        for version in 1..=5 {
+        for version in 1..=VERSIONS {
             let Some(meta) = self.files.meta(name, version)? else { break };
             if meta.crc == crc {
                 return match self.shared.store.copy(name, &meta) {
@@ -694,9 +764,10 @@ impl<'a> Keeper<'a> {
     fn drop_live_edits(&mut self, loaded: &Arc<Loaded>) -> Result<Arc<Loaded>, Trouble> {
         self.log(Level::Info, &[Tag::Saving], "the keyboard shows an edit that was never saved, so that's taken back");
         let mut texts = loaded.texts.clone();
-        match texts.layers.ends_with(b"\n\n") {
-            true => _ = texts.layers.pop(),
-            false => texts.layers.push(b'\n'),
+        let layers = texts.entry(LAYERS.into()).or_default();
+        match layers.ends_with(b"\n\n") {
+            true => _ = layers.pop(),
+            false => layers.push(b'\n'),
         }
         let new = Arc::new(loaded.with_texts(texts).map_err(Trouble::Failed)?);
         self.publish(&new);
@@ -705,11 +776,21 @@ impl<'a> Keeper<'a> {
         Ok(new)
     }
 
+    /// Whether the keyboard has a file with these contents, or none if it's to have none.
+    pub fn has_file(&self, name: &str, contents: Option<&Vec<u8>>) -> Result<bool, Trouble> {
+        let has = self.files.meta(name, 0)?.map(|meta| (meta.size as usize, meta.crc));
+        Ok(has == contents.map(|bytes| (bytes.len(), crc32(bytes))))
+    }
+
     fn reload_if_changed(&mut self, loaded: &mut Arc<Loaded>) -> Result<(), Trouble> {
-        let has = |name: &str| self.files.meta(name, 0).map(|meta| meta.map(|meta| (meta.size as usize, meta.crc)));
-        let is = |text: &Vec<u8>| (!text.is_empty()).then(|| (text.len(), crc32(text)));
-        let Texts { layers, apps, old_host } = &loaded.texts;
-        if (has(LAYERS)?, has(APPS)?, has(OLD_HOST)?) == (is(layers), is(apps), is(old_host)) {
+        if loaded.board.has_layer_files {
+            return self.reopen_if_changed(loaded);
+        }
+        let mut is_same = true;
+        for name in [LAYERS, APPS, OLD_HOST] {
+            is_same &= self.has_file(name, loaded.texts.get(name))?;
+        }
+        if is_same {
             return Ok(());
         }
         self.log(Level::Info, &[Tag::Layers], "its files changed, so they're read again");
@@ -744,7 +825,10 @@ impl<'a> Keeper<'a> {
             _ => None,
         };
         // it has them when they're from the same layers.json, or are about to be
-        let is_in_use = info.from == loaded.crc() || info.status == Some(Status::Pending);
+        let is_in_use = match loaded.board.has_layer_files {
+            true => warning.is_some() || self.is_in_use(loaded)?,
+            false => info.from == loaded.crc() || info.status == Some(Status::Pending),
+        };
         if is_in_use {
             self.is_sent_again = false;
         } else if warning.is_none() && !self.is_sent_again {
@@ -754,7 +838,10 @@ impl<'a> Keeper<'a> {
                 &format!("the keyboard doesn't use its layers ({:?}), so it gets them again", info.status),
             );
             self.is_sent_again = true;
-            self.send_layers_bin(loaded, true)?;
+            match loaded.board.has_layer_files {
+                true => self.send_again(loaded)?,
+                false => self.send_layers_bin(loaded, true)?,
+            }
         } else if warning.is_none() {
             warning = Some("it doesn't use its layers, though they're there");
         }
@@ -783,7 +870,7 @@ impl<'a> Keeper<'a> {
 }
 
 /// Tells how far a transfer is, a few times a second.
-struct Progress<'a> {
+pub struct Progress<'a> {
     shared: &'a Shared,
     board: Option<String>,
     of: usize,

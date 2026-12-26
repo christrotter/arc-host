@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use super::old_host::wled_address;
 use crate::gaps::takes_any_colour;
+use crate::numbers::as_colour;
 
 /// A key that does what the layer below's does, and any other cell that is the layer below's.
 pub const SAME_KEY: &str = "_______";
@@ -138,15 +139,8 @@ fn led(value: &Value, is_any_colour: bool) -> Result<Option<Led>> {
     }))
 }
 
-/// A colour that's written as numbers. Three are the ones above, so they become the colour next to them: a red, or
-/// white, which has every hue.
 fn numbers(hs: Hs) -> Value {
-    let Hs(h, s) = match hs {
-        Hs(255, 255) => Hs(0, 255),
-        Hs(254, 255) => Hs(253, 255),
-        Hs(0, 0) => Hs(1, 0),
-        other => other,
-    };
+    let Hs(h, s) = as_colour(hs);
     json!([h, s])
 }
 

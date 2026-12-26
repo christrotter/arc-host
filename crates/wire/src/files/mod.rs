@@ -13,6 +13,7 @@ mod json;
 mod layers;
 mod names;
 mod old_host;
+mod setup_files;
 mod values;
 
 pub use apps::AppsFile;
@@ -26,6 +27,7 @@ pub use layers::LayersFile;
 pub(crate) use layers::cell_name;
 pub use names::{names_text, read_names};
 pub use old_host::{OldHostFile, wled_address};
+pub use setup_files::{SetupFiles, layers_in, with_real_colours, with_white_as_numbers};
 pub use values::{BASE, OFF, read_matches};
 
 use model::{LayerField, LayerValue, Place, Problem, Settings};

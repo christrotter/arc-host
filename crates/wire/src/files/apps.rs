@@ -14,11 +14,11 @@ pub struct AppsFile {
     style: Style,
 }
 
-/// A part's field as the file calls it.
-fn name_of(field: PartField) -> &'static str {
+/// A part's field as a file calls it.
+fn name_of(file: File, field: PartField) -> &'static str {
     match field {
-        PartField::Key => "keycode",
-        PartField::Animation => "anim",
+        PartField::Key if file == File::Apps => "keycode",
+        PartField::Animation if file == File::Apps => "anim",
         other => other.name(),
     }
 }
@@ -93,20 +93,7 @@ fn read_layer(name: &str, profile: &Value, setup: &mut Setup) -> Result<Layer, S
 
     let no_slots = json!({});
     let slots = fields.take("slots").unwrap_or(&no_slots).as_object().ok_or("its slots aren't an object")?;
-    for (slot, value) in sorted(slots) {
-        let at = Place::File(format!("layer {name}, {slot}"));
-        let (Some(part), Ok(mut fields)) = (PartId::from_name(slot), Object::new(value)) else {
-            setup.unread.push(Problem::new(at, "it isn't a part of the keyboard or the pedals"));
-            continue;
-        };
-        for field in part.fields() {
-            match fields.take(name_of(*field)).map_or(Ok(None), |v| values::read_part(File::Apps, part, *field, v)) {
-                Ok(value) => value.into_iter().try_for_each(|v| layer.set(part, v))?,
-                Err(why) => setup.unread.push(Problem::new(Place::Part(name.into(), part, *field), why)),
-            }
-        }
-        setup.unread.extend(fields.left().map(|field| unknown(&at, field)));
-    }
+    read_parts(File::Apps, slots, &mut layer, &mut setup.unread)?;
     setup.unread.extend(fields.left().map(|field| unknown(&Place::Layer(name.into()), field)));
     Ok(layer)
 }
@@ -129,20 +116,50 @@ fn write_layer(profile: &mut Fields, layer: &Layer, App { matches, shortcuts_url
         return;
     }
     let slots = profile.entry("slots").or_insert_with(|| json!({})).as_object_mut().expect("read made sure");
+    write_parts(slots, layer, writer);
+}
+
+/// What a file has for each part of a layer, by the part's name.
+pub(super) fn read_parts(
+    file: File,
+    parts: &Fields,
+    layer: &mut Layer,
+    unread: &mut Vec<Problem>,
+) -> Result<(), String> {
+    for (name, value) in sorted(parts) {
+        let at = Place::File(format!("layer {}, {name}", layer.name));
+        let (Some(part), Ok(mut fields)) = (PartId::from_name(name), Object::new(value)) else {
+            unread.push(Problem::new(at, "it isn't a part of the keyboard or the pedals"));
+            continue;
+        };
+        for field in part.fields() {
+            let value = fields.take(name_of(file, *field));
+            match value.map_or(Ok(None), |v| values::read_part(file, part, *field, v)) {
+                Ok(value) => value.into_iter().try_for_each(|v| layer.set(part, v))?,
+                Err(why) => unread.push(Problem::new(Place::Part(layer.name.clone(), part, *field), why)),
+            }
+        }
+        unread.extend(fields.left().map(|field| unknown(&at, field)));
+    }
+    Ok(())
+}
+
+pub(super) fn write_parts(parts: &mut Fields, layer: &Layer, writer: &Writer) {
     for part in PartId::all() {
-        let old = slots.get(part.name()).and_then(Value::as_object);
+        let old = parts.get(part.name()).and_then(Value::as_object);
         let mut new = old.cloned().unwrap_or_default();
         for field in part.fields() {
             let unread = || writer.look.setup.is_unread(&Place::Part(layer.name.clone(), part, *field));
-            let read = |v: &Value| values::read_part(File::Apps, part, *field, v);
-            put(&mut new, name_of(*field), layer.get(part, *field), unread, read, |v| writer.part(part, v));
+            let read = |v: &Value| values::read_part(writer.file, part, *field, v);
+            let name = name_of(writer.file, *field);
+            put(&mut new, name, layer.get(part, *field), unread, read, |v| writer.part(part, v));
         }
         match old {
             Some(old) if *old == new => {}
             // the old host doesn't take a slot with nothing in it
-            Some(_) if new.is_empty() => _ = slots.remove(part.name()),
+            Some(_) if new.is_empty() => _ = parts.remove(part.name()),
             None if new.is_empty() => {}
-            _ => _ = slots.insert(part.name().into(), new.into()),
+            _ => _ = parts.insert(part.name().into(), new.into()),
         }
     }
 }

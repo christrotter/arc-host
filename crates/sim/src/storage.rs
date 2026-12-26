@@ -78,6 +78,11 @@ impl Storage {
         self.files.get(name)?.first()
     }
 
+    /// All that it has of a file, the newest first.
+    pub fn versions(&self, name: &str) -> impl Iterator<Item = &File> {
+        self.files.get(name).into_iter().flatten()
+    }
+
     pub fn text(&self, name: &str) -> Option<&str> {
         self.get(name).map(|file| str::from_utf8(&file.bytes).expect("it's text"))
     }

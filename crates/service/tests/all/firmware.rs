@@ -7,7 +7,7 @@ use sim::firmware_folder;
 use crate::*;
 
 /// A keyboard that may be flashed, and a computer with a firmware folder.
-fn with_folder(bench: &Bench, keyboard: Place) -> (Machine, String, PathBuf) {
+pub fn with_folder(bench: &Bench, keyboard: Place) -> (Machine, String, PathBuf) {
     bench.keyboard(keyboard, |keyboard| keyboard.may_flash = true);
     let factory = bench.keyboard(keyboard, |keyboard| keyboard.firmware.factory.clone());
     let machine = Machine::new(bench);
@@ -17,8 +17,8 @@ fn with_folder(bench: &Bench, keyboard: Place) -> (Machine, String, PathBuf) {
     machine.ok(json!({"do": "settings", "change": {"firmware": folder}}));
     let id = machine.plug(bench, keyboard);
     wait_until("both halves' firmware is known", || {
-        bench.keyboard(keyboard, |keyboard| keyboard.firmware.version) == [5, 48, 1]
-            && machine.board(&id)["facts"].to_string().contains("5.48.1")
+        let version = bench.keyboard(keyboard, |keyboard| keyboard.firmware.version);
+        machine.board(&id)["facts"].to_string().contains(&version.map(|part| part.to_string()).join("."))
     });
     (machine, id, folder)
 }

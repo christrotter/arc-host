@@ -19,28 +19,28 @@ use crate::packet::{crc32, u16_at, u32_at};
 /// A layer's number, what kind of thing is set, which one, which part of it, and the value's two bytes.
 pub type Cell = [u8; 6];
 /// A cell's middle three.
-type At = [u8; 3];
+pub(crate) type At = [u8; 3];
 
 pub(crate) const KEY: u8 = 1;
 const LED: u8 = 2;
 const DPAD_LED: u8 = 3;
 pub(crate) const ENCODER: u8 = 4;
 const ENCODER_LED: u8 = 5;
-const LAYER_COLOUR: u8 = 6;
-const LAYER_LABEL: u8 = 7;
+pub(crate) const LAYER_COLOUR: u8 = 6;
+pub(crate) const LAYER_LABEL: u8 = 7;
 const PANEL_LED: u8 = 8;
 pub(crate) const ANIMATION: u8 = 9;
 /// a field of one of the table's animations, on layer 0
 pub(crate) const TABLE: u8 = 10;
 pub(crate) const LAYER_ANIMATION: u8 = 11;
 pub(crate) const TURN: u8 = 12;
-const TRACKBALL: u8 = 13;
-const LAYER_HAPTIC: u8 = 14;
-const KEY_HAPTIC: u8 = 15;
-const TURN_HAPTIC: u8 = 16;
+pub(crate) const TRACKBALL: u8 = 13;
+pub(crate) const LAYER_HAPTIC: u8 = 14;
+pub(crate) const KEY_HAPTIC: u8 = 15;
+pub(crate) const TURN_HAPTIC: u8 = 16;
 
 const PANELS: &str = "panelLeds";
-const UNSET: u16 = 0xFFFF;
+pub(crate) const UNSET: u16 = 0xFFFF;
 pub(crate) const NO_ANIMATION: u8 = 0xFF;
 const ALL_TARGETS: u8 = Target::Leds as u8 | Target::Fin as u8 | Target::Wled as u8;
 
@@ -138,7 +138,7 @@ pub fn layers_bin(ours: Source, factory: Source) -> Built<LayersBin> {
         from: file.crc,
         factory: factory_file.crc,
         cells,
-        keycodes: keycode_section(look, factory, &mut problems),
+        keycodes: keycode_section(look, Some(factory), &mut problems),
     };
     Built { made, problems }
 }
@@ -238,12 +238,8 @@ fn animations(look: &Lookup, layers: &BTreeMap<u8, Layer>, problems: &mut Vec<Pr
             },
         }
     }
-    for (at, animation) in table.animations.iter().enumerate() {
-        let colour = |c: Option<Hs>| c.map_or([0, 0], |Hs(h, s)| [h, s]);
-        let Animation { effect, period, depth, colour: one, colour2: other, stagger: _ } = *animation;
-        let fields =
-            [[0, effect as u8], period.to_be_bytes(), [0, depth], colour(one), colour(other), [0, animation.flags()]];
-        out.extend((0..).zip(fields).map(|(field, [a, b])| [0, TABLE, at as u8, field, a, b]));
+    for (at, animation) in (0..).zip(&table.animations) {
+        out.extend(table_cells(at, animation, |hs| hs).map(|[kind, index, sub, a, b]| [0, kind, index, sub, a, b]));
     }
     if table.animations.is_empty() {
         out.insert([0, TABLE, 0, 0, 0, Effect::Breathe as u8]); // so it still replaces the firmware's
@@ -251,8 +247,17 @@ fn animations(look: &Lookup, layers: &BTreeMap<u8, Layer>, problems: &mut Vec<Pr
     out
 }
 
+/// The table's cells for an animation, without the layer.
+pub(crate) fn table_cells(at: u8, animation: &Animation, colour: impl Fn(Hs) -> Hs) -> [[u8; 5]; 6] {
+    let colour = |c: Option<Hs>| c.map_or([0, 0], |hs| [colour(hs).0, colour(hs).1]);
+    let Animation { effect, period, depth, colour: one, colour2: other, stagger: _ } = *animation;
+    let fields =
+        [[0, effect as u8], period.to_be_bytes(), [0, depth], colour(one), colour(other), [0, animation.flags()]];
+    std::array::from_fn(|sub| [TABLE, at, sub as u8, fields[sub][0], fields[sub][1]])
+}
+
 /// Where a field goes, a cell for each part of its number. The pedals have a block of their own (`pedals`).
-fn places(field: Field) -> Vec<At> {
+pub(crate) fn places(field: Field) -> Vec<At> {
     let (part, field) = match field {
         Field::Own(LayerField::Label) => return (0..4).map(|i| [LAYER_LABEL, i, 0]).collect(),
         Field::Own(LayerField::Colour) => return vec![[LAYER_COLOUR, 0, 0]],
@@ -290,7 +295,7 @@ fn places(field: Field) -> Vec<At> {
 }
 
 /// A number's two bytes for each of its places.
-fn bytes(number: Number, table: &mut Table) -> Result<Vec<[u8; 2]>, String> {
+pub(crate) fn bytes(number: Number, table: &mut Table) -> Result<Vec<[u8; 2]>, String> {
     let or_unset = |n: Option<u16>| n.unwrap_or(UNSET).to_be_bytes();
     let effect = |n: Option<u8>| or_unset(n.map(u16::from));
     Ok(match number {
@@ -314,14 +319,20 @@ fn bytes(number: Number, table: &mut Table) -> Result<Vec<[u8; 2]>, String> {
 /// Whether the keyboard takes a cell (`take_entry` in its `layers_overlay.c`). For one that it doesn't, it refuses the
 /// whole file or live edit.
 pub fn is_taken(cell: Cell, board: &Board) -> bool {
-    let ([layer, kind, index, sub, a, b], value) = (cell, u16_at(&cell, 4));
+    let [layer, kind, ..] = cell;
     let is_apps = board.app_place() == Some(layer);
-    if layer as usize >= board.layers.len() || is_apps && !matches!(kind, LAYER_COLOUR | LAYER_LABEL) {
-        return false;
-    }
+    (layer as usize) < board.layers.len()
+        && (!is_apps || matches!(kind, LAYER_COLOUR | LAYER_LABEL))
+        && (kind != TABLE || layer == 0)
+        && is_known(cell)
+}
+
+/// Whether the firmware has such a thing, and can set it to that.
+pub fn is_known(cell: Cell) -> bool {
+    let ([_, kind, index, sub, a, b], value) = (cell, u16_at(&cell, 4));
     static PLACES: LazyLock<BTreeSet<At>> = LazyLock::new(|| Field::all().flat_map(places).collect());
     let is_place = match kind {
-        TABLE => layer == 0 && (index as usize) < MAX_ANIMATIONS && sub < 6,
+        TABLE => (index as usize) < MAX_ANIMATIONS && sub < 6,
         _ => PLACES.contains(&[kind, index, sub]),
     };
     // these can be left out
@@ -336,6 +347,7 @@ pub fn is_taken(cell: Cell, board: &Board) -> bool {
             (TABLE, _, 0) => (1..=Effect::ALL.len()).contains(&(value as usize)),
             (TABLE, _, 1) => value != 0,
             (TABLE, _, 2) => value <= 100,
+            (TABLE, _, 5) => value <= 7,
             (LAYER_LABEL, ..) => [a, b].iter().all(|c| matches!(c, 0 | b' '..=b'~')),
             (LAYER_HAPTIC, 4, _) | (KEY_HAPTIC, _, 1) => is_when,
             (LAYER_HAPTIC | KEY_HAPTIC | TURN_HAPTIC, ..) => is_effect,
@@ -350,7 +362,7 @@ pub fn is_taken(cell: Cell, board: &Board) -> bool {
 }
 
 /// The other way: a field's number from its cells' bytes, `None` for an animation that isn't in the table.
-fn number(field: Field, bytes: &[[u8; 2]], table: &[Option<Animation>]) -> Option<Number> {
+pub(crate) fn number(field: Field, bytes: &[[u8; 2]], table: &[Option<Animation>]) -> Option<Number> {
     let unless_unset = |two: &[u8; 2]| Some(u16::from_be_bytes(*two)).filter(|n| *n != UNSET);
     let effect = |two: &[u8; 2]| unless_unset(two).map(|n| n as u8);
     let animation = |at: u8| if at == NO_ANIMATION { Some(None) } else { table.get(at as usize)?.map(Some) };

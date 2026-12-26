@@ -19,14 +19,14 @@ fn has_host(bench: &Bench, keyboard: Place) -> (bool, bool) {
 #[test]
 fn one_keyboard_at_a_time_is_in_use() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let machine = Machine::new(&bench);
     machine.front("com.example.atlas", None);
     let first = machine.plug(&bench, one);
     assert_eq!(active(&machine), [first.as_str()], "the only one is");
     let second = machine.plug(&bench, two);
     assert_eq!(active(&machine), [first.as_str()], "another one doesn't take over");
-    let has_app_layer = |place| bench.keyboard(place, |keyboard| !keyboard.app_layer().entries.is_empty());
+    let has_app_layer = |place| app_label(&bench, place).is_some();
     wait_until("only the one in use has the app layer", || has_app_layer(one) && !has_app_layer(two));
     wait_until("both know which it is", || {
         has_host(&bench, one) == (true, false) && has_host(&bench, two) == (false, true)
@@ -50,7 +50,7 @@ fn letting_go_of_two_keyboards_changes_nothing() {
     // whichever of them goes first, when the engine stops and when another program gets the boards
     for (slow, is_stop) in [(0, true), (1, true), (0, false), (1, false)] {
         let bench = Bench::default();
-        let places = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+        let places = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
         let machine = Machine::new(&bench);
         let first = machine.plug(&bench, places[0]);
         let second = machine.plug(&bench, places[1]);
@@ -103,7 +103,7 @@ impl<T: Usb> Usb for Slow<T> {
 fn starting_with_two_keyboards_goes_on_with_the_last_one() {
     for last in [0, 1] {
         let bench = Bench::default();
-        let places = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+        let places = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
         let machine = Machine::new(&bench);
         let id = machine.plug(&bench, places[last]);
         let other = machine.plug(&bench, places[1 - last]);
@@ -149,7 +149,7 @@ fn the_cable_can_be_in_either_half() {
 #[test]
 fn firmware_that_is_too_old_is_left_alone() {
     let bench = Bench::default();
-    let mut old = made_up::keyboard(1, times());
+    let mut old = keyboard(1);
     old.firmware.version = [5, 47, 9];
     let keyboard = bench.add_keyboard(old);
     let packets = Arc::new(Mutex::new(Vec::new()));
@@ -197,7 +197,7 @@ fn stopping_waits_for_a_save() {
     let machine = Machine::new(&bench);
     machine.front("com.example.atlas", None);
     let id = machine.plug(&bench, keyboard);
-    let has_app_layer = || bench.keyboard(keyboard, |keyboard| !keyboard.app_layer().entries.is_empty());
+    let has_app_layer = || app_label(&bench, keyboard).is_some();
     wait_until("it has the app layer", has_app_layer);
     // its first layers.bin would look like the save's
     wait_until_settled(&bench, keyboard);
@@ -214,7 +214,7 @@ fn stopping_waits_for_a_save() {
         machine.engine.stop();
         saving.join().unwrap().unwrap();
     });
-    assert!(texts(&bench, keyboard)["layers.json"].contains("KC_F9"));
+    assert!(texts(&bench, keyboard)[&file("_NAV")].contains("KC_F9"));
     assert!(!has_app_layer(), "nobody would change it any more");
 }
 
@@ -225,8 +225,8 @@ fn boards_can_be_left_to_another_program() {
     let machine = Machine::new(&bench);
     machine.front("com.example.atlas", None);
     let id = machine.plug(&bench, keyboard);
-    let app_layer = || bench.keyboard(keyboard, |keyboard| keyboard.app_layer().clone());
-    wait_until("it has the app layer", || !app_layer().entries.is_empty());
+    let app_layer = || app_label(&bench, keyboard);
+    wait_until("it has the app layer", || app_layer().is_some());
     machine.engine.stay_away(Some("the old app is running".into()));
     machine.wait_until_gone();
     let packets = Arc::new(AtomicU32::new(0));
@@ -237,7 +237,7 @@ fn boards_can_be_left_to_another_program() {
     });
     sleep(Duration::from_millis(100));
     assert_eq!(packets.load(Ordering::Relaxed), 0);
-    assert!(!app_layer().entries.is_empty(), "what it shows is up to the other one now");
+    assert!(app_layer().is_some(), "what it shows is up to the other one now");
     assert_eq!(machine.engine.away().unwrap(), "the old app is running");
     machine.engine.stay_away(None);
     assert_eq!(machine.wait_for(&bench, keyboard), id);
@@ -246,7 +246,7 @@ fn boards_can_be_left_to_another_program() {
 #[test]
 fn only_the_named_board_is_opened() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let only = vec![bench.keyboard(two, |keyboard| keyboard.serial())];
     let machine = Machine::with(&bench, Timing::faster(FAST), Limits { only: Some(only), away: None });
     bench.plug(one, machine.number);
@@ -294,7 +294,7 @@ impl<T: Usb> Usb for Mute<T> {
 #[test]
 fn a_keyboard_works_without_the_text_that_it_prints() {
     let bench = Bench::default();
-    let place = bench.add_keyboard(made_up::keyboard(1, times()));
+    let place = bench.add_keyboard(keyboard(1));
     let id = bench.keyboard(place, |keyboard| keyboard.id());
     let is_ready = |engine: &Engine| engine.boards().iter().any(|board| board.stage == Stage::Ready);
     for fails in [usize::MAX, 3] {
@@ -323,7 +323,7 @@ fn qmk_console_can_have_the_text_for_a_while() {
     const STARTED: &str = "someone started qmk console";
     const CLOSED: &str = "qmk console closed, resuming logging";
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let machine = Machine::new(&bench);
     let news = || machine.logged().into_iter().filter(|text| text.contains("qmk console")).collect::<Vec<_>>();
     let has_printed =

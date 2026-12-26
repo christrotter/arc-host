@@ -335,7 +335,7 @@ fn write_rows(fields: &mut Fields, layer: &Layer, writer: &Writer) {
 }
 
 /// The named keycodes or the animations.
-fn read_section<T>(
+pub(super) fn read_section<T>(
     section: Option<&Value>,
     place: fn(String) -> Place,
     read: fn(&Value) -> Entry<'_, T>,
@@ -343,7 +343,7 @@ fn read_section<T>(
 ) -> Result<BTreeMap<String, T>, String> {
     let mut out = BTreeMap::new();
     let Some(section) = section else { return Ok(out) };
-    let entries = section.as_object().ok_or(format!("{FILE}: the keycodes and the animations are objects"))?;
+    let entries = section.as_object().ok_or("the keycodes and the animations are objects")?;
     for (name, entry) in sorted(entries) {
         let place = place(name.clone());
         match read(entry) {
@@ -357,7 +357,7 @@ fn read_section<T>(
     Ok(out)
 }
 
-fn write_section<T: PartialEq>(
+pub(super) fn write_section<T: PartialEq>(
     document: &mut Fields,
     section: &str,
     now: &BTreeMap<String, T>,

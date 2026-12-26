@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use model::{Board, LayerName, Pedals as Known};
+use engine::Loaded;
+use model::{Board, LayerName, Os, Pedals as Known};
 use serde_json::Value;
 
 use crate::{Firmware, Keyboard, Pedals, Times};
@@ -58,6 +59,7 @@ pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
             layout_id: layout_id(&device),
             layers: device["layers"].as_array().expect("it lists its layers").iter().map(layer).collect(),
             keycodes: keycodes(&device),
+            has_layer_files: false,
             pedals: None,
         },
         factory: case("layers-factory.json"),
@@ -68,6 +70,27 @@ pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
     for name in ["layers.json", "profiles.json"] {
         keyboard.storage_mut().put(name, case(name), 1, b"madeup");
     }
+    keyboard
+}
+
+/// The same keyboard with firmware 6.0, and its setup in the files for that.
+pub fn new_keyboard(number: u8, times: Times) -> Keyboard {
+    let mut keyboard = just_flashed(number, times);
+    let Firmware { board, factory, names, .. } = keyboard.firmware.clone();
+    let board = Board { has_layer_files: true, ..board };
+    let old = ["layers.json", "profiles.json"].map(|name| (name.to_string(), ours(name)));
+    let setup = Loaded::read(&names, &factory, &[], old.into(), board, Os::MacOs).expect("they can be read");
+    for (name, bytes) in setup.texts {
+        keyboard.storage_mut().put(&name, bytes, 1, b"madeup");
+    }
+    keyboard
+}
+
+/// The same with only the files that it had before it got firmware 6.0.
+pub fn just_flashed(number: u8, times: Times) -> Keyboard {
+    let mut keyboard = keyboard(number, times);
+    keyboard.firmware.version = [6, 0, 0];
+    keyboard.other_version = Some(keyboard.firmware.version);
     keyboard
 }
 

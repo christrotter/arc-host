@@ -107,13 +107,15 @@ fn read_led(field: Field, bytes: [u8; 2]) -> LedNumber {
     }
 }
 
-/// What a layer sets, but for what the boards can't take.
+/// What a layer sets, but for what the boards can't take. A keyboard with firmware 6.0 takes app layers as it does the
+/// others (`layer_cells`), and this is for the pedals then.
 pub fn push(look: &Lookup, layer: &Layer) -> Built<Push> {
     let (mut push, mut problems) = (Push::default(), Vec::new());
     let mut table = Table::new(MAX_APP_ANIMATIONS);
     // by slot and kind, and for the kinds that there are several of in a slot, by which one it is
     let mut entries = BTreeMap::<[u8; 4], Entry>::new();
-    for field in in_order() {
+    let is_for_them = |field: &Field| !look.board.has_layer_files || is_for_pedals(*field);
+    for field in in_order().into_iter().filter(is_for_them) {
         let at = slot(field);
         let mut set = |number: Number| {
             let mut add = |which: [u8; 2], [a, b, c, d]: [u8; 4], kind| {
@@ -181,6 +183,14 @@ pub fn push(look: &Lookup, layer: &Layer) -> Built<Push> {
     }
     push.entries = entries.into_values().collect();
     Built { made: push, problems }
+}
+
+fn is_for_pedals(field: Field) -> bool {
+    match field {
+        Field::Own(LayerField::Trackball | LayerField::Haptic) => false,
+        Field::Own(_) => true,
+        Field::Of(part, _) => part.kind() == PartKind::Pedal,
+    }
 }
 
 /// The parts by name, then the layer's own: the order in which the old host numbers the animations.

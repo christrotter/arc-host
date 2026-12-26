@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use model::{
-    Animation, Device, Hs, KeyHaptic, Layer, LayerField, LayerValue, Led, Lookup, PartAnimation, PartField, PartId,
-    PartKind, PartValue, Place, Problem, TRANSPARENT, TrackballNumbers, Turn, screen_label, target_bits,
+    Animation, Colour, Device, Hs, KeyHaptic, Layer, LayerField, LayerValue, Led, Lookup, PartAnimation, PartField,
+    PartId, PartKind, PartValue, Place, Problem, TRANSPARENT, TrackballNumbers, Turn, screen_label, target_bits,
 };
 
 use crate::gaps::{Gap, Of, gap};
@@ -135,11 +135,14 @@ impl Number {
 
     fn of_part(look: &Lookup, part: PartId, value: PartValue) -> Result<Number, String> {
         let device = if part.kind() == PartKind::Pedal { Device::Pedals } else { Device::Keyboard };
+        let is_new = look.board.has_layer_files && device == Device::Keyboard;
         Ok(match value {
             PartValue::Key(k) | PartValue::Ccw(k) | PartValue::Cw(k) => Number::Keycode(look.keycode(&k, device)?),
             PartValue::Led(led) | PartValue::CcwLed(led) | PartValue::CwLed(led) => Number::Led(match led {
                 Led::Off => LedNumber::Off,
                 Led::Base => LedNumber::Base,
+                // a led has a hue and a saturation, and black is neither
+                Led::Colour(Colour::Named(name)) if is_new && name == "BLACK" => LedNumber::Off,
                 Led::Colour(colour) => LedNumber::Colour(look.colour(&colour)?),
             }),
             PartValue::Animation(PartAnimation { preset, tuning }) => {
@@ -180,6 +183,17 @@ impl LedNumber {
             [0, 0] => LedNumber::Base,
             [h, s] => LedNumber::Colour(Hs(h, s)),
         }
+    }
+}
+
+/// A colour's numbers where three pairs mean something else ([`LedNumber`]). Those become the colour next to them: a red,
+/// or white, which has every hue.
+pub fn as_colour(hs: Hs) -> Hs {
+    match hs {
+        Hs(255, 255) => Hs(0, 255),
+        Hs(254, 255) => Hs(253, 255),
+        Hs(0, 0) => Hs(1, 0),
+        other => other,
     }
 }
 

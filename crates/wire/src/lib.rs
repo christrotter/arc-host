@@ -6,6 +6,8 @@ pub mod firmware;
 pub mod gaps;
 pub mod ident;
 mod keycodes;
+pub mod layer_cells;
+pub mod layer_files;
 pub mod layers;
 pub mod layers_bin;
 pub mod memory;

@@ -1,6 +1,6 @@
 # Data model
 
-The model in `crates/model`, and what the service adds to it (`crates/engine`). Both are built, and the code wins over this page. The file formats are the ones the keyboard has today (firmware 5.48.1) and stay as they are until phase 7. How files and packets are made from the model is in `core.md`.
+The model in `crates/model`, and what the service adds to it (`crates/engine`). Both are built, and the code wins over this page. The file formats depend on the keyboard's firmware: from 6.0 there's one for every layer, and before that there are the old host's. How files and packets are made from the model is in `core.md`.
 
 ## The setup
 
@@ -145,9 +145,11 @@ classDiagram
 - **A change carries the value it replaces.** If `was` still matches the keyboard, the change is applied. If not, the same field was changed elsewhere, and the app asks. The fields here are for a layer. A change to a keycode or preset names that instead, and covers all of it, as today's merge does.
 - **A backup is only used by Restore,** never as a source.
 
-## How it maps to today's files
+## How it maps to the files
 
-`layers.json` and `profiles.json` become one `Setup` when read, and are split again when written.
+**Firmware 6.0** has a file for each layer, whatever turns it on. Its JSON has the names of the model: `name`, `when`, `settings` (the label is one of them) and `parts`, each part with its fields. The named keycodes and animations are in `keycodes`, and the template, the app layers' place and WLED's address in `setup`. The format is in the firmware's `layer-files.md`.
+
+**Before 6.0,** `layers.json` and `profiles.json` become one `Setup` when read, and are split again when written.
 
 | Model | Base layer, in `layers.json` | App layer, in `profiles.json` |
 |---|---|---|
@@ -173,10 +175,10 @@ classDiagram
 
 ## Gaps
 
-What today's firmware or its files can't do for a layer is in one table, `GAPS` in `crates/wire/src/gaps.rs`: for which layers, what, and why. The app shows the reason next to the setting, and closing them is phase 7's work list. The ones that a user is most likely to meet:
+What the firmware or its files can't do for a layer is in one table, `GAPS` in `crates/wire/src/gaps.rs`: for which layers and which firmware, what, and why. The app shows the reason next to the setting. The ones that a user is most likely to meet:
 
 | Layers | Can't be done |
 |---|---|
-| App layers | an encoder's or a pedal's leds off; more than 8 different animations (the other layers share 32) |
-| Base layers | a name for what an encoder does; a new layer, or another order; an animation on a key, a dpad or a pedal whose colour is the layer below's |
-| Every layer | a text, a macro or a tap / hold on a pedal; white by its name on a key, which shows the base effect |
+| App layers | a pedal's led off. Before 6.0 also an encoder's; more than 8 different animations (the other layers share 32) |
+| Base layers | a new layer, or another order; an animation on a pedal whose colour is the layer below's. Before 6.0 also that on a key or a dpad; a name for what an encoder does |
+| Every layer | a text, a macro or a tap / hold on a pedal. Before 6.0 also white by its name on a key, which shows the base effect |

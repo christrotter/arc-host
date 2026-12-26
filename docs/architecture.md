@@ -16,7 +16,7 @@ flowchart TB
         engine["<b>Engine</b> · engine<br/>one session per board,<br/>app layers, saving, flashing"]
         subgraph core["Core: no I/O"]
             model["<b>model</b><br/>layers, parts, keycodes,<br/>templates, merging"]
-            wire["<b>wire</b><br/>packets, layers.bin,<br/>profile push, files"]
+            wire["<b>wire</b><br/>packets, layer files,<br/>app layers"]
             view["<b>view</b><br/>what the app shows,<br/>and what its edits mean"]
         end
         os["<b>OS layer</b> · os<br/>the same functions on each OS:<br/>macos now, windows and linux later"]

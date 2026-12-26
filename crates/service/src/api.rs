@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Instant;
 use std::{fs, mem};
 
-use engine::{APPS, Backup, LAYERS, Level, SETTINGS, Tag};
+use engine::{APPS, Backup, LAYERS, Level, SETTINGS, Tag, WHOLE};
 use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
@@ -257,17 +257,25 @@ impl Parts {
         let folder = Path::new(what["folder"].as_str().ok_or("it says no time and no folder")?);
         for folder in [folder.into(), folder.join(board)] {
             let mut files = BTreeMap::new();
-            for name in [LAYERS, APPS, SETTINGS] {
+            for name in [WHOLE, LAYERS, APPS, SETTINGS] {
                 match fs::read(folder.join(name)) {
                     Ok(bytes) => _ = files.insert(name.to_string(), bytes),
                     Err(why) if why.kind() == io::ErrorKind::NotFound => {}
                     Err(why) => return Err(format!("couldn't read {name}: {why}")),
                 }
             }
+            // a keyboard that got firmware 6.0 has its setup in another file from then on, and the last one counts
+            let changed = |name: &str| fs::metadata(folder.join(name)).and_then(|file| file.modified()).ok();
+            if files.contains_key(WHOLE) && files.contains_key(LAYERS) {
+                match changed(WHOLE) >= changed(LAYERS) {
+                    true => files.retain(|name, _| ![LAYERS, APPS].contains(&name.as_str())),
+                    false => _ = files.remove(WHOLE),
+                }
+            }
             if !files.is_empty() {
                 return Ok(files);
             }
         }
-        Err(format!("there's no {LAYERS}, {APPS} or {SETTINGS} in there"))
+        Err(format!("there's no {WHOLE}, {LAYERS}, {APPS} or {SETTINGS} in there"))
     }
 }

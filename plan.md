@@ -81,7 +81,7 @@ A fuller diagram is in `docs/architecture.md`. The service is described in `docs
 
 ```
 crates/   model     layers, parts, keycodes, templates            (no I/O)
-          wire      packets, layers.bin, app layers, files        (no I/O)
+          wire      packets, layer files, app layers             (no I/O)
           view      what the app shows, and what its edits mean   (no I/O)
           engine    board sessions, app layers, saving, later flashing
           os        the same functions on each OS; macos/, later windows/ and linux/
@@ -115,7 +115,7 @@ Layer
 - A test runs every field on every kind of layer. If today's firmware can't do one, the gap is declared in one table with the reason, and the app shows it. That table is phase 7's work list.
 - One named keycode table, generated once into Rust. The app gets its types and names from the core, not from a copy.
 
-Two names for the same thing are how the old split began. In code and in the app, say "layer" and "app layer", not "profile". "Profile" is only for the firmware's packet and `profiles.json`.
+Two names for the same thing are how the old split began. In code and in the app, say "layer" and "app layer", not "profile". "Profile" is only for the packet and `profiles.json` of firmware before 6.0.
 
 **What was built twice in the old firmware and app**, as a check that the new model covers it: encoder colours, wing panel colours, led animations, trackball, haptics.
 
@@ -270,6 +270,18 @@ How it's done:
 - **`WHITE`** becomes a real white. Keys that show the base effect because of it are changed to say so, and look the same.
 - **The pedals (2.0)** take the same cells.
 
+State:
+
+| | |
+|---|---|
+| Keyboard firmware 6.0.0 | built and tested on this Mac, not on a board. `layer-files.md` ends with what to check on one |
+| Arc Host with 6.0.0 and with older firmware | built, and tested on pretend keyboards with both. Not on a board |
+| The pedals' firmware 2.0 | to do |
+| What's there only for the old host | to do |
+| The four extras | to do |
+
+What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".
+
 **Before phase 7** (the user, 2026-12-26): the kind of haptic motor, LRA or ERM, is a setting of the keyboard, `haptic_motor`, from firmware 5.50. It takes a byte that was unused, so older firmware and the old host work as before, and the app says so where it's missing. It's part of the board: Reset, backups and templates leave it (`KeyboardField::is_hardware`). The user has checked it on a board with ERM motors. A keyboard that isn't in use can be changed and saved to as well (the user, 2026-12-26): the one on show gets the edits (`docs/app.md`).
 
 **Done when** the firmware has one lookup and one format. **The user** flashes both halves.
@@ -311,9 +323,10 @@ The code wins over these docs if they disagree. The firmware is at `~/git/qmk_fi
 |---|---|---|
 | Every packet type | `keymaps/christrotter/hid_functionality.h` | `src/keyboard.rs`, `src/keyboard/requests.rs` |
 | What a device can do | `ident.md` (its feature table) | `src/ident.rs` |
-| `layers.json`, `layers.bin` | `layers-on-keyboard.md`, `layers-overlay.md`, `factory-layers.md` | `src/layer_file.rs`, `src/layers.rs` |
-| Live edits | `live-layer-edits.md` | `src/layers.rs` |
-| App layers (the profile push) | `app-profiles.md` | `src/profiles/` |
+| Firmware 6.0: every layer's file and packets | `layer-files.md` | none |
+| Before 6.0: `layers.json`, `layers.bin` | `layers-on-keyboard.md`, `layers-overlay.md`, `factory-layers.md` | `src/layer_file.rs`, `src/layers.rs` |
+| Before 6.0: live edits | `live-layer-edits.md` | `src/layers.rs` |
+| Before 6.0: app layers (the profile push) | `app-profiles.md` | `src/profiles/` |
 | Files on the keyboard | `keyboard-files.md` | `src/sync/` |
 | Named keycodes | `custom-keycodes.md` | `src/custom_keycodes.rs`, `tools/gen-keycodes.py` |
 | Animations, trackball, haptics | `led-animations.md`, `trackball-and-haptics.md` | `src/led_anims.rs`, `src/trackball.rs`, `src/haptics.rs` |

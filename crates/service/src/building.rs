@@ -230,7 +230,7 @@ impl Parts {
             finish(Command::new("python3").arg(script).arg(argument), b"")
         };
         let write = || {
-            finish(Command::new("python3").args(["-I", "-c", NEW_VERSION]).arg(&path).arg(&new), &setup.texts.layers)?;
+            finish(Command::new("python3").args(["-I", "-c", NEW_VERSION]).arg(&path).arg(&new), &setup.as_template())?;
             check("--format")?;
             let is_out_of_date = |why: &String| why.lines().all(|line| line.contains("is out of date"));
             // the build brings those up to date

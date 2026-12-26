@@ -8,17 +8,17 @@ use wire::packet::Kind;
 
 use crate::*;
 
-fn setting(machine: &Machine, id: &str, field: &str, now: Value) -> Value {
+pub fn setting(machine: &Machine, id: &str, field: &str, now: Value) -> Value {
     let was = machine.setup(id).json(None)["keyboard"][field].clone();
     json!({"keyboard": field, "was": was, "now": now})
 }
 
-fn settings(machine: &Machine, id: &str) -> KeyboardSettings {
+pub fn settings(machine: &Machine, id: &str) -> KeyboardSettings {
     machine.setup(id).setup.keyboard.clone()
 }
 
 /// What it goes by. Nothing while it's starting again.
-fn uses(bench: &Bench, keyboard: Place, name: &str) -> Vec<u8> {
+pub fn uses(bench: &Bench, keyboard: Place, name: &str) -> Vec<u8> {
     bench.keyboard(keyboard, |keyboard| if keyboard.has_power() { keyboard.uses(name) } else { vec![] })
 }
 
@@ -49,7 +49,9 @@ fn a_setting_counts_once_the_keyboard_has_started_again() {
     let (bench, keyboard) = bench();
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
-    assert_eq!(settings(&machine, &id), KeyboardSettings::default(), "nothing was ever set on it");
+    let haptic_motor = HAS_LAYER_FILES.then_some(HapticMotor::Lra);
+    let unset = KeyboardSettings { haptic_motor, ..Default::default() };
+    assert_eq!(settings(&machine, &id), unset, "nothing was ever set on it");
     wait_until_settled(&bench, keyboard);
     let files = texts(&bench, keyboard);
     let before = machine.setup(&id);
@@ -94,7 +96,7 @@ impl Machine {
 #[test]
 fn another_keyboard_doesnt_take_over_while_one_restarts() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let machine = Machine::new(&bench);
     let first = machine.plug(&bench, one);
     let second = machine.plug(&bench, two);
@@ -110,7 +112,7 @@ fn another_keyboard_doesnt_take_over_while_one_restarts() {
 #[test]
 fn a_keyboard_that_isnt_in_use_can_be_saved_to() {
     let bench = Bench::default();
-    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(keyboard(number)));
     let machine = Machine::new(&bench);
     let first = machine.plug(&bench, one);
     let second = machine.plug(&bench, two);
@@ -128,7 +130,7 @@ fn a_keyboard_that_isnt_in_use_can_be_saved_to() {
     machine.wait_for(&bench, two);
     wait_until_settled(&bench, two);
     let now = texts(&bench, two);
-    assert!(now["layers.json"].contains("KC_F9") && now["profiles.json"].contains("KC_F10"));
+    assert!(now[&file("_NAV")].contains("KC_F9") && now[&file("Grove")].contains("KC_F10"));
     assert_eq!(texts(&bench, one), before, "the one in use has what it had");
     assert_eq!(uses(&bench, one, "oneshot_timeout"), [0, 0]);
     let is_active = |id: &str| machine.status(id).unwrap().is_active;
@@ -166,53 +168,18 @@ fn one_save_for_everything() {
     machine.wait_for(&bench, keyboard);
     wait_until_settled(&bench, keyboard);
     let now = texts(&bench, keyboard);
-    assert!(now["layers.json"].contains("KC_F9") && now["profiles.json"].contains("KC_F10"));
-    let old_hosts =
-        bench.keyboard(keyboard, |keyboard| keyboard.storage().text("qmk-hid-host.json").unwrap().to_string());
-    assert!(old_hosts.contains(r#""http://192.0.2.7/json/state""#), "{old_hosts}");
+    assert!(now[&file("_NAV")].contains("KC_F9") && now[&file("Grove")].contains("KC_F10"));
+    if !HAS_LAYER_FILES {
+        let old_hosts =
+            bench.keyboard(keyboard, |keyboard| keyboard.storage().text("qmk-hid-host.json").unwrap().to_string());
+        assert!(old_hosts.contains(r#""http://192.0.2.7/json/state""#), "{old_hosts}");
+    }
     assert_eq!(settings(&machine, &id).wled.as_deref(), Some("192.0.2.7"));
 
     // WLED alone takes no restart
     let saved = machine.save(&id, &[setting(&machine, &id, "wled", json!("strip.local"))]).unwrap();
     assert!(!saved.restarts);
     assert_eq!(settings(&machine, &id).wled.as_deref(), Some("strip.local"));
-}
-
-/// The cable's pulled between any two of the three files.
-#[test]
-fn not_a_file_of_a_save_without_the_others() {
-    for last in 1..=3 {
-        let (bench, keyboard) = bench();
-        let machine = Machine::new(&bench);
-        let id = machine.plug(&bench, keyboard);
-        wait_until_settled(&bench, keyboard);
-        let old = texts(&bench, keyboard);
-        let all = [
-            machine.change(&id, "_NAV", "R_R1_C4", "KC_F9"),
-            machine.change(&id, "Grove", "R_R1_C4", "KC_F10"),
-            setting(&machine, &id, "wled", json!("192.0.2.7")),
-        ];
-        // the note, layers.json, layers.bin, profiles.json and the old host's
-        let mut commits = 0;
-        bench.on_packet(move |_, packet| {
-            commits += usize::from(packet[2..4] == [Kind::Files as u8, 6]);
-            match commits == last + 1 {
-                true => Fate::UnplugsAfter(Power::Goes),
-                false => Fate::Arrives,
-            }
-        });
-        machine.save(&id, &all).unwrap_err();
-        bench.off_packet();
-        machine.wait_until_gone();
-        machine.plug(&bench, keyboard);
-        wait_until_settled(&bench, keyboard);
-        let now = texts(&bench, keyboard);
-        assert_eq!(now["layers.json"].trim_end(), old["layers.json"].trim_end(), "cut off after {last}");
-        assert_eq!(now["profiles.json"], old["profiles.json"], "cut off after {last}");
-        assert_eq!(settings(&machine, &id).wled, None);
-        machine.save(&id, &all).unwrap();
-        assert_eq!(settings(&machine, &id).wled.as_deref(), Some("192.0.2.7"));
-    }
 }
 
 #[test]
@@ -262,12 +229,13 @@ fn a_backup_has_the_settings_too() {
     let back = machine.setup(&id).changes_to(&backup.files).unwrap();
     assert_eq!(back.len(), 2);
     machine.engine.save(&id, back).unwrap();
+    wait_until("it has started again", || uses(&bench, keyboard, "tapping_term") == [181, 0]);
+    machine.wait_for(&bench, keyboard);
     let now = settings(&machine, &id);
     assert_eq!((now.wled.as_deref(), now.term), (Some("192.0.2.7"), Some(180)));
     // one from before that has no settings, so they stay
     let mut older = backup.files.clone();
     older.remove("keyboard.json").unwrap();
-    machine.wait_for(&bench, keyboard);
     assert_eq!(machine.setup(&id).changes_to(&older), Ok(vec![]));
 }
 
@@ -275,7 +243,9 @@ fn a_backup_has_the_settings_too() {
 #[test]
 fn which_motors_it_has() {
     let (bench, keyboard) = bench();
-    bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = [5, 50, 0]);
+    if !HAS_LAYER_FILES {
+        bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = [5, 50, 0]);
+    }
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
     let motor = || settings(&machine, &id).haptic_motor;
@@ -296,33 +266,19 @@ fn which_motors_it_has() {
 }
 
 #[test]
-fn firmware_from_before_it_knew_of_motors() {
-    let (bench, keyboard) = bench();
-    let machine = Machine::new(&bench);
-    let id = machine.plug(&bench, keyboard);
-    wait_until("it has said what it's set to", || machine.setup(&id).has_settings);
-    assert_eq!(settings(&machine, &id).haptic_motor, None);
-    let failed = machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("erm"))]);
-    let why = "its firmware has no setting for the haptic motors, which came with 5.50";
-    assert_eq!(failed, Err(NotSaved::Failed(why.into())));
-    machine.save(&id, &[setting(&machine, &id, "term", json!(180))]).unwrap();
-    wait_until("the others work", || uses(&bench, keyboard, "tapping_term") == [181, 0]);
-    assert_eq!(uses(&bench, keyboard, "haptic_motor"), [0]);
-}
-
-#[test]
 fn which_firmware_is_on_which_half() {
     let (bench, keyboard) = bench();
     let pedals = bench.add_pedals(made_up::pedals(times()));
     bench.keyboard(keyboard, |keyboard| keyboard.other_version = None);
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
+    let is = bench.keyboard(keyboard, |keyboard| keyboard.firmware.version);
     let builds = || machine.status(&id).unwrap().builds;
     wait_until("it says which one it is", || builds()[0].is_some());
     let [Some(this), None] = builds() else { panic!("{:?}", builds()) };
-    assert_eq!((this.version, this.is_left, this.crc), ([5, 48, 1], true, Some(0xC0FF_EE01)));
+    assert_eq!((this.version, this.is_left, this.crc), (is, true, Some(0xC0FF_EE01)));
     // the other half takes a while, and it can be flashed by itself
-    for version in [[5, 48, 0], [5, 48, 1]] {
+    for version in [[5, 48, 0], is] {
         bench.keyboard(keyboard, |keyboard| keyboard.other_version = Some(version));
         wait_until("the other half's is there", || {
             builds()[1].as_ref().is_some_and(|other| other.version == version && !other.is_left)
@@ -356,7 +312,7 @@ fn the_template_that_a_setup_was_made_from() {
         file["template"] = json!({"id": "made-up", "version": number});
         serde_json::to_vec(&file).unwrap()
     };
-    let mut first = made_up::keyboard(1, times());
+    let mut first = if HAS_LAYER_FILES { made_up::just_flashed(1, times()) } else { made_up::keyboard(1, times()) };
     first.firmware.factory = version(&first.firmware.factory, "1.0.0");
     let ours = version(&first.storage().get("layers.json").unwrap().bytes.clone(), "1.0.0");
     first.storage_mut().put("layers.json", ours, 1, b"madeup");

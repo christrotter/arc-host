@@ -110,7 +110,7 @@ impl Change {
 }
 
 /// Only an app layer's: the others follow from the firmware and the keys.
-fn read_when(value: &Value) -> Result<When> {
+pub(super) fn read_when(value: &Value) -> Result<When> {
     let mut fields = Object::new(value).map_err(|_| "only an app layer can be added, removed or matched")?;
     let matches = fields.take("match").map_or(Err("it has no match".into()), values::read_matches)?;
     let shortcuts_url = fields.take("shortcutsUrl").map(values::text).transpose()?;
@@ -148,7 +148,7 @@ pub(super) fn template_json(Template { id, version }: &Template) -> Value {
     json!({"id": id, "version": version})
 }
 
-fn read_template(value: &Value) -> Result<Template> {
+pub(super) fn read_template(value: &Value) -> Result<Template> {
     let mut fields = Object::new(value)?;
     let mut need = |name: &str| values::text(fields.take(name).ok_or_else(|| format!("it has no {name}"))?);
     Ok(Template { id: need("id")?, version: need("version")? })

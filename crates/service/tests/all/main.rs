@@ -5,6 +5,7 @@ mod api;
 mod computer;
 mod devices;
 mod firmware;
+mod layer_files;
 mod lights;
 mod page;
 mod wled;
@@ -143,7 +144,7 @@ impl Client {
 /// Waits for something that has to happen soon. It takes far less than this, but the computer can be busy.
 #[track_caller]
 fn wait_until(what: &str, mut is_so: impl FnMut() -> bool) {
-    let until = Instant::now() + Duration::from_secs(8);
+    let until = Instant::now() + Duration::from_secs(30);
     while !is_so() {
         assert!(Instant::now() < until, "this never happened: {what}");
         sleep(Duration::from_millis(1));

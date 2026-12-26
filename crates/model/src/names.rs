@@ -40,6 +40,8 @@ pub struct Board {
     pub layers: Vec<LayerName>,
     /// its own keycodes
     pub keycodes: BTreeMap<String, u16>,
+    /// it keeps every layer in a file of its own, and takes any of them in the same way: from firmware 6.0
+    pub has_layer_files: bool,
     pub pedals: Option<Pedals>,
 }
 

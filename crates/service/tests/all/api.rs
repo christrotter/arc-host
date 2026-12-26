@@ -198,7 +198,14 @@ fn more_is_logged_when_the_user_wants_it() {
     for is_on in [false, false, true] {
         signal(is_on);
     }
-    wait_until("each change is there", || machine.has_logged("it says DragScroll") == 2);
+    // the one from before can come late, and is one more then
+    let said = || {
+        let texts = machine.log().into_iter().map(|line| line["text"].as_str().unwrap().to_string());
+        texts.filter(|text| text.starts_with("it says DragScroll")).collect::<Vec<_>>()
+    };
+    let is_each = |all: &[String]| all.ends_with(&[false, true].map(|is_on| format!("it says DragScroll({is_on})")));
+    wait_until("each change is there", || is_each(&said()));
+    assert!(said().windows(2).all(|two| two[0] != two[1]), "only changes: {:?}", said());
     assert_eq!(machine.has_logged("asked for"), 0);
     let line = machine.log().into_iter().find(|line| line["text"] == "it says DragScroll(true)").unwrap();
     assert_eq!([&line["level"], &line["tags"], &line["board"]], [&json!("debug"), &json!(["layers"]), &json!(id)]);

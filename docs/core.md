@@ -4,14 +4,32 @@
 
 ## From files to packets
 
+There are two ways a keyboard keeps its layers, by its firmware. `Board::has_layer_files` says which, and nothing above the engine has to know. The model is the same for both.
+
+**Firmware 6.0** has one format for every layer (`layer-files.md` in the firmware):
+
+| What | Where |
+|---|---|
+| a file for each layer, the keycodes and the list, to one `Setup`, and back | `wire::files`: `SetupFiles` |
+| the files' container and names | `wire::layer_files` |
+| a layer's cells, whatever turns it on, and their checksum | `wire::layer_cells` |
+| a layer's packets, for a save and for an app switch | `wire::layers::SetLayer` |
+
+**Before 6.0** there are three formats, which the rest of this page is mostly about:
+
 | What | Where |
 |---|---|
 | `layers.json` and `profiles.json` to one `Setup`, and back | `wire::files`: `LayersFile`, `AppsFile` |
 | names to numbers, for one board | `model::Lookup`, from the setup, `layer-names.json` and what the board says about itself |
 | `layers.bin` | `wire::layers_bin` |
 | an app layer's push | `wire::push` |
-| the pedals' block | `wire::pedals` |
 | a live edit | `wire::memory` for its cells, `wire::layers::LiveEdit` for its packets |
+
+**For both:**
+
+| What | Where |
+|---|---|
+| the pedals' block | `wire::pedals` |
 | files on the keyboard, `_IDENT`, a keyboard's two halves | `wire::storage`, `wire::ident`, `wire::firmware` |
 | a save's list of changes, and the setup as the API gives it | `wire::files`: `Change`, `apply`, `setup_json` |
 | what the user does in the app, as changes, and what's left of them after a save | `wire::files`: `edit`, `as_written`, `not_there`, `rebase` |
@@ -26,14 +44,16 @@ Whatever makes something for a board gives two things: what it made, and a list 
 
 - **The boards get what the files say.** After an edit, write the files, read that text back, and make everything for the boards from that. Never make it straight from the edited setup: a few values are written differently from how they were set (a colour that's one of the pairs below, for one), so the keyboard would show one thing now and another once the files are read again.
 - **A file keeps what this version doesn't know.** Each file's own document is kept as it was read, and writing changes only the values that mean something else now. So unknown fields, `homeBase` and how "the layer below's" was written all stay. `Setup::unread` lists what couldn't be read. To clear one of those, take it off that list, and the next write drops it from the file.
-- **A live edit is the difference between two states of the keyboard,** with the old files and with the new ones. `wire::memory::Memory` is what the keyboard has of its layers, kept the way its firmware does.
+- **Before 6.0, a live edit is the difference between two states of the keyboard,** with the old files and with the new ones. With 6.0 a layer that changed is sent whole. `wire::memory::Memory` is what the keyboard has of its layers, kept the way its firmware does.
 - **One cell that the keyboard doesn't take makes it refuse all of them,** in a file and in a live edit. `layers_bin::is_taken` has the firmware's rule.
 - **A new field is one line** in the `fields!` list for layers or for parts. The code then doesn't compile until reading, writing, every packet and the every-field test handle it.
-- **What the firmware can't do is in one table,** `GAPS` in `crates/wire/src/gaps.rs`: for which layers, what, and why.
+- **What the firmware can't do is in one table,** `GAPS` in `crates/wire/src/gaps.rs`: for which layers and which firmware, what, and why.
 
 ### Led numbers that aren't a colour
 
-A colour is a hue and a saturation. Three pairs mean something else, but not everywhere:
+A colour is a hue and a saturation. **With 6.0** three pairs mean something else, on every layer and part: 255, 255 the layer below's, 254, 255 off, and 0, 0 the base effect. `WHITE` is white and `BLACK` is off, by name too.
+
+**Before 6.0,** and on the pedals, it depends on where they are:
 
 | Numbers | Keys, dpads and wing panels; encoders of base layers | Encoders of app layers; pedals |
 |---|---|---|
@@ -43,11 +63,15 @@ A colour is a hue and a saturation. Three pairs mean something else, but not eve
 
 QMK's `WHITE` and the template's `BLACK` are 0, 0, so by name they show the base effect on a key. Any other hue with no saturation, such as `[1, 0]`, is white everywhere.
 
+The template in the firmware still means the base effect by `WHITE`. So the older files and templates are read with `with_real_colours`, which makes that the base effect by name, and a template is written with `with_white_as_numbers`. A setup looks the same after the move to 6.0.
+
 ## How it's checked
 
 | What | How |
 |---|---|
 | Files, `layers.bin`, pushes, live edits and the pedals' block | `cargo test`, on four made-up setups in `crates/wire/tests/cases`. Each has the input files and `expected.json`, what the old host made from them |
+| 6.0's files and cells | `cargo test`: every made-up setup there and back, and damaged files |
+| 6.0's files against the firmware's own code | `ARC_KEYBOARD_FIRMWARE=<the firmware's mk22 folder> cargo test -p wire --test all firmware`. It builds the firmware's `layer_store.c` for the Mac. **Run it after a change to `layer_cells` or `layer_files`** |
 | Requests, and what's read in the replies | `crates/wire/tests/requests.json`: what the old host's own clients sent to a pretend board, and read in its answers |
 | The same on real files and on random setups | `~/git/arc-host-spikes/reference/check.py real`, and `random`. On this Mac only, as it uses the user's files and a copy of the old host. **Run both after a change to `wire`;** they take 10 s each. `samples` makes `expected.json` and `requests.json` again |
 | Every field on every kind of layer | `tests/all/every_field.rs`: a value arrives at the board, or a gap says why it doesn't |
@@ -59,7 +83,7 @@ QMK's `WHITE` and the template's `BLACK` are 0, 0, so by name they show the base
 
 ## Different from the old host on purpose
 
-Everything else is the same, byte for byte.
+Everything else is the same, byte for byte, with firmware before 6.0. The old host can't use 6.0.
 
 | What | Old host | arc-host |
 |---|---|---|

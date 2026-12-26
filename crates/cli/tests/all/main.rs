@@ -13,7 +13,7 @@ use engine::Timing;
 use model::Os;
 use serde_json::{Value, json};
 use service::{Allowed, Computer, Config, May, Service};
-use sim::{Bench, Place, Times, made_up};
+use sim::{Bench, Keyboard, Place, Times, made_up};
 use wire::signals::Time;
 
 const FAST: u32 = 50;
@@ -96,6 +96,11 @@ impl Machine {
     /// With a keyboard that's plugged in and ready.
     #[track_caller]
     fn new() -> Machine {
+        Machine::with(made_up::keyboard(1, Times::faster(FAST)))
+    }
+
+    #[track_caller]
+    fn with(keyboard: Keyboard) -> Machine {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         // short, as a socket's path can't be long
@@ -111,7 +116,7 @@ impl Machine {
             faster: FAST,
         };
         let bench = Bench::default();
-        let keyboard = bench.add_keyboard(made_up::keyboard(1, Times::faster(FAST)));
+        let keyboard = bench.add_keyboard(keyboard);
         let computer = bench.add_computer();
         bench.plug(keyboard, computer.number());
         let service = Service::start(computer, Arc::new(Empty), config).unwrap();
@@ -140,7 +145,13 @@ impl Machine {
     }
 
     fn layers(&self) -> String {
-        self.bench.keyboard(self.keyboard, |keyboard| keyboard.storage().text("layers.json").unwrap().to_string())
+        self.bench.keyboard(self.keyboard, |keyboard| {
+            let storage = keyboard.storage();
+            let of_each = |name: &&str| name.starts_with("l-") && keyboard.has_layer_files();
+            let names: Vec<_> = storage.names().filter(|name| *name == "layers.json" || of_each(name)).collect();
+            let text = |name| String::from_utf8_lossy(&storage.get(name).unwrap().bytes).into_owned();
+            names.into_iter().map(text).collect()
+        })
     }
 
     fn feed(&self, arguments: &[&str], text: &str) -> Ran {
@@ -259,7 +270,16 @@ fn a_list_of_changes() {
 
 #[test]
 fn the_save_test_leaves_nothing_behind() {
-    let machine = Machine::new();
+    leaves_nothing_behind(made_up::keyboard(1, Times::faster(FAST)));
+}
+
+#[test]
+fn the_save_test_with_a_file_for_each_layer() {
+    leaves_nothing_behind(made_up::new_keyboard(1, Times::faster(FAST)));
+}
+
+fn leaves_nothing_behind(keyboard: Keyboard) {
+    let machine = Machine::with(keyboard);
     let before = machine.layers();
     let test = machine.arc(&["savetest", &machine.board]);
     assert_eq!((test.code, test.out.lines().last()), (0, Some("passed")), "{test:?}");
@@ -276,7 +296,9 @@ fn the_save_test_leaves_nothing_behind() {
 
 #[test]
 fn a_keyboard_that_gets_too_slow_fails_the_save_test() {
-    let machine = Machine::new();
+    // for so long that it counts on a busy computer too
+    let times = Times { copy: Duration::from_secs(1), ..Times::faster(FAST) };
+    let machine = Machine::with(made_up::keyboard(1, times));
     machine.bench.keyboard(machine.keyboard, |keyboard| keyboard.scans_while_copying = 900);
     let before = machine.layers();
     let test = machine.arc(&["savetest", &machine.board]);

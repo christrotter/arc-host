@@ -1,4 +1,4 @@
-//! The end of `layers.bin`: what the keycodes that the keyboard runs itself do, and the mod-taps and layer-taps with a
+//! The end of `layers.bin`, and the file `keycodes` from firmware 6.0: what the keycodes that the keyboard runs itself do, and the mod-taps and layer-taps with a
 //! hold mode of their own. The format is in the firmware's `layers-overlay.md`.
 
 use std::collections::BTreeMap;
@@ -43,9 +43,10 @@ pub struct Keycodes {
     pub hold_modes: BTreeMap<u16, u8>,
 }
 
-/// Only the entries that differ from the factory's at the same number are in it: the keyboard has the others.
-pub fn keycode_section(look: &Lookup, factory: &Lookup, problems: &mut Vec<Problem>) -> Vec<u8> {
-    let (ours, built_in) = (entries(look, problems), entries(factory, &mut Vec::new()));
+/// With a factory, only the entries that differ from its at the same number are in it: the keyboard has the others.
+pub fn keycode_section(look: &Lookup, factory: Option<&Lookup>, problems: &mut Vec<Problem>) -> Vec<u8> {
+    let ours = entries(look, problems);
+    let built_in = factory.map(|factory| entries(factory, &mut Vec::new())).unwrap_or_default();
     let given: Vec<_> = ours.iter().enumerate().filter(|(at, entry)| built_in.get(*at) != Some(entry)).collect();
     let modes = hold_modes(look, problems);
 

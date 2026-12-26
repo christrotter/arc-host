@@ -7,6 +7,8 @@ use wire::firmware::Field;
 use wire::other_half::{Left, Step};
 use wire::packet::Kind;
 
+use wire::packet::crc32;
+
 use crate::*;
 
 const IMAGE: &str = "fw-other.bin";

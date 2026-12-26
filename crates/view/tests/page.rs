@@ -38,6 +38,7 @@ impl Case {
             layout_id: 1,
             layers: device["keyboard"]["layers"].as_array().unwrap().iter().map(layer).collect(),
             keycodes: keycodes(&device["keyboard"]),
+            has_layer_files: false,
             pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]) }),
         };
         let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
@@ -614,6 +615,22 @@ fn leds_as_the_keyboard_works_them_out() {
         let is_dark = colour.is_none() && part == "L_R1_C3";
         assert_eq!(led["isBase"], json!(colour.is_none() && !is_dark), "{layer} {part}: {led}");
     }
+    // from firmware 6.0 on, every kind of layer is the same
+    case.board.has_layer_files = true;
+    for (part, colour, is_moving) in [
+        ("L_R1_C1", Some("#ff0000"), true),
+        ("L_R1_C3", None, false),
+        ("L_R1_C5", Some("#ffffff"), false),
+        ("L_RING", Some("#3737ff"), true),
+        ("R_RING", Some("#ffffff"), false),
+    ] {
+        for layer in ["_NAV", "Atlas"] {
+            let led = case.led(layer, part);
+            let shown = (&led["colour"], !led["moves"].is_null(), &led["moves"]["isStriped"] == true);
+            assert_eq!(shown, (&json!(colour), is_moving, false), "{layer} {part}: {led}");
+        }
+    }
+    case.board.has_layer_files = false;
 
     let fins = |layer: &str| case.page(layer, &Value::Null, &[])["fins"].take();
     assert_eq!(fins("_NAV")[0]["colour"], "#ffffff");

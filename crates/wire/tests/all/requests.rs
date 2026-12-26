@@ -91,7 +91,7 @@ fn every_request_is_the_old_hosts() {
     });
 
     theirs.same("layers info", [layers::ask_info(ID)], |r| {
-        let layers::Info { status, layout_id, layers, cells, live, last_live, from } = layers::read_info(&r[0]);
+        let layers::Info { status, layout_id, layers, cells, live, last_live, from, .. } = layers::read_info(&r[0]);
         assert_eq!(status, None, "there's no status 71");
         json!([71, layout_id, layers, cells, live, last_live, from])
     });

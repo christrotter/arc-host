@@ -112,7 +112,7 @@ fn a_backup_comes_back_as_changes() {
     assert_eq!(none(json!({"do": "restore"})), "it says no time and no folder");
     let folder = machine.folder.join("copies");
     let restore = || json!({"do": "restore", "folder": folder});
-    assert_eq!(none(restore()), "there's no layers.json, profiles.json or keyboard.json in there");
+    assert_eq!(none(restore()), "there's no setup.json, layers.json, profiles.json or keyboard.json in there");
     // the folder that the user has the copies in, or this keyboard's in there
     fs::create_dir_all(&folder).unwrap();
     machine.ok(json!({"do": "settings", "change": {"folder": folder}}));

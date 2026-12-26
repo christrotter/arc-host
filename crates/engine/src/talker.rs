@@ -6,10 +6,13 @@ use std::time::Instant;
 
 use wire::firmware::stripes;
 use wire::ident::Feature;
+use wire::layers::{LayerTaken, SetLayer, read_layer_answer};
+use wire::packet::Packet;
 use wire::push::{Taken, read_ack};
 use wire::signals::{Meeting, clock, heartbeat, inactive, meeting};
 
 use crate::desk::{Desk, Event, Level, Shared, Tag};
+use crate::keyboard::LAYER_FILES;
 use crate::line::{Line, seed};
 use crate::loaded::AppLayer;
 use crate::usb::Gone;
@@ -39,7 +42,25 @@ enum Next {
     Beat { is_active: bool, stuck: Option<&'static str>, stripes: bool },
     Clock,
     Meeting(Meeting),
-    Push(Arc<AppLayer>, Option<Instant>),
+    Push(Arc<AppLayer>, Place, Option<Instant>),
+}
+
+/// How a board takes an app layer.
+#[derive(Clone, Copy)]
+enum Place {
+    /// as a layer like any other: its number and the keyboard's layout id
+    Layer(u8, u32),
+    /// in the packets of the pedals, and of the keyboard before firmware 6.0
+    Push,
+}
+
+fn as_taken(layer: LayerTaken) -> Taken {
+    match layer {
+        LayerTaken::Yes => Taken::Applied,
+        LayerTaken::Waiting => Taken::Staged,
+        LayerTaken::Incomplete | LayerTaken::Busy => Taken::Incomplete,
+        LayerTaken::Unknown | LayerTaken::Refused | LayerTaken::OtherFirmware => Taken::Unsupported,
+    }
 }
 
 impl<'a> Talker<'a> {
@@ -73,7 +94,7 @@ impl<'a> Talker<'a> {
                     self.meeting = (state, (state.app != 0).then(|| Instant::now() + 2 * self.shared.timing.heartbeat));
                     self.line.send(&meeting(state))
                 }
-                Next::Push(app_layer, since) => self.push(app_layer, since),
+                Next::Push(app_layer, place, since) => self.push(app_layer, place, since),
             };
             if done == Err(Gone) {
                 return;
@@ -81,10 +102,18 @@ impl<'a> Talker<'a> {
         }
     }
 
-    /// The app layer that the board should have. `None` if that isn't known yet, or if it's fine as it is.
-    fn wanted(&self, desk: &Desk) -> Option<Arc<AppLayer>> {
+    /// The app layer that the board should have, and how. `None` if that isn't known yet, or if it's fine as it is.
+    fn wanted(&self, desk: &Desk) -> Option<(Arc<AppLayer>, Place)> {
         let none = Arc::default();
         let seat = desk.seats.iter().find(|seat| seat.key == self.key)?;
+        let has_layer_files = seat.ident.as_ref().is_some_and(|ident| ident.feature(Feature::Layers) >= LAYER_FILES);
+        let place = match seat.is_keyboard() && has_layer_files {
+            true => {
+                let board = &seat.loaded.as_ref()?.board;
+                Place::Layer(board.app_place()?, board.layout_id)
+            }
+            false => Place::Push,
+        };
         let wanted = match () {
             // it would stay on without a computer
             () if desk.is_closing => self.has.is_some().then_some(none)?,
@@ -93,7 +122,7 @@ impl<'a> Talker<'a> {
             () if seat.is_keyboard() && seat.loaded.is_none() => return None,
             () => desk.app_layer.clone()?,
         };
-        (self.has.as_ref() != Some(&wanted)).then_some(wanted)
+        (self.has.as_ref() != Some(&wanted)).then_some((wanted, place))
     }
 
     fn next(&mut self) -> Option<Next> {
@@ -109,13 +138,13 @@ impl<'a> Talker<'a> {
             let (is_keyboard, is_known) = (seat.is_keyboard(), seat.ident.is_some() && seat.id().is_some());
             let mut until = now + self.shared.timing.check;
             if is_known && !seat.is_too_old() {
-                if let Some(wanted) = self.wanted(&desk) {
+                if let Some((wanted, place)) = self.wanted(&desk) {
                     match &self.refused {
                         Some((refused, again)) if *refused == wanted && !again.is_some_and(|again| now >= again) => {
                             until = until.min(again.unwrap_or(until));
                         }
                         // the first one isn't due to an app switch
-                        _ => return Some(Next::Push(wanted, desk.since.filter(|_| self.has.is_some()))),
+                        _ => return Some(Next::Push(wanted, place, desk.since.filter(|_| self.has.is_some()))),
                     }
                 }
                 if is_closing {
@@ -193,17 +222,27 @@ impl<'a> Talker<'a> {
         Ok(())
     }
 
-    fn push(&mut self, app_layer: Arc<AppLayer>, since: Option<Instant>) -> Result<(), Gone> {
+    fn push(&mut self, app_layer: Arc<AppLayer>, place: Place, since: Option<Instant>) -> Result<(), Gone> {
         let timing = &self.shared.timing;
         let mut taken = None;
         for again in 0..PUSHES {
             self.number = self.number.wrapping_add(1);
             let (number, is_first) = (self.number, self.has.is_none() && again == 0);
             let wait = if is_first { timing.first_push_answer } else { timing.push_answer };
-            let packets = app_layer.push.packets(number);
-            taken = self.line.ask(&packets, wait, move |reply| read_ack(reply, number))?;
+            taken = match place {
+                Place::Push => {
+                    let packets = app_layer.push.packets(number);
+                    self.line.ask(&packets, wait, move |reply| read_ack(reply, number))?
+                }
+                Place::Layer(layer, layout_id) => {
+                    // the thread for files has the odd numbers
+                    let set = SetLayer { number: (number as u8) << 1, layer, cells: &app_layer.cells };
+                    let read = move |reply: &Packet| read_layer_answer(reply, number);
+                    self.line.ask(&set.packets(layout_id, number), wait, read)?.map(as_taken)
+                }
+            };
             // something newer to show doesn't wait for the rest of the tries
-            let is_newer = || self.wanted(&self.shared.desk()).is_some_and(|wanted| wanted != app_layer);
+            let is_newer = || self.wanted(&self.shared.desk()).is_some_and(|(wanted, _)| wanted != app_layer);
             if !matches!(taken, None | Some(Taken::Incomplete)) || is_newer() {
                 break;
             }

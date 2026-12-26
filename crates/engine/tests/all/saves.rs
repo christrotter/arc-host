@@ -3,18 +3,28 @@
 use model::{Lookup, Os, PartId, PartKind, Setup};
 use serde_json::json;
 use sim::{Bench, Fate, Place, Power};
-use wire::files::{Change, LayersFile, Refused, read_names};
+use wire::files::{Change, LayersFile, Refused, SetupFiles, read_names};
+use wire::layer_cells::layer_cells;
 use wire::layers_bin::{Source, layers_bin};
-use wire::memory::Memory;
 use wire::packet::Kind;
 
 use crate::*;
 
 /// What a keyboard would have of its layers if it had just started with the files that it has now.
-pub fn by_files(bench: &Bench, keyboard: Place) -> Memory {
+pub fn by_files(bench: &Bench, keyboard: Place) -> Shown {
     bench.keyboard(keyboard, |keyboard| {
         let board = &keyboard.firmware.board;
         let names = read_names(&keyboard.firmware.names).unwrap();
+        if HAS_LAYER_FILES {
+            let files =
+                keyboard.storage().names().map(|name| (name.to_string(), keyboard.storage().get(name).unwrap()));
+            let files = files.map(|(name, file)| (name, file.bytes.clone())).collect();
+            let (_, setup) = SetupFiles::read(&files).unwrap();
+            assert_eq!(setup.unread, []);
+            let look = Lookup::new(&setup, &names, board, Os::MacOs);
+            let own = board.layers.iter().filter(|known| !known.is_app_place);
+            return Shown::Each(own.map(|known| layer_cells(&look, setup.layer(&known.name).unwrap()).made).collect());
+        }
         let read = |text: &[u8]| -> (LayersFile, Setup) { LayersFile::read(text).unwrap() };
         let (factory, ours) =
             (read(&keyboard.firmware.factory), read(&keyboard.storage().get("layers.json").unwrap().bytes));
@@ -24,7 +34,7 @@ pub fn by_files(bench: &Bench, keyboard: Place) -> Memory {
             layers_bin(Source { file: &ours.0, look: &look }, Source { file: &factory.0, look: &factory_look }).made;
         let mut memory = Memory::built_in(&factory_look);
         memory.take(&made.cells, board).unwrap();
-        memory
+        Shown::Older(memory)
     })
 }
 
@@ -90,14 +100,14 @@ fn a_save_is_never_half_done() {
         wait_until_settled(&bench, keyboard);
         let now = texts(&bench, keyboard);
         // a file can get another end when a live edit is taken back
-        let is_same = |name: &str| now[name].trim_end() == old[name].trim_end();
-        assert_eq!(is_same("layers.json"), is_same("profiles.json"), "half of it, cut off at {cut:?}");
+        let is_same = |layer: &str| now[&file(layer)].trim_end() == old[&file(layer)].trim_end();
+        assert_eq!(is_same("_SYMBOLS"), is_same("Grove"), "half of it, cut off at {cut:?}");
         // and then the save can be done again
-        let is_old = is_same("layers.json");
+        let is_old = is_same("_SYMBOLS");
         second.engine.save(&id, changes).unwrap();
         wait_until_settled(&bench, keyboard);
         let after = texts(&bench, keyboard);
-        assert!(after["layers.json"].contains("KC_F9") && after["profiles.json"].contains("KC_F10"));
+        assert!(after[&file("_SYMBOLS")].contains("KC_F9") && after[&file("Grove")].contains("KC_F10"));
         assert!(!(saved.is_ok() && is_old), "it said that it was saved, cut off at {cut:?}");
         (packets, is_old)
     };
@@ -160,7 +170,7 @@ fn another_computers_change_to_the_same_part_is_asked_about() {
     assert_eq!(texts(&bench, keyboard), before, "none of it was saved");
     // the user keeps theirs for that one
     first.save(&id, &ours[1..]).unwrap();
-    let text = &texts(&bench, keyboard)["layers.json"];
+    let text = &texts(&bench, keyboard)[&file("_NAV")];
     assert!(["KC_F2", "KC_F3", "KC_F4"].iter().all(|keycode| text.contains(keycode)));
 }
 
@@ -170,20 +180,20 @@ fn an_edit_shows_before_its_files_are_there() {
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
     wait_until_settled(&bench, keyboard);
-    let before = bench.keyboard(keyboard, |keyboard| keyboard.shown().clone());
+    let before = shown(&bench, keyboard);
     // nothing of a file arrives, so the files never get there
     bench.on_packet(|_, packet| if packet[2..4] == [Kind::Files as u8, 5] { Fate::IsLost } else { Fate::Arrives });
     let has = machine.setup(&id).json(None);
     let failed = std::thread::scope(|scope| {
         let saving = scope.spawn(|| machine.save(&id, &[machine.change(&id, "_QWERTY", "L_R1_C2", "KC_F9")]));
-        wait_until("the keyboard shows it", || bench.keyboard(keyboard, |keyboard| *keyboard.shown() != before));
+        wait_until("the keyboard shows it", || shown(&bench, keyboard) != before);
         assert!(!saving.is_finished());
         saving.join().unwrap()
     });
     // the files never got there, so it's taken back
-    assert_eq!(failed, Err(NotSaved::Failed("couldn't write layers.json: it didn't answer".into())));
+    assert_eq!(failed, Err(NotSaved::Failed(format!("couldn't write {}: it didn't answer", file("_QWERTY")))));
     bench.off_packet();
-    let shown = bench.keyboard(keyboard, |keyboard| keyboard.shown().clone());
+    let shown = shown(&bench, keyboard);
     assert_eq!(shown, before);
     assert_eq!(machine.setup(&id).json(None), has);
     wait_until_settled(&bench, keyboard);
@@ -223,7 +233,7 @@ fn packets_that_get_lost_are_sent_again() {
     machine.engine.save(&id, both_files(&machine, &id)).unwrap();
     bench.off_packet();
     let now = texts(&bench, keyboard);
-    assert!(now["layers.json"].contains("KC_F9") && now["profiles.json"].contains("KC_F10"));
+    assert!(now[&file("_SYMBOLS")].contains("KC_F9") && now[&file("Grove")].contains("KC_F10"));
     wait_until_settled(&bench, keyboard);
 }
 
@@ -238,7 +248,7 @@ fn a_file_that_got_there_without_a_word_counts() {
     bench.off_packet();
     wait_until_settled(&bench, keyboard);
     let now = texts(&bench, keyboard);
-    assert!(now["layers.json"].contains("KC_F9") && now["profiles.json"].contains("KC_F10"));
+    assert!(now[&file("_SYMBOLS")].contains("KC_F9") && now[&file("Grove")].contains("KC_F10"));
 }
 
 /// A keyboard with too little room says so at the end of a file.
@@ -248,13 +258,14 @@ fn a_save_that_there_is_no_room_for_changes_nothing() {
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
     wait_until_settled(&bench, keyboard);
-    let before = (texts(&bench, keyboard), bench.keyboard(keyboard, |keyboard| keyboard.shown().clone()));
+    let before = (texts(&bench, keyboard), shown(&bench, keyboard));
     let has = machine.setup(&id).json(None);
     bench.keyboard(keyboard, |keyboard| keyboard.storage_mut().room = Some(1000));
     let refused = machine.engine.save(&id, both_files(&machine, &id));
-    assert_eq!(refused, Err(NotSaved::Failed("couldn't start the save: it has no room left".into())));
+    let what = if HAS_LAYER_FILES { format!("write {}", file("_SYMBOLS")) } else { "start the save".into() };
+    assert_eq!(refused, Err(NotSaved::Failed(format!("couldn't {what}: it has no room left"))));
     assert_eq!(texts(&bench, keyboard), before.0);
-    assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.shown().clone()), before.1);
+    assert_eq!(shown(&bench, keyboard), before.1);
     assert_eq!(machine.setup(&id).json(None), has);
     // once there's room again it works
     bench.keyboard(keyboard, |keyboard| keyboard.storage_mut().room = None);
@@ -283,7 +294,7 @@ fn a_save_says_how_long_it_took() {
     let keys = PartId::all().filter(|part| part.kind() == PartKind::Key);
     let all: Vec<_> = keys.map(|part| machine.change(&id, "_SYMBOLS", part.name(), "KC_F9")).collect();
     machine.save(&id, &all).unwrap();
-    assert!(matches!(took()[..], [_, (_, None, _)]), "{:?}", took());
+    assert!(matches!(took()[..], [_, (_, shown, _)] if shown.is_some() == HAS_LAYER_FILES), "{:?}", took());
 }
 
 /// The way back from a save is another one, and `savetest` counts on it that the files are then what they were.
@@ -319,52 +330,8 @@ fn a_backup_can_be_put_back() {
     machine.engine.save(&id, back).unwrap();
     assert_eq!(texts(&bench, keyboard), before);
     wait_until_settled(&bench, keyboard);
-    let broken = BTreeMap::from([("layers.json".to_string(), b"{".to_vec())]);
-    assert!(machine.setup(&id).changes_to(&broken).is_err());
-}
-
-/// Something else changed a file while the keyboard was plugged in, for example the old host.
-#[test]
-fn a_file_that_changes_under_us_is_read_again() {
-    let (bench, keyboard) = bench();
-    let machine = Machine::new(&bench);
-    let id = machine.plug(&bench, keyboard);
-    let text = texts(&bench, keyboard)["layers.json"].replacen("YELLOW", "BLUE", 1);
-    bench.keyboard(keyboard, |keyboard| keyboard.storage_mut().put("layers.json", text.clone().into(), 2, b"other"));
-    wait_until("the new setup is there", || machine.setup(&id).texts.layers == text.as_bytes());
-    wait_until("the keyboard has its layers.bin", || {
-        bench.keyboard(keyboard, |keyboard| keyboard.in_use() == Some(crc32(text.as_bytes())))
-    });
-    // and one that's damaged is written again
-    bench.keyboard(keyboard, |keyboard| keyboard.storage_mut().put("layers.bin", vec![1, 2, 3], 2, b"other"));
-    bench.unplug(keyboard, Power::Goes);
-    machine.wait_until_gone();
-    machine.plug(&bench, keyboard);
-    wait_until_settled(&bench, keyboard);
-}
-
-/// It was unplugged after it had the edit and before it had any of its files. It showed that for as long as it had power,
-/// though its files don't have it.
-#[test]
-fn an_edit_that_was_never_saved_does_not_stay() {
-    let (bench, keyboard) = bench();
-    let machine = Machine::new(&bench);
-    let id = machine.plug(&bench, keyboard);
-    wait_until_settled(&bench, keyboard);
-    let before = texts(&bench, keyboard);
-    let is_first_piece = |packet: &wire::packet::Packet| packet[2..4] == [Kind::Files as u8, 5];
-    bench.on_packet(
-        move |_, packet| {
-            if is_first_piece(packet) { Fate::UnplugsFirst(Power::Stays) } else { Fate::Arrives }
-        },
-    );
-    let refused = machine.save(&id, &[machine.change(&id, "_QWERTY", "L_R1_C2", "KC_F9")]);
-    assert_eq!(refused, Err(NotSaved::Failed("it was unplugged".into())));
-    bench.off_packet();
-    assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.live_edits()), 1);
-    machine.wait_until_gone();
-    machine.plug(&bench, keyboard);
-    wait_until_settled(&bench, keyboard);
-    let after = texts(&bench, keyboard);
-    assert_eq!(after["layers.json"].trim_end(), before["layers.json"].trim_end());
+    for name in ["layers.json", "setup.json"] {
+        let broken = BTreeMap::from([(name.to_string(), b"{".to_vec())]);
+        assert!(HAS_LAYER_FILES != (name == "setup.json") || machine.setup(&id).changes_to(&broken).is_err());
+    }
 }

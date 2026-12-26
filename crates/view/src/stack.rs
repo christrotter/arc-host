@@ -2,8 +2,8 @@
 
 use model::{Animation, Effect, Hs, Layer, LayerField, Lookup, PartField, PartId, PartKind, PartValue, Target, When};
 use serde::Serialize;
-use wire::gaps::takes_any_colour;
-use wire::numbers::{Field, LedNumber, Number};
+use wire::gaps::shows_any_colour;
+use wire::numbers::{Field, LedNumber, Number, as_colour};
 
 use crate::words::hex;
 
@@ -74,7 +74,7 @@ impl<'a> Stack<'a> {
     /// The first layer that says something about a led.
     fn first_led(&self, part: PartId, field: PartField) -> Option<(usize, LedNumber)> {
         (0..self.layers.len()).find_map(|at| {
-            let any = takes_any_colour(self.layers[at].when.is_app(), part.kind());
+            let any = shows_any_colour(self.look.board, &self.layers[at].when, part.kind());
             match self.number(at, Field::Of(part, field))? {
                 Number::Led(LedNumber::Unset) => None,
                 Number::Led(LedNumber::Colour(Hs(h, s))) if !any => Some((at, LedNumber::read([h, s]))),
@@ -106,7 +106,10 @@ impl<'a> Stack<'a> {
             return Some((from, animation, false));
         }
         (0..from).find_map(|at| {
-            let alone = self.layers[at].when.is_app().then(|| self.animation(at, part)).flatten();
+            // the pedals and older firmware play it from an app layer only
+            let is_any = part.kind() != PartKind::Pedal && self.look.board.has_layer_files;
+            let is_alone = is_any || self.layers[at].when.is_app();
+            let alone = is_alone.then(|| self.animation(at, part)).flatten();
             let own = || Some((at, self.own_animation(at, Target::Leds)?, true));
             alone.map(|animation| (at, animation, false)).or_else(own)
         })
@@ -146,8 +149,12 @@ impl<'a> Stack<'a> {
             PartKind::Encoder => (0..self.layers.len()).find_map(|at| Some((at, self.animation(at, part)?, false))),
             PartKind::Key | PartKind::Pedal => found.and_then(|(from, _)| self.animation_over(part, from)),
         };
-        if let Some((at, animation, wave)) = animation {
-            led.moves = moves(&animation, hs, wave);
+        if let Some((at, mut animation, wave)) = animation {
+            // white is a colour like any other from firmware 6.0 on
+            let is_white = self.look.board.has_layer_files && part.kind() != PartKind::Pedal;
+            let real = |hs: Hs| if is_white { as_colour(hs) } else { hs };
+            animation.colour = animation.colour.map(real);
+            led.moves = moves(&animation, hs.map(real), wave);
             led.animated_by = Some(at);
         }
         led
@@ -180,7 +187,7 @@ impl<'a> Stack<'a> {
 }
 
 /// An animation on a led of this colour, as the firmware's `led_anim_rgb` has it. White, which is how the keyboard says
-/// base effect, stays as it is but for a rainbow.
+/// base effect, stays as it is but for a rainbow. (From firmware 6.0 on, white has other numbers.)
 pub fn moves(animation: &Animation, led: Option<Hs>, wave: bool) -> Option<Moves> {
     let Animation { effect, period, depth, colour, colour2, stagger } = *animation;
     let Hs(hue, saturation) = colour.or(led).unwrap_or(Hs(0, 0));

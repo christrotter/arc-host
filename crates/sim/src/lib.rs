@@ -9,6 +9,7 @@ pub mod made_up;
 mod overlay;
 mod pedals;
 mod storage;
+mod whole_layers;
 
 use std::collections::BTreeMap;
 use std::time::Duration;

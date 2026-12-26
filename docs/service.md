@@ -36,11 +36,32 @@ The design is in `plan.md`, "Saving". What a save does:
 5. If the keyboard's own settings changed, they're written last, and the keyboard starts again to go by them. It can't type for a few seconds then.
 6. If that fails, the old files are put back and the edit is taken back.
 
+The steps are the same for every firmware but for 3, 4 and 6, which are for firmware before 6.0. The notes here are about that too. The next section has what 6.0 does instead.
+
 - **A save that needs both setup files leaves a note on the keyboard,** `arc-save.json`, until it's done. If the cable is pulled in between, the next computer finds the note and puts the old `layers.json` back.
 - **The note doesn't have the keyboard's own settings.** A cable that's pulled in the moment between the files and those (about 10 ms) leaves the files saved and the settings as they were. The app then still lists them as unsaved.
 - **An edit whose files never came is taken back,** a minute after the next computer sees it.
 - **Every 5 s the service checks** that the keyboard has what it should, and uses it.
 - **The computer keeps copies of the files,** so it doesn't read them each time. It uses one only if the keyboard says that it has exactly that file.
+
+### Firmware 6.0
+
+It has a file for each layer, whatever turns the layer on, and `setup`, which lists the ones that count (`layer-files.md` in the firmware). The code is `crates/engine/src/whole_layers.rs`.
+
+- **A save sends the layers that changed, whole, and they show at once.** Then it writes their files, and `setup` last. A save that's cut off anywhere leaves the old setup, so there's no note and nothing to undo.
+- **If the named keycodes get other numbers,** nothing is sent ahead. The keyboard changes to all of it once `setup` is there.
+- **An app switch is the same packets,** with `_APP` as the layer.
+- **Putting right:** the keyboard gives a checksum for each layer. One that isn't what its file says is sent again, without a save.
+- **`LAYERS_RESET` on the keyboard** puts its own layers back as they were made. App layers stay, as they do with Reset in the app.
+- **The first time a keyboard has 6.0** the files are made from `layers.json` and `profiles.json`. Those stay as they are and aren't written any more, so older firmware brings back the setup of that day.
+- **A backup has one file, `setup.json`,** with all of it. A backup from before 6.0 can still be restored.
+
+What a person notices:
+
+- An animation on a led plays whatever layer the led's colour comes from.
+- A layer of the keyboard's own can have everything that an app layer can, and the other way round, but for what's in `GAPS`.
+- `WHITE` is white. A key that showed the base effect because of that name still does, and says so in the app.
+- Holding the second thumb key while plugging in leaves out app layers too.
 
 ### The computer
 
@@ -54,7 +75,7 @@ The design is in `plan.md`, "Saving". What a save does:
 
 ## What it can't prevent
 
-Both come from the firmware, and the old host has them too.
+Both come from the firmware, and the old host has them too. The second is only there before firmware 6.0.
 
 - **The other half gets a save's files about half a minute later.** If the cable moves to that half sooner, the older setup is there.
 - **A power cut between `layers.json` and `layers.bin`,** within the same second, starts the keyboard with its built-in layers. The next computer with the service puts that right.

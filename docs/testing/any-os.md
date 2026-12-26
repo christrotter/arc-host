@@ -31,7 +31,7 @@ Don't post the logs in public: they have your keyboard's serial and the names of
   arc settings folder none
   ```
 
-  `ls` shows `layers.json`, and `profiles.json` if you have layers for apps. If it shows nothing, wait a few seconds and run it again before the last line. To put your setup back at any time: `arc restore SERIAL ~/arc-before/FOLDER`, with the name of the folder in there.
+  `ls` shows `setup.json`. If your keyboard has firmware before 6.0, it shows `layers.json` instead, and `profiles.json` if you have layers for apps. If it shows nothing, wait a few seconds and run it again before the last line. To put your setup back at any time: `arc restore SERIAL ~/arc-before/FOLDER`, with the name of the folder in there.
 
 ## Not tried on a real keyboard yet: do these first
 
@@ -70,6 +70,20 @@ Save after each one with "Save to the keyboard". It's done when the bottom left 
 - [ ] **A22. Switch quickly.** Go back and forth between the two apps ten times, fast. The keyboard ends on the right layer.
 - [ ] **A33. Copy a layer.** Open "The layer's settings" on any layer, click "Copy it for another app…" at the end and pick an app. The new layer has the same keys and colours. Save, and it's on while that app is in front.
 - [ ] **A23. Remove it.** Open "The layer's settings" on that layer, click "Remove this layer" and save. The app has no layer of its own any more.
+
+## Firmware 6.0
+
+Only if the line that starts with `keyboard` in `arc status` has 6.0.0 or later. Do these first, right after the keyboard got it.
+
+- [ ] **A60. Everything looks and works as before.** Go through your layers on the keyboard, and hold each layer key in turn. The colours on both halves, and what the keys do, are as they were before the new firmware. Only this may differ: a led that has an animation, but gets its colour from the layer below, now moves.
+- [ ] **A61. Without Arc Host.** Quit Arc Host, unplug the keyboard and plug it in. After about 5 seconds your own keys and colours are there. Open Arc Host again.
+- [ ] **A62. Pull the cable right after a save.** Change a key and a led on each half and save. As soon as the bottom left says "Everything is on the keyboard", pull the cable out, and plug it in again. All the changes are there.
+- [ ] **A63. A key that's held during a switch.** You need an app with a layer of its own, where one key does something else (A20). Hold that key, switch to the app with the mouse and let the key go. It did only what it did when you pressed it, and nothing keeps repeating. Press it again: now it does the app's.
+- [ ] **A64. White.** Give a key the colour white and save. The led is white, on the keyboard as in the window.
+- [ ] **A65. An animation on the colour from below.** On a layer that you get to with a key, pick a part whose colour is the layer below's, give it an animation and no colour, and save. While that layer is on, the led moves in the colour from below.
+- [ ] **A66. An app layer's encoder, off.** On an app's layer, set an encoder's led to off and save. While that app is in front it's dark, and otherwise as before.
+- [ ] **A67. Reset on the keyboard itself.** Only after A2, as it puts your own layers back as they were made. Give a key that you can spare the keycode `LAYERS_RESET` and save, then press it. With Arc Host open, wait until it says "Connected". The keyboard's own layers are as they were made, in the window and on the keyboard, and your layers for apps are still there. Then put your setup back with `arc restore`, as in A2.
+- [ ] **A68. Start with the layers it was made with.** Unplug the keyboard. On the half that the cable goes in, hold the second thumb key, the one after Backspace or Space, while you plug it in. It has the layers that it was made with, and no app's layer comes on. Unplug it and plug it in without holding anything: yours are back.
 
 ## Your own keycodes
 

@@ -5,6 +5,8 @@ use flash::{ByCable, PedalsBuild, Record, Remark};
 use sim::{DriveFate, OtherFoot, Pedals, Power};
 
 use crate::other_half::{build, fields};
+use wire::packet::crc32;
+
 use crate::*;
 
 const OLD: [u8; 3] = [5, 48, 1];
@@ -129,7 +131,7 @@ fn a_keyboard_gets_it_on_both_halves() {
 #[test]
 fn another_keyboard_isnt_touched() {
     let set = set();
-    let other = set.bench.add_keyboard(made_up::keyboard(2, times()));
+    let other = set.bench.add_keyboard(keyboard(2));
     let other_id = set.machine.plug(&set.bench, other);
     set.install().unwrap();
     assert_eq!(set.bench.keyboard(other, |keyboard| keyboard.firmware.version), OLD);
@@ -140,7 +142,7 @@ fn another_keyboard_isnt_touched() {
 #[test]
 fn another_ones_bootloader_isnt_touched() {
     let set = set();
-    let other = set.bench.add_keyboard(made_up::keyboard(2, times()));
+    let other = set.bench.add_keyboard(keyboard(2));
     set.machine.plug(&set.bench, other);
     set.bench.start_bootloader(other);
     set.install().unwrap();
@@ -151,7 +153,7 @@ fn another_ones_bootloader_isnt_touched() {
 #[test]
 fn a_bootloader_that_says_no_serial_is_known_by_its_port() {
     let set = set();
-    let other = set.bench.add_keyboard(made_up::keyboard(2, times()));
+    let other = set.bench.add_keyboard(keyboard(2));
     set.machine.plug(&set.bench, other);
     set.bench.hide_serials();
     set.bench.start_bootloader(other);

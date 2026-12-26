@@ -9,7 +9,7 @@ use wire::gaps::{GAPS, Of, gap};
 use wire::layers_bin::Source;
 use wire::numbers::{Field, Given, LedNumber, Number};
 
-use crate::made_up::{Files, board, colour, keycode, names, send, setup, when};
+use crate::made_up::{Files, board, colour, keycode, names, new_board, send, setup, when};
 
 /// What a part's field is tried with: every kind of thing that it can be.
 fn part_values(part: PartId, field: PartField) -> Vec<PartValue> {
@@ -123,7 +123,12 @@ fn value(field: Field, round: usize) -> Value {
 }
 
 fn every_field_on(name: &str) {
-    let (names, board, untouched) = (names(), board(), setup());
+    every_field_with(board(), name);
+    every_field_with(new_board(), name);
+}
+
+fn every_field_with(board: Board, name: &str) {
+    let (names, untouched) = (names(), setup());
     fn look<'a>(setup: &'a Setup, names: &'a Names, board: &'a Board) -> Lookup<'a> {
         Lookup::new(setup, names, board, Os::MacOs)
     }
@@ -177,7 +182,7 @@ fn every_field_on(name: &str) {
             assert!(stopped.contains(&problem.at), "{problem}");
         }
     }
-    let about_values = GAPS.iter().filter(|gap| gap.is_on(&when(name)) && !matches!(gap.of, Of::Other));
+    let about_values = GAPS.iter().filter(|gap| gap.is_on(&board, &when(name)) && !matches!(gap.of, Of::Other));
     assert_eq!(hit, about_values.map(|gap| gap.what).collect(), "a gap that nothing here runs into");
 }
 

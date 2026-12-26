@@ -16,12 +16,13 @@ mod store;
 mod talker;
 mod timing;
 pub mod usb;
+mod whole_layers;
 
 pub use desk::{Event, Host, Level, Limits, Stage, Status, Tag, Tags};
 pub use engine::Engine;
 pub use install::{Firmware, Installing, Order, Step, Stopped};
 pub use keyboard::{APPS, LAYERS, NotSaved, SETTINGS, Saved};
-pub use loaded::{LOCKS_OUT, Loaded, Texts};
+pub use loaded::{LOCKS_OUT, Loaded, Texts, WHOLE};
 pub use other_half::NotWritten;
 pub use store::{Backup, write_whole};
 pub use timing::Timing;

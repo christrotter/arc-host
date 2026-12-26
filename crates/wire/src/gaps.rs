@@ -1,10 +1,12 @@
-//! What today's firmware, or its files, can't do for a layer. The app says so next to the setting, and closing these is
-//! phase 7's work list.
+//! What the firmware can't do for a layer. The app says so next to the setting. Firmware 6.0 keeps and takes every layer
+//! in the same way, which closes most of them.
 
-use model::{Colour, Hs, Led, Lookup, PartId, PartKind, PartValue, When};
+use model::{Board, Colour, Hs, Led, Lookup, PartId, PartKind, PartValue, When};
 
 pub struct Gap {
     pub on: Layers,
+    /// which firmware has it
+    pub with: Firmware,
     /// what can't be done
     pub what: &'static str,
     pub why: &'static str,
@@ -32,6 +34,13 @@ pub enum Layers {
     Others,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Firmware {
+    Any,
+    /// before 6.0
+    Older,
+}
+
 const PLAIN_COLOUR: &str = "from an app layer, the keyboard takes any value here as a colour";
 pub const ITS_OWN_LAYERS: &str = "the keyboard's layers and their order are part of its firmware";
 
@@ -45,30 +54,35 @@ pub const MAX_LIVE_CELLS: usize = 64;
 pub const GAPS: &[Gap] = &[
     Gap {
         on: Layers::Apps,
+        with: Firmware::Older,
         what: "an encoder's leds off",
         why: PLAIN_COLOUR,
         of: Of::Stopped(|_, part, value| part.kind() == PartKind::Encoder && led(value) == Some(&Led::Off)),
     },
     Gap {
         on: Layers::Apps,
+        with: Firmware::Older,
         what: "an encoder's leds back to the template's colour",
         why: PLAIN_COLOUR,
         of: Of::Stopped(|_, part, value| part.kind() == PartKind::Encoder && led(value) == Some(&Led::Base)),
     },
     Gap {
         on: Layers::Apps,
+        with: Firmware::Any,
         what: "a pedal's led off",
         why: "from an app layer, the pedals take any value here as a colour",
         of: Of::Stopped(|_, part, value| part.kind() == PartKind::Pedal && led(value) == Some(&Led::Off)),
     },
     Gap {
         on: Layers::Every,
+        with: Firmware::Any,
         what: "a pedal's led showing the base effect",
         why: "the pedals have no value for it",
         of: Of::Stopped(|_, part, value| part.kind() == PartKind::Pedal && led(value) == Some(&Led::Base)),
     },
     Gap {
         on: Layers::Every,
+        with: Firmware::Any,
         what: "a text, a macro, a tap / hold or one of the keyboard's own keycodes on a pedal",
         why: "the pedals have firmware of their own, and only the keyboard's runs these",
         of: Of::Stopped(
@@ -77,30 +91,35 @@ pub const GAPS: &[Gap] = &[
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Older,
         what: "a name for what an encoder does",
         why: "layers.json has no field for it",
         of: Of::Stopped(|_, _, value| matches!(value, PartValue::Label(_))),
     },
     Gap {
         on: Layers::Apps,
+        with: Firmware::Older,
         what: "more than 8 different animations on a layer",
         why: "the keyboard has room for 8 from an app layer, where its other layers share 32",
         of: Of::Other,
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Any,
         what: "more than 8 different animations on the pedals",
         why: "the pedals have room for 8, for all of these layers together",
         of: Of::Other,
     },
     Gap {
         on: Layers::Apps,
+        with: Firmware::Older,
         what: "more than 255 settings on a layer",
         why: "a push counts them in one byte",
         of: Of::Other,
     },
     Gap {
         on: Layers::Every,
+        with: Firmware::Older,
         what: "WHITE or BLACK, by name, on a key, a dpad or a wing panel or in an animation",
         why: "their numbers are how the keyboard says base effect, so that shows instead. White as numbers works",
         of: Of::Changed(|look, part, value| {
@@ -109,30 +128,35 @@ pub const GAPS: &[Gap] = &[
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Older,
         what: "WHITE or BLACK, by name, on an encoder",
         why: "their numbers are how these layers say the template's colour, so that shows instead. White as numbers works",
         of: Of::Changed(|look, part, value| part.kind() == PartKind::Encoder && is_named_0_0(look, value)),
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Older,
         what: "an animation on a key, a dpad or a pedal whose colour is a lower layer's",
         why: "the boards play it only where its layer sets the colour too. From an app layer they play it either way",
         of: Of::Other,
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Any,
         what: "a colour of the user's on the lights between the pedals",
         why: "the pedals show the one that's built into their firmware, and nothing sends them another",
         of: Of::Other,
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Any,
         what: "adding, removing or moving a layer, or having an app turn it on",
         why: ITS_OWN_LAYERS,
         of: Of::Other,
     },
     Gap {
         on: Layers::Others,
+        with: Firmware::Older,
         what: "showing more than 64 changed cells before the files are saved",
         why: "a live edit has room for 64; a bigger save shows once its files are on the keyboard",
         of: Of::Other,
@@ -150,7 +174,13 @@ fn is_named_0_0(look: &Lookup, value: &PartValue) -> bool {
     matches!(led(value), Some(Led::Colour(name @ Colour::Named(_))) if look.colour(name) == Ok(Hs(0, 0)))
 }
 
-/// Whether every number but "the layer below's" is a colour on this part's leds, and none is off or the base effect.
+/// Whether a led of this part shows a colour as it is, whatever its numbers are.
+pub fn shows_any_colour(board: &Board, when: &When, part: PartKind) -> bool {
+    board.has_layer_files && part != PartKind::Pedal || takes_any_colour(when.is_app(), part)
+}
+
+/// Before 6.0: whether every number but "the layer below's" is a colour on this part's leds, and none is off or the base
+/// effect.
 pub fn takes_any_colour(is_app: bool, part: PartKind) -> bool {
     match part {
         PartKind::Key | PartKind::Panel => false,
@@ -160,18 +190,20 @@ pub fn takes_any_colour(is_app: bool, part: PartKind) -> bool {
 }
 
 impl Gap {
-    pub fn is_on(&self, when: &When) -> bool {
-        match self.on {
-            Layers::Every => true,
-            Layers::Apps => when.is_app(),
-            Layers::Others => !when.is_app(),
-        }
+    pub fn is_on(&self, board: &Board, when: &When) -> bool {
+        let is_its_firmware = self.with == Firmware::Any || !board.has_layer_files;
+        is_its_firmware
+            && match self.on {
+                Layers::Every => true,
+                Layers::Apps => when.is_app(),
+                Layers::Others => !when.is_app(),
+            }
     }
 }
 
 /// What keeps a layer from having this value, if something does.
 pub fn gap(look: &Lookup, when: &When, part: PartId, value: &PartValue) -> Option<&'static Gap> {
-    GAPS.iter().filter(|gap| gap.is_on(when)).find(|gap| match gap.of {
+    GAPS.iter().filter(|gap| gap.is_on(look.board, when)).find(|gap| match gap.of {
         Of::Stopped(values) | Of::Changed(values) => values(look, part, value),
         Of::Other => false,
     })

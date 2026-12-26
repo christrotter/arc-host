@@ -10,6 +10,8 @@ use model::{Board, Lookup, Names, Os, Setup};
 use wire::files::LayersFile;
 use wire::firmware::Field;
 use wire::ident::Product;
+use wire::layer_cells::{Cells, layer_cells};
+use wire::layer_files::{KEYCODES, RESET, SETUP};
 use wire::memory::Memory;
 use wire::packet::{Kind, Packet, crc32};
 use wire::push::Push;
@@ -17,6 +19,7 @@ use wire::signals::{Copy, LayerLook, Meeting, OnOff, Palette, Signal, Telemetry}
 
 use crate::overlay::{Files, Overlay};
 use crate::storage::{Desk, NO_STORAGE, Storage};
+use crate::whole_layers::WholeLayers;
 use crate::{Times, from_board, is_from_host};
 
 /// What a pretend keyboard's firmware was built with.
@@ -129,6 +132,8 @@ struct Running {
     /// the last file request and its reply
     answered: Option<([u8; 5], Packet)>,
     overlay: Overlay,
+    /// with firmware 6.0, in place of the overlay and the app layer
+    whole: Option<WholeLayers>,
     app_layer: Push,
     /// one that's coming in: its number, how many entries it has, and those that came
     coming: Option<(u16, u8, Vec<Packet>)>,
@@ -156,6 +161,9 @@ struct Running {
     printed: VecDeque<u8>,
 }
 
+/// The first version with a file for each layer.
+const LAYER_FILES: [u8; 3] = [6, 0, 0];
+
 /// The copy to the other half.
 struct OtherHalf {
     state: Copy,
@@ -164,6 +172,16 @@ struct OtherHalf {
     until: Option<Instant>,
     /// what the other half has in use: the crc of the `layers.json` that its file was made from
     has: Option<u32>,
+}
+
+/// The reply to a layer's NAME, from its seventh byte on.
+fn layer_name(board: &Board, number: u8) -> Vec<u8> {
+    let mut out = vec![number, board.layers.len() as u8];
+    if let Some(layer) = board.layers.get(number as usize) {
+        out.extend([u8::from(layer.is_app_place), 0]);
+        out.extend(layer.name.as_bytes());
+    }
+    out
 }
 
 fn factory_setup(firmware: &Firmware) -> (LayersFile, Setup, Names) {
@@ -255,7 +273,17 @@ impl Keyboard {
         self.on.as_ref().is_some_and(|on| on.starts_bootloader.is_some_and(|at| now >= at))
     }
 
-    /// Its own layers as it shows them, with the live edits.
+    /// Its layers as it shows them, with firmware 6.0.
+    pub fn cells(&self) -> Vec<Cells> {
+        let whole = self.running().whole.as_ref().expect("its firmware is older");
+        (0..self.firmware.board.layers.len() as u8).map(|layer| whole.cells(layer).clone()).collect()
+    }
+
+    pub fn has_layer_files(&self) -> bool {
+        self.firmware.version >= LAYER_FILES
+    }
+
+    /// Its own layers as it shows them, with the live edits. With firmware before 6.0.
     pub fn shown(&self) -> &Memory {
         &self.running().overlay.shown
     }
@@ -264,9 +292,17 @@ impl Keyboard {
         self.running().overlay.live_edits()
     }
 
-    /// The crc of the `layers.json` that its `layers.bin` in use was made from.
+    /// The crc of the `layers.json` that its `layers.bin` in use was made from, or of the `setup` in use.
     pub fn in_use(&self) -> Option<u32> {
-        self.running().overlay.in_use
+        let running = self.running();
+        running.whole.as_ref().map_or(running.overlay.in_use, WholeLayers::in_use)
+    }
+
+    /// Somebody resets its layers on its own screen.
+    pub fn reset_layers(&mut self) {
+        self.storage_mut().put(RESET, vec![], 0, b"firmware");
+        self.load_layers();
+        self.settle();
     }
 
     pub fn app_layer(&self) -> &Push {
@@ -331,14 +367,22 @@ impl Keyboard {
         if self.on.is_some() {
             return;
         }
+        self.firmware.board.has_layer_files = self.has_layer_files();
         let (_, setup, names) = factory_setup(&self.firmware);
-        let overlay = Overlay::new(&Lookup::new(&setup, &names, &self.firmware.board, Os::MacOs));
+        let board = &self.firmware.board;
+        let look = Lookup::new(&setup, &names, board, Os::MacOs);
+        let overlay = Overlay::new(&look);
+        // the app layers' place is empty until the computer fills it
+        let own = |name: &String| setup.layer(name).map(|layer| layer_cells(&look, layer).made).unwrap_or_default();
+        let template = || board.layers.iter().map(|known| own(&known.name)).collect();
+        let whole = self.has_layer_files().then(|| WholeLayers::new(template()));
         self.on = Some(Running {
             since: now,
             is_mounted: false,
             files: Desk::default(),
             answered: None,
             overlay,
+            whole,
             app_layer: Push::default(),
             coming: None,
             waiting: None,
@@ -453,6 +497,9 @@ impl Keyboard {
     /// Reads the layers again, after a mount or a change to a file.
     fn load_layers(&mut self) {
         let storage = &self.halves[self.cable].storage;
+        if let Some(whole) = &mut self.on.as_mut().expect("it has power").whole {
+            return whole.load(storage, &self.firmware.board);
+        }
         let files = Files {
             layers_bin: storage.get("layers.bin").map(|file| file.bytes.as_slice()),
             layers: storage.get("layers.json").map(|file| file.crc),
@@ -484,7 +531,9 @@ impl Keyboard {
                 storage.put(name, bytes.clone(), 0, b"firmware");
             }
         }
-        self.seed();
+        if !self.has_layer_files() {
+            self.seed();
+        }
         self.load_layers();
     }
 
@@ -524,6 +573,17 @@ impl Keyboard {
     fn settle(&mut self) {
         let running = self.on.as_mut().expect("it has power");
         if running.is_key_down {
+            return;
+        }
+        if let Some(whole) = &mut running.whole {
+            if whole.settle(&self.firmware.board) {
+                let place = self.firmware.board.app_place().expect("it has a place for app layers");
+                match whole.cells(place).is_empty() {
+                    true => _ = running.layers.remove(&place),
+                    false => _ = running.layers.insert(place),
+                }
+                self.print_layers();
+            }
             return;
         }
         running.overlay.settle(&self.firmware.board);
@@ -588,10 +648,14 @@ impl Keyboard {
             _ if kind(Kind::Ident) && packet[3] == 1 && is_from_host(packet) => {
                 // its features' versions, as 5.48 has them
                 const FEATURES: [u8; 20] = [8, 1, 2, 13, 2, 1, 3, 1, 1, 1, 1, 1, 1, 1, 0, 3, 1, 1, 1, 1];
+                let mut features = FEATURES;
+                if running.whole.is_some() {
+                    (features[0], features[1], features[3]) = (0, 2, 14);
+                }
                 put(6, &[1]);
                 put(7, &self.firmware.version);
                 put(10, &[1 | u8::from(self.cable == 0) << 1, FEATURES.len() as u8]);
-                put(12, &FEATURES);
+                put(12, &features);
                 return vec![reply];
             }
             _ if kind(Kind::Firmware) && packet[3] == 0x0B => {
@@ -601,7 +665,8 @@ impl Keyboard {
                 return vec![reply];
             }
             _ if kind(Kind::Firmware) => return self.firmware_packet(packet, reply, now),
-            _ if kind(Kind::Profile) => return self.app_layer_packet(packet),
+            _ if kind(Kind::Layers) && running.whole.is_some() => return self.whole_layers_packet(packet, reply),
+            _ if kind(Kind::Profile) && running.whole.is_none() => return self.app_layer_packet(packet),
             _ if kind(Kind::Layers) => {
                 let board = &self.firmware.board;
                 match packet[3] {
@@ -609,13 +674,7 @@ impl Keyboard {
                         put(6, &[1]);
                         put(7, &running.overlay.info(board));
                     }
-                    2 => {
-                        put(6, &[packet[6], board.layers.len() as u8]);
-                        if let Some(layer) = board.layers.get(packet[6] as usize) {
-                            put(8, &[u8::from(layer.is_app_place)]);
-                            put(10, layer.name.as_bytes());
-                        }
-                    }
+                    2 => put(6, &layer_name(board, packet[6])),
                     3 => put(6, &[running.overlay.begin(packet, board), packet[6]]),
                     4 => {
                         running.overlay.entries(packet);
@@ -637,6 +696,33 @@ impl Keyboard {
             }
         }
         vec![]
+    }
+
+    /// As its `layers_run.c`.
+    fn whole_layers_packet(&mut self, packet: &Packet, mut reply: Packet) -> Vec<Packet> {
+        let running = self.on.as_mut().expect("it has power");
+        let whole = running.whole.as_mut().expect("it has them");
+        let board = &self.firmware.board;
+        let answer = match packet[3] {
+            1 => whole.info(board),
+            2 => layer_name(board, packet[6]),
+            6 => return vec![crate::keycode(Product::Keyboard, packet, &board.keycodes)],
+            7 => whole.state(packet[6]),
+            8 => vec![whole.begin(packet, board), packet[6]],
+            9 => {
+                whole.take_cells(packet);
+                return vec![];
+            }
+            10 => vec![whole.done(packet, board), packet[6]],
+            _ => return vec![],
+        };
+        reply[6..6 + answer.len()].copy_from_slice(&answer);
+        self.settle();
+        if packet[3] == 10 && reply[6] == 1 {
+            let whole = self.running().whole.as_ref().expect("it has them");
+            reply[6] = u8::from(whole.is_waiting(packet[6]));
+        }
+        vec![reply]
     }
 
     /// As its `firmware.c`.
@@ -842,10 +928,18 @@ impl Keyboard {
         if let Some(name) = changed {
             running.copy.due = Some(now);
             running.copy.state = Copy::Unknown;
-            if name == "layers.json" && storage.get(&name).is_none() {
+            let is_older = running.whole.is_none();
+            let counts = match &running.whole {
+                Some(whole) => {
+                    [SETUP, RESET].contains(&&*name)
+                        || whole.is_damaged() && (name.starts_with("l-") || name == KEYCODES)
+                }
+                None => matches!(name.as_str(), "layers.json" | "layers.bin"),
+            };
+            if is_older && name == "layers.json" && storage.get(&name).is_none() {
                 self.seed();
             }
-            if matches!(name.as_str(), "layers.json" | "layers.bin") {
+            if counts {
                 self.load_layers();
                 self.settle();
             }

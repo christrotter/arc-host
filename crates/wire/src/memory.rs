@@ -28,6 +28,19 @@ fn is_animated(place: &Place) -> bool {
     matches!(place[1], ANIMATION | TABLE | LAYER_ANIMATION | TURN)
 }
 
+/// Whether a keycode starts the bootloader or leads to the layer that has a key for it.
+pub(crate) fn leads_out(keycode: u16, board: &Board) -> bool {
+    let layer = match keycode {
+        BOOTLOADER => return true,
+        0x4000..=0x4FFF => keycode >> 8 & 0xF, // LT
+        0x5000..=0x51FF => keycode >> 5 & 0xF, // LM
+        // TO, MO, TG, OSL and TT
+        0x5200..=0x523F | 0x5260..=0x529F | 0x52C0..=0x52DF => keycode & 0x1F,
+        _ => return false,
+    };
+    Some(layer) == board.layer(MANAGEMENT).map(u16::from)
+}
+
 impl Memory {
     /// Only what's built in, which is what the factory's `layers.json` says.
     pub fn built_in(factory: &Lookup) -> Memory {
@@ -62,21 +75,9 @@ impl Memory {
     /// Whether a key starts the bootloader or leads to the layer that has one for it. The keyboard refuses a file and a
     /// live edit that leave none.
     pub fn has_way_out(&self, board: &Board) -> bool {
-        let management = board.layer(MANAGEMENT).map(u16::from);
-        let leads_there = |keycode: u16| {
-            let layer = match keycode {
-                BOOTLOADER => return true,
-                0x4000..=0x4FFF => keycode >> 8 & 0xF, // LT
-                0x5000..=0x51FF => keycode >> 5 & 0xF, // LM
-                // TO, MO, TG, OSL and TT
-                0x5200..=0x523F | 0x5260..=0x529F | 0x52C0..=0x52DF => keycode & 0x1F,
-                _ => return false,
-            };
-            Some(layer) == management
-        };
         let is_ours = |layer: u8| board.app_place() != Some(layer);
         let mut keys = self.cells.iter().filter(|(place, _)| place[1] == KEY && is_ours(place[0]));
-        keys.any(|(_, value)| leads_there(u16::from_be_bytes(*value)))
+        keys.any(|(_, value)| leads_out(u16::from_be_bytes(*value), board))
     }
 
     /// The cells that make it the same as another.

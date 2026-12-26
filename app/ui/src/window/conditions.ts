@@ -1,6 +1,6 @@
 // How things are, in a few words, for wherever that's said.
 
-import type { State } from '../store.ts';
+import { type State, hasSeveral } from '../store.ts';
 import type { Board, Health } from '../types.ts';
 import { alone } from '../words.ts';
 
@@ -33,6 +33,10 @@ export function stateOf(board: Board | undefined, { service, status }: State): C
       return board.warning ? { words: alone(board.warning), kind: 'trouble' } : { words: 'Connected', kind: 'ready' };
   }
 }
+
+/** With two keyboards, whether it's the one in use. */
+export const useOf = (board: Board, state: State) =>
+  board.product !== 'keyboard' || !hasSeveral(state) ? '' : board.isActive ? ', in use' : ', not in use';
 
 /** `fine` is what there is to say when nothing's wrong with it. */
 export function healthOf({ state, why }: Health, fine: string): Condition {

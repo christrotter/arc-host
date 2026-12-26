@@ -113,6 +113,8 @@ On the Devices page, with "Keyboard" picked.
 - [ ] **A25. Quit with an unsaved change.** Change a key, quit Arc Host without saving and open it again. The change is still there as unsaved.
 - [ ] **A26. The other half.** Save a change and wait a minute. Move the cable to the keyboard's other half. The change is there too.
 - [ ] **A27. Two keyboards.** Plug in a second keyboard. On the Devices page both are listed. One says "in use" and the other "not in use". Click that one, then "Use this one": they change places.
+- [ ] **A58. Change the one that's not in use.** Only with two keyboards. On the Devices page, click the one that says "not in use". The bar at the top names it and says "not in use", and its settings, backups and demo are there. Move "Held after", then click "Save and restart …" at the bottom right, which has the start of its name. That keyboard starts again with the new value. The other one can type all the time, and still says "in use".
+- [ ] **A59. The layers of the one that's not in use.** After A58, go to the Keyboard page. The top still names the one that's not in use. Change a key there and save: the key does that on that keyboard, and not on the other. On the Devices page, click the one that says "in use": the Keyboard page has that one's layers again.
 - [ ] **A28. Two computers.** Save a change on one computer, then move the keyboard to a second one with Arc Host. The change is there.
 - [ ] **A29. The same key on two computers.** On the first, change a key and don't save. Move the keyboard to the second, set the same key to something else and save. Move it back and save on the first. The bottom left says "1 change needs a decision". Click it: "Keep mine" and "Use theirs" each do what they say.
 

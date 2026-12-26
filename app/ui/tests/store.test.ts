@@ -12,6 +12,8 @@ const editor = { sections: [{ tabs: [{ fields: [{ at: HERE }] }] }] };
 /** A core that knows one kind of edit: a letter that's put at the end. What's saved is on the keyboard. */
 class PretendService {
   keyboard = '';
+  /** what another one has that isn't in use */
+  spare = '';
   asked: Record<string, unknown>[] = [];
   looks = 0;
   newer: object | null = null;
@@ -31,7 +33,7 @@ class PretendService {
         await this.#held;
         const letters = request.changes as { letter: string }[];
         if (letters.some(({ letter }) => letter === '?')) throw new Failed({ error: 'it has a ?' });
-        this.keyboard += letters.map(({ letter }) => letter).join('');
+        this[request.board === 'K1' ? 'keyboard' : 'spare'] += letters.map(({ letter }) => letter).join('');
         return {};
       }
       await null;
@@ -460,4 +462,87 @@ test('an install and a build say how they go, and a new half has a page only whe
   assert.notEqual(deviceOf(store.get()), 'bare');
   service.heard({ event: 'settings', settings: { app: {}, folder: null, firmware: '/some/where' } });
   assert.equal(deviceOf(store.get()), 'bare');
+});
+
+const SPARE = { product: 'keyboard', id: 'K2', isActive: false, stage: 'ready', appLayer: null };
+
+test('a keyboard that is not in use can be changed and saved to', async () => {
+  const { service, store, text, type, kept } = await begin();
+  service.heard({ event: 'boards', ...service.status(SPARE) });
+  type('a');
+  await settled();
+  store.showDevice('K2');
+  await settled();
+  assert.deepEqual([store.get().board?.id, text(), store.isThere(), !!store.get().page?.editor], ['K2', '', true, true]);
+  type('b');
+  await settled();
+  // it stays on show on the other pages, whatever the service says meanwhile
+  store.openTab('keyboard');
+  service.heard({ event: 'boards', ...service.status({ ...SPARE, stage: 'restarting' }) });
+  service.heard({ event: 'boards', ...service.status(SPARE) });
+  await settled();
+  assert.deepEqual([store.get().board?.id, text()], ['K2', 'b']);
+  store.save();
+  await settled();
+  assert.deepEqual([service.keyboard, service.spare, text()], ['', 'b', '']);
+  // Undo is its own too
+  store.showDevice('K1');
+  await settled();
+  assert.deepEqual([store.get().board?.id, text(), kept.all.size], ['K1', 'a', 1]);
+  store.undo();
+  await settled();
+  assert.deepEqual([store.get().board?.id, text(), store.get().canUndo], ['K1', '', false]);
+});
+
+test('an edit goes to the keyboard that it was made on, also if another one is on show by then', async () => {
+  const { service, store, text, type, kept } = await begin();
+  service.heard({ event: 'boards', ...service.status(SPARE) });
+  store.openTab('devices');
+  type('a');
+  type('b');
+  store.showDevice('K2');
+  type('c');
+  await settled();
+  assert.equal(text(), 'c');
+  assert.match(kept.all.get('edits K1')!, /"a".*"b"/);
+  store.showDevice('K1');
+  await settled();
+  assert.equal(text(), 'ab');
+
+  // and a save that's asked for, or still running
+  service.hold();
+  store.save();
+  store.showDevice('K2');
+  await settled();
+  type('d');
+  await settled();
+  service.letGo!();
+  await settled();
+  assert.deepEqual([service.keyboard, service.spare, text(), store.get().isSaving], ['ab', '', 'cd', false]);
+  store.undo();
+  store.showDevice('K1');
+  await settled();
+  assert.equal(text(), '');
+  store.showDevice('K2');
+  await settled();
+  assert.equal(text(), 'c');
+});
+
+test('the one in use is on show again once the other is unplugged, and stays while the user goes on with it', async () => {
+  const { service, store } = await begin();
+  const on = () => store.get().board?.id;
+  const plug = async (...more: object[]) => {
+    service.heard({ event: 'boards', ...service.status(...more) });
+    await settled();
+  };
+  await plug(SPARE);
+  store.showDevice('K2');
+  await plug();
+  assert.equal(on(), 'K1');
+  await plug(SPARE);
+  assert.equal(on(), 'K2', 'its page is still open');
+  store.openTab('keyboard');
+  await plug();
+  await plug(SPARE);
+  assert.equal(on(), 'K1');
 });

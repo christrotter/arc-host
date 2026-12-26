@@ -106,6 +106,35 @@ fn another_keyboard_doesnt_take_over_while_one_restarts() {
     assert!(!machine.logged().contains(&"no keyboard is in use now".into()));
 }
 
+/// Its settings, its layers and its app layers are the user's to change, whichever one they type on.
+#[test]
+fn a_keyboard_that_isnt_in_use_can_be_saved_to() {
+    let bench = Bench::default();
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let machine = Machine::new(&bench);
+    let first = machine.plug(&bench, one);
+    let second = machine.plug(&bench, two);
+    for place in [one, two] {
+        wait_until_settled(&bench, place);
+    }
+    let before = texts(&bench, one);
+    let all = [
+        machine.change(&second, "_NAV", "R_R1_C4", "KC_F9"),
+        machine.change(&second, "Grove", "R_R1_C4", "KC_F10"),
+        setting(&machine, &second, "oneShot", json!(900)),
+    ];
+    assert!(machine.save(&second, &all).unwrap().restarts);
+    wait_until("it has started again", || uses(&bench, two, "oneshot_timeout") == 901u16.to_le_bytes());
+    machine.wait_for(&bench, two);
+    wait_until_settled(&bench, two);
+    let now = texts(&bench, two);
+    assert!(now["layers.json"].contains("KC_F9") && now["profiles.json"].contains("KC_F10"));
+    assert_eq!(texts(&bench, one), before, "the one in use has what it had");
+    assert_eq!(uses(&bench, one, "oneshot_timeout"), [0, 0]);
+    let is_active = |id: &str| machine.status(id).unwrap().is_active;
+    assert!(is_active(&first) && !is_active(&second), "and it's still the one in use");
+}
+
 /// On its own screen, for one, and there it counts at once.
 #[test]
 fn a_setting_can_change_elsewhere() {

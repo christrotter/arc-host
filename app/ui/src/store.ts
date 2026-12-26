@@ -42,6 +42,7 @@ export interface State {
   /** whether the service answers */
   service: 'unknown' | 'here' | 'gone';
   status: Status | null;
+  /** the keyboard on show, which gets the edits. It doesn't have to be the one in use */
   board: Board | null;
   tab: TabName;
   layer: string;
@@ -79,6 +80,8 @@ export interface State {
 type Job = Wanted | { act: () => void };
 
 interface Wanted {
+  /** the keyboard that it's for: another one can be on show before its turn comes */
+  board: Board | null;
   edit: Edit;
   stroke: string | null;
   /** hears why it can't be done, or null once it is */
@@ -102,6 +105,17 @@ export function boardsOf({ status, board }: State): Board[] {
   const isMissing = !!board && !all.some(({ id }) => id === board.id);
   const placeOf = (one: Board) => `${one.product === 'keyboard' ? 0 : 1} ${one.serial}`;
   return [...(isMissing ? [board] : []), ...all].sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
+}
+
+const keyboardsOf = (all: Board[]) => all.filter(({ product }) => product === 'keyboard');
+
+/** Whether it has to be said which keyboard something's about. */
+export const hasSeveral = (state: State) => keyboardsOf(boardsOf(state)).length > 1;
+
+/** With two keyboards it takes more than the word. */
+export function titleOf(board: Board, state: State): string {
+  if (board.product === 'pedals') return 'Pedals';
+  return hasSeveral(state) ? `Keyboard ${keyOf(board).slice(0, 8)}` : 'Keyboard';
 }
 
 /** Whether a pedal is in its bootloader and nothing will come of it. An install that runs or has failed has its own words. */
@@ -128,6 +142,10 @@ export class Store {
   };
   #listeners = new Set<() => void>();
   #desks = new Map<string, Desk>();
+  /** the keyboard that the user picked to be on show, by its id. Without one it's the one in use */
+  #chosen: string | null = null;
+  /** the keyboard that a save runs for */
+  #saving: string | null = null;
   #shell: Shell;
   #keep: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   #jobs: Job[] = [];
@@ -217,10 +235,10 @@ export class Store {
         this.#set({ told: this.#state.told + 1 });
         if (this.#about) this.#about.isStale = true;
         // a save's own comes just before its answer, which says more
-        if (heard.board === this.#state.board?.id && !this.#state.isSaving) this.#refresh();
+        if (heard.board === this.#state.board?.id && heard.board !== this.#saving) this.#refresh();
         return;
       case 'moved':
-        if (heard.board === this.#state.board?.id) this.#set({ progress: Number(heard.done) / Number(heard.of) });
+        if (heard.board === this.#saving) this.#set({ progress: Number(heard.done) / Number(heard.of) });
         return;
       case 'pushed': {
         const boards = status.boards.map((one) => (one.id === heard.board ? { ...one, appLayer: heard.layer as string } : one));
@@ -232,8 +250,7 @@ export class Store {
 
   #useStatus(status: Status) {
     const before = this.#state.board;
-    const keyboards = status.boards.filter((board) => board.product === 'keyboard' && board.id);
-    const board = keyboards.find((one) => one.isActive) ?? keyboards.find((one) => one.id === before?.id) ?? keyboards[0] ?? null;
+    const board = this.#boardOn(status, this.#where());
     // one that's unplugged stays on show
     if (!board) {
       this.#set({ status, trouble: this.#state.page ? null : this.#state.trouble });
@@ -241,12 +258,33 @@ export class Store {
     }
     const isOther = board.id !== before?.id;
     const opened = this.#opened();
-    this.#set({ status, board, ...(isOther && { page: null, open: null, about: null }) });
-    if (isOther) this.#showSteps();
+    this.#set({ status, board });
+    if (isOther) this.#turnTo(board);
     // it's read by now, or another one, or the pedals have come, which know other keycodes, or gone while they were on show
     const isRead = board.stage === 'ready' && before?.stage !== 'ready';
     if (isOther || isRead || !this.#state.page || this.#opened() !== opened) this.#refresh();
     if (this.#about) this.#about.isStale = true;
+  }
+
+  /**
+   * The keyboard on show: the one whose page it is, then the one that the user picked before, then the one in use. One
+   * that's unplugged comes back on show only if its page is still open, not under somebody who has gone on with another.
+   */
+  #boardOn(status: Status, { tab, device }: Where): Board | null {
+    const keyboards = keyboardsOf(status.boards).filter(({ id }) => id);
+    const its = (id: string | null | undefined) => (id ? keyboards.find((one) => one.id === id) : undefined);
+    const paged = tab === 'devices' ? its(device) : undefined;
+    const before = this.#state.board?.id;
+    const chosen = before === this.#chosen ? its(before) : undefined;
+    return paged ?? chosen ?? keyboards.find((one) => one.isActive) ?? its(before) ?? keyboards[0] ?? null;
+  }
+
+  /** Puts another keyboard on show, with its own edits. */
+  #turnTo(board: Board) {
+    this.#about = null;
+    this.#stroke = null;
+    this.#set({ board, page: null, open: null, about: null, wrong: null, trouble: null });
+    this.#showSteps();
   }
 
   /** Whether a keyboard is there that can be saved to. */
@@ -255,8 +293,7 @@ export class Store {
     return service === 'here' && !!status?.boards.some((one) => one.id === board?.id && one.stage === 'ready');
   };
 
-  #desk(): Desk {
-    const id = this.#state.board?.id ?? '';
+  #desk(id = this.#state.board?.id ?? ''): Desk {
     let desk = this.#desks.get(id);
     if (!desk) {
       desk = { now: this.#kept(id) ?? { changes: [], saved: [] }, undo: [], redo: [] };
@@ -275,10 +312,10 @@ export class Store {
     }
   }
 
-  #showSteps() {
-    const { now, undo, redo } = this.#desk();
-    this.#set({ canUndo: undo.length > 0, canRedo: redo.length > 0 });
-    const name = `edits ${this.#state.board?.id}`;
+  #showSteps(id = this.#state.board?.id ?? '') {
+    const { now, undo, redo } = this.#desk(id);
+    if (id === this.#state.board?.id) this.#set({ canUndo: undo.length > 0, canRedo: redo.length > 0 });
+    const name = `edits ${id}`;
     if (now.changes.length > 0) this.#keep?.setItem(name, JSON.stringify(now));
     else this.#keep?.removeItem(name);
   }
@@ -306,6 +343,13 @@ export class Store {
     const { page } = this.#state;
     const isOther = next.tab !== before.tab || next.device !== before.device;
     this.#set({ ...next, open: null, wrong: null, ...(isOther && page && { page: { ...page, editor: null } }) });
+    const { status, board } = this.#state;
+    const paged = next.tab === 'devices' && status?.boards.find((one) => one.product === 'keyboard' && one.id === next.device);
+    if (paged) {
+      // whoever goes back to the one in use goes on with whichever that is
+      this.#chosen = paged.isActive ? null : paged.id;
+      if (paged.id !== board?.id) this.#turnTo(paged);
+    }
     this.#refresh();
   }
 
@@ -341,56 +385,62 @@ export class Store {
   edit = (edit: Edit, stroke: string | null = null) => {
     const last = this.#jobs.at(-1);
     // only the last of a slider's is worth asking for
-    if (last && 'edit' in last && stroke && last.stroke === stroke) last.edit = edit;
-    else this.#jobs.push({ edit, stroke });
+    const { board } = this.#state;
+    if (last && 'edit' in last && stroke && last.stroke === stroke && last.board?.id === board?.id) last.edit = edit;
+    else this.#jobs.push({ board, edit, stroke });
     void this.#run();
   };
 
   /** Does an edit, and says why it can't be done, or null once it is. */
   tryEdit = (edit: Edit) =>
     new Promise<string | null>((done) => {
-      this.#jobs.push({ edit, stroke: null, done });
+      this.#jobs.push({ board: this.#state.board, edit, stroke: null, done });
       void this.#run();
     });
 
   /** Ends the step that Undo takes back at once. */
   endStroke = () => this.#then(() => (this.#stroke = null));
 
-  /** Does something once the edits before it are in. */
-  #then(act: () => void) {
-    this.#jobs.push({ act });
+  /** Does something once the edits before it are in, to the keyboard that's on show now. */
+  #then(act: (id: string) => void) {
+    const id = this.#state.board?.id ?? '';
+    this.#jobs.push({ act: () => act(id) });
     void this.#run();
   }
 
-  undo = () => this.#then(() => this.#step('undo', 'redo'));
-  redo = () => this.#then(() => this.#step('redo', 'undo'));
+  undo = () => this.#then((id) => this.#step(id, 'undo', 'redo'));
+  redo = () => this.#then((id) => this.#step(id, 'redo', 'undo'));
 
   /** It shows what the step was made on, or nobody would see what it did. */
-  #step(from: 'undo' | 'redo', to: 'undo' | 'redo') {
-    const desk = this.#desk();
+  #step(id: string, from: 'undo' | 'redo', to: 'undo' | 'redo') {
+    const desk = this.#desk(id);
     const step = desk[from].pop();
     if (!step) return;
     desk[to].push(step);
     const where = from === 'undo' ? step.from : step.to;
     // one that was made in the list of changes, over some other page, has nothing there to look at
-    if (EDITED.includes(where.tab)) this.#go(where);
-    this.#use(desk, from === 'undo' ? step.before : step.after);
+    if (EDITED.includes(where.tab) && id === this.#state.board?.id) {
+      // the page of devices can have been left at another keyboard's
+      const isOthers = where.device !== id && keyboardsOf(this.#state.status?.boards ?? []).some((one) => one.id === where.device);
+      this.#go(isOthers ? { ...where, device: id } : where);
+    }
+    this.#use(id, from === 'undo' ? step.before : step.after);
   }
 
   discard = () =>
-    this.#then(() => {
-      const desk = this.#desk();
+    this.#then((id) => {
+      const desk = this.#desk(id);
       if (desk.now.changes.length === 0) return;
       const none = { changes: [], saved: [] };
       this.#keepStep(desk, none, this.#where());
-      this.#use(desk, none);
+      this.#use(id, none);
     });
 
-  #use(desk: Desk, edits: Edits) {
-    desk.now = edits;
+  #use(id: string, edits: Edits) {
+    this.#desk(id).now = edits;
     this.#stroke = null;
     this.#isStale = true;
-    this.#showSteps();
+    this.#showSteps(id);
   }
 
   #keepStep(desk: Desk, after: Edits, to: Where) {
@@ -417,13 +467,13 @@ export class Store {
   };
 
   /** Puts the edits on the keyboard. More can be made meanwhile. */
-  save = () => this.#then(() => void this.#save());
+  save = () => this.#then((id) => void this.#save(id));
 
-  async #save() {
-    const board = this.#state.board?.id;
-    const desk = this.#desk();
+  async #save(board: string) {
+    const desk = this.#desk(board);
     const saved = desk.now.changes;
     if (!board || this.#state.isSaving || saved.length === 0) return;
+    this.#saving = board;
     this.#set({ isSaving: true, progress: 0, notice: null });
     let trouble: string | null = null;
     try {
@@ -439,7 +489,12 @@ export class Store {
         this.#stroke = null;
       }
       this.#isStale = true;
-      this.#set({ isSaving: false, notice: trouble === null ? null : { text: `Not saved: ${trouble}`, isBad: true } });
+      this.#saving = null;
+      // another one can be on show by now
+      const its = this.#state.board?.id === board ? undefined : boardsOf(this.#state).find(({ id }) => id === board);
+      const what = its ? `${titleOf(its, this.#state)} isn’t saved` : 'Not saved';
+      this.#set({ isSaving: false, notice: trouble === null ? null : { text: `${what}: ${trouble}`, isBad: true } });
+      this.#showSteps(board);
     });
   }
 
@@ -470,7 +525,8 @@ export class Store {
   }
 
   async #look(wanted: Wanted | null) {
-    const { board, service, isSaving } = this.#state;
+    const { service } = this.#state;
+    const board = wanted ? wanted.board : this.#state.board;
     const open = this.#opened();
     if (!board?.id || service !== 'here') {
       const why = 'Nothing can be changed while the service isn’t running.';
@@ -479,8 +535,9 @@ export class Store {
       return;
     }
     const where = this.#where();
-    const desk = this.#desk();
+    const desk = this.#desk(board.id);
     const { changes, saved } = desk.now;
+    const isSaving = this.#saving === board.id;
     const { edit, stroke = null } = wanted ?? {};
     // a layer or a keycode that gets a name is the one to show from then on
     const at = edit?.at as At | undefined;
@@ -508,17 +565,18 @@ export class Store {
       } else {
         this.#set({ page: share(this.#state.page, page), trouble: null, ...there, ...(edit && { wrong: null }) });
       }
-      this.#showSteps();
+      this.#showSteps(board.id);
       wanted?.done?.(null);
       if (open || where.tab === 'keycodes') void this.#askAbout();
     } catch (why) {
       const text = why instanceof Failed ? why.message : String(why);
-      if (!edit) return this.#set({ trouble: text });
+      const isOnShow = this.#state.board?.id === board.id;
+      if (!edit) return isOnShow ? this.#set({ trouble: text }) : void (this.#isStale = true);
       if (wanted?.done) return wanted.done(text);
       // next to what it was for, if that's on show
       const at = JSON.stringify(edit.at);
       const fields = this.#state.page?.editor?.sections.flatMap(({ tabs }) => tabs).flatMap((tab) => tab.fields);
-      if (fields?.some((field) => JSON.stringify(field.at) === at)) this.#set({ wrong: { at, why: text } });
+      if (isOnShow && fields?.some((field) => JSON.stringify(field.at) === at)) this.#set({ wrong: { at, why: text } });
       else this.tell(text);
     }
   }
@@ -527,14 +585,17 @@ export class Store {
     const board = this.#state.board?.id;
     if (!board || this.#isAskingAbout || (this.#about?.board === board && !this.#about.isStale)) return;
     this.#isAskingAbout = true;
-    this.#about = { board, isStale: false };
+    const asked = (this.#about = { board, isStale: false });
     try {
-      const { changes, saved } = this.#desk().now;
-      this.#set({ about: await this.#shell.ask<About>({ do: 'about', board, changes, saved }) });
+      const { changes, saved } = this.#desk(board).now;
+      const about = await this.#shell.ask<About>({ do: 'about', board, changes, saved });
+      if (this.#about === asked) this.#set({ about });
     } catch {
-      this.#about = null;
+      if (this.#about === asked) this.#about = null;
     }
     this.#isAskingAbout = false;
+    // another keyboard has come on show meanwhile, and nobody has asked about that one
+    if (this.#state.board?.id !== board && (this.#opened() || this.#state.tab === 'keycodes')) void this.#askAbout();
   }
 
   // ---- what's set for this computer

@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button, Popover, names } from '../controls.tsx';
+import { hasSeveral, keyOf } from '../store.ts';
 import type { At, Look } from '../types.ts';
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -24,6 +25,8 @@ export function Foot() {
   const isThere = store.isThere();
   const why = !isThere ? 'The keyboard isn’t there' : refused.length > 0 ? 'Not before the decision' : undefined;
   const restarts = !!page?.restarts;
+  /** which one, if there are two */
+  const which = state.board && hasSeveral(state) ? keyOf(state.board).slice(0, 8) : null;
   return (
     <footer className="foot">
       {edits.length > 0 ? (
@@ -31,7 +34,7 @@ export function Foot() {
           {(close) => <Edits page={page!} onGo={(at) => (close(), store.goTo(at))} />}
         </Menu>
       ) : (
-        <span className="notice">{page && 'Everything is on the keyboard'}</span>
+        <span className="notice">{page && `Everything is on ${which ?? 'the keyboard'}`}</span>
       )}
       {problems.length > 0 && (
         <Menu title="What doesn’t work" label={count(problems.length, 'problem')} className="bad">
@@ -51,7 +54,7 @@ export function Foot() {
         look="main-one" disabled={edits.length === 0 || isSaving || !!why} onClick={store.save}
         title={why ?? (restarts ? '⌘S. The keyboard can’t type for a few seconds then' : '⌘S')}
       >
-        {isSaving ? 'Saving…' : restarts ? 'Save and restart it' : 'Save to the keyboard'}
+        {isSaving ? 'Saving…' : restarts ? `Save and restart ${which ?? 'it'}` : `Save to ${which ?? 'the keyboard'}`}
       </Button>
     </footer>
   );

@@ -5,22 +5,14 @@ import { useState } from 'react';
 import { useAnswer, useHere, useStore } from '../context.ts';
 import { Button, names } from '../controls.tsx';
 import { Reset, Sections } from '../editor/Fields.tsx';
-import { boardsOf, deviceOf, isPedalStuck, keyOf, type State } from '../store.ts';
+import { boardsOf, deviceOf, hasSeveral, isPedalStuck, keyOf, titleOf, type State } from '../store.ts';
 import type { At, Backup, Board, Editor, Template as Made } from '../types.ts';
 import { alone } from '../words.ts';
-import { bareOf, stateOf, wledOf } from './conditions.ts';
+import { bareOf, stateOf, useOf, wledOf } from './conditions.ts';
 import { Builder, Firmware, Installing, NewTemplate } from './Firmware.tsx';
 import { NewHalf } from './NewHalf.tsx';
 import { Block, Page } from './Page.tsx';
 import { Item, Side } from './Side.tsx';
-
-const keyboardsOf = (all: Board[]) => all.filter(({ product }) => product === 'keyboard');
-
-/** With two keyboards it takes more than the word. */
-function titleOf(board: Board, all: Board[]) {
-  if (board.product === 'pedals') return 'Pedals';
-  return keyboardsOf(all).length > 1 ? `Keyboard ${keyOf(board).slice(0, 8)}` : 'Keyboard';
-}
 
 /** One that has been unplugged is still on show, with what it said last. */
 const isThere = (board: Board, { status }: State) => !!status?.boards.includes(board);
@@ -39,11 +31,10 @@ export function DeviceList() {
     <Side label="Devices" on={typeof on === 'string' ? on : keyOf(on)}>
       {all.map((board) => {
         const { words, kind } = conditionOf(board, state);
-        // one of them has the layers and gets the edits
-        const use = keyboardsOf(all).length < 2 || board.product !== 'keyboard' ? '' : board.isActive ? ', in use' : ', not in use';
+        const use = useOf(board, state);
         return (
           <Item
-            key={keyOf(board)} id={keyOf(board)} title={titleOf(board, all)} words={words + use} isOn={board === on}
+            key={keyOf(board)} id={keyOf(board)} title={titleOf(board, state)} words={words + use} isOn={board === on}
             picture={<Dot kind={kind} />} onShow={() => store.showDevice(keyOf(board))}
           />
         );
@@ -99,16 +90,20 @@ function BoardPage({ board }: { board: Board }) {
   const { page } = state;
   const isKeyboard = board.product === 'keyboard';
   const isOnShow = board.id !== null && board.id === state.board?.id;
+  const isSpare = isKeyboard && hasSeveral(state) && isThere(board, state) && !board.isActive;
   const canAsk = isOnShow && state.service === 'here';
   const pick = () => shell.ask({ do: 'pick', board: board.id }).catch((why: Error) => store.tell(why.message));
   return (
     <Page
-      title={titleOf(board, boardsOf(state))} state={conditionOf(board, state)}
-      more={isKeyboard && !isOnShow && board.id && <Button onClick={pick}>Use this one</Button>}
+      title={titleOf(board, state)} state={conditionOf(board, state)}
+      more={isSpare && board.id && <Button onClick={pick}>Use this one</Button>}
     >
       <Installing board={board} />
-      {isKeyboard && !isOnShow && (
-        <p className="note">Another keyboard is in use. This one’s layers, settings and backups are here once it’s this one.</p>
+      {isSpare && (
+        <p className="note">
+          Another keyboard is in use, so this one gets no app layers. You can still change and save everything on it. The Keyboard and
+          Keycodes pages show this one now.
+        </p>
       )}
       {!isKeyboard && (
         <p className="note">What each pedal does, and its led, is on the Keyboard page with every layer. There’s nothing to set for the pedals as a whole.</p>
@@ -257,13 +252,15 @@ function Demo({ board }: { board: Board }) {
 
 function Wled() {
   const state = useStore();
-  const { page } = state;
+  const { page, board } = state;
+  const isSpare = !!board && hasSeveral(state) && !board.isActive;
   return (
     <Page title="WLED" state={wledOf(state)}>
       <Installing board={null} />
       {state.service === 'here' && page?.editor && (
-        <Block title="Where it is" words="The keyboard keeps this, so every computer finds it">
+        <Block title="Where it is" words={`${board && hasSeveral(state) ? titleOf(board, state) : 'The keyboard'} keeps this, so every computer finds it`}>
           <Sections editor={page.editor} />
+          {isSpare && <p className="note">That keyboard isn’t in use. The strip goes by the one that is.</p>}
         </Block>
       )}
       <p className="note">

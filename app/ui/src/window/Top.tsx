@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button, Segments, names } from '../controls.tsx';
-import type { TabName } from '../store.ts';
-import { stateOf } from './conditions.ts';
+import { type TabName, hasSeveral, keyOf } from '../store.ts';
+import { stateOf, useOf } from './conditions.ts';
 
 /** The window's pages: ⌘1 is the first. */
 export const TABS: { value: TabName; title: string }[] = [
@@ -19,8 +19,14 @@ export function Top() {
   const state = useStore();
   const { status, board, service, tab, update } = state;
   const { shell, store } = useHere();
-  const { words, kind } = stateOf(status?.boards.find(({ id }) => id === board?.id), state);
-  useEffect(() => void shell.state(words, kind), [shell, words, kind]);
+  const now = stateOf(status?.boards.find(({ id }) => id === board?.id), state);
+  const { kind } = now;
+  // nobody should change one keyboard and think that it's the other
+  const words = board && hasSeveral(state) ? `${keyOf(board).slice(0, 8)}${useOf(board, state)}: ${now.words}` : now.words;
+  // the menu bar's icon is about the one that the user types on
+  const inUse = status?.boards.find((one) => one.product === 'keyboard' && one.isActive);
+  const tray = inUse ? stateOf(inUse, state) : now;
+  useEffect(() => void shell.state(tray.words, tray.kind), [shell, tray.words, tray.kind]);
   return (
     <header className="top" data-tauri-drag-region>
       <span className="grow" data-tauri-drag-region>

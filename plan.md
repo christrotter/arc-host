@@ -250,7 +250,7 @@ Left:
 
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
-- Once the old host is gone from both Macs, take out what's there only for it: `grep -rni "old host" crates/*/src` finds it.
+- Uninstall the old app from both Macs. Then the service needn't look whether it runs (`service/src/old_host.rs`).
 
 **Done when** both Macs run it, the second-Mac saving test passes, and the old app is uninstalled from both. **The user** installs on both.
 
@@ -277,7 +277,7 @@ State:
 | Keyboard firmware 6.0.0 | built and tested on this Mac, not on a board. `layer-files.md` ends with what to check on one |
 | The pedals' firmware 2.0.0 | the same. Its checks are at the end of `layers-on-pedals.md` |
 | Arc Host with these and with older firmware | built, and tested on pretend boards with new and old firmware in every combination. Not on a board |
-| What's there only for the old host | to do |
+| What's there only for the old host | looked at, and it stays for now. The rules for its files are also how firmware 5.50 gets the same bytes as before, which is the way back. They go together with that firmware (`docs/core.md`, the end). The look whether the old app runs goes once its login item is gone from both Macs |
 | The four extras | to do |
 
 What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".

@@ -431,7 +431,7 @@ pub fn write_matches(matches: &[Match]) -> Value {
 }
 
 /// Writes values for the app as they are, or for one of the files in words that the old host understands there, as it
-/// reads both until phase 6. Its reader of `layers.json`'s leds and animations knows the firmware's colour names.
+/// could read both. That stays for as long as firmware before 6.0 is supported. Its reader of `layers.json`'s leds and animations knows the firmware's colour names.
 /// Everywhere else it only knows QMK's, and in `profiles.json` it doesn't know the firmware's keycode names or a
 /// layer's.
 pub struct Writer<'a> {

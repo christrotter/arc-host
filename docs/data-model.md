@@ -169,7 +169,7 @@ classDiagram
 
 - **`_APP` in `layers.json`** (`"host": true`) isn't a layer in the model. It marks the app layers' place in the stack, and its label and colour are kept with the setup.
 - **How "the layer below's" was written stays in the file's own document,** not in the model: a transparent cell or a missing part. So do fields that this version doesn't know. See "Rules" in `core.md`.
-- **A colour or keycode can go by any name on any layer.** The firmware's names count first, then QMK's. Until phase 6 a name that the old host doesn't know in that file is written as its numbers.
+- **A colour or keycode can go by any name on any layer.** The firmware's names count first, then QMK's. In the files of firmware before 6.0, a name that the old host doesn't know there is written as its numbers.
 - **Not in the setup, because it's worked out from it:** `layers.bin`, the profile packets and what the pedals get.
 - **Only read:** `layers-factory.json` (the template Reset uses) and `layer-names.json`.
 

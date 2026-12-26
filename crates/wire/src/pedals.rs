@@ -57,7 +57,7 @@ pub fn block(Source { file, look }: Source) -> Built<Vec<u8>> {
             }
         }
         // To the pedals, a layer that isn't in it is the same as one with nothing set: the layer below's, or on the
-        // bottom layer what's compiled into them. Until phase 6 a layer is in it when the file has rows for it, as in the
+        // bottom layer what's compiled into them. A layer is in it when the file has rows for it, as in the
         // old host's block: a computer with that and one with this would keep replacing each other's if they differed
         let sets_some = |field| Number::of(look, layer, field).is_ok_and(|number| number != Number::unset(field));
         let is_in_it = ["pedalKeys", "pedalLeds"].iter().any(|rows| file.has(&known.name, rows))

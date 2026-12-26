@@ -101,4 +101,4 @@ Everything else is the same, byte for byte, with firmware before 6.0. The old ho
 | A colour set as one of the three pairs above | written as it is, so it means something else | written as the colour next to it |
 | Order of names with letters outside ASCII in `profiles.json` | the old app's | by character, so lines can move once |
 
-What's there only so that both hosts can use the same keyboard goes in phase 6. `grep -rni "old host" crates/*/src` finds it.
+What's made for firmware before 6.0 still follows the old host byte for byte, as its tests compare it with what that made. It goes in one piece once that firmware isn't supported any more: `wire`'s `layers_bin.rs`, `memory.rs`, `push.rs` and `pedals.rs`, `files/apps.rs`, `engine`'s `Kept::Older` and what `keyboard.rs` does for it. `files/layers.rs` stays, as a firmware's template is a `layers.json`.

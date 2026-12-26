@@ -1,5 +1,5 @@
 //! `qmk-hid-host.json`, which the old host keeps on the keyboard for itself. Only where WLED is counts here. The old host
-//! still reads the file until phase 6, so everything else stays in it.
+//! can still read the file, so everything else stays in it.
 
 use serde_json::{Value, json};
 

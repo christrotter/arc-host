@@ -112,7 +112,7 @@ pub fn layers_bin(ours: Source, factory: Source) -> Built<LayersBin> {
     let (layers, built_in) = (own_layers(look, &mut problems), own_layers(factory, &mut Vec::new()));
     let mut cells = Vec::new();
     for (number, layer) in &layers {
-        // until phase 6: the old host has cells for wing panel leds that are the layer below's, if the factory's file
+        // as long as firmware before 6.0 is supported: the old host has cells for wing panel leds that are the layer below's, if the factory's file
         // has none at all. That's nothing new to the keyboard, but without them a computer with it and one with this
         // would keep rewriting each other's file
         let new_panels = file.has(&layer.name, PANELS) && !factory_file.has(&layer.name, PANELS);

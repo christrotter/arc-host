@@ -15,7 +15,7 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 ## Other repos
 
 - `~/git/qmk-hid-host` is frozen (the user, 2026-12-24): read it for reference, change nothing.
-- The old app is still the user's daily one, running at login, until phase 6. Ask before stopping, replacing or uninstalling it: the user types through it.
+- Both Macs have left the old app (the user, 2026-12-26). It can still be installed, with its login item: ask before stopping or removing it.
 - The firmware, `~/git/qmk_firmware/keyboards/handwired/arcboard_mk22` and `../arcpedals_mk2`, is a fixed contract until phase 7. Read it, don't change it. The one exception is their `improvements.md` (see "Issues and ideas").
 
 ## Rules for the code
@@ -24,7 +24,7 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 - **The keyboard is where the setup lives.** Saving means saving to the keyboard, on every computer, with no repo or folder needed. Local copies are backups or one-way exports, never a source.
 - The app holds no keyboard knowledge. Names, checks and defaults come from the core through the API.
 - OS-specific code goes only in `crates/os` and the Tauri shell.
-- Until phase 6, files written to the keyboard must still work with the old host.
+- What's made for firmware before 6.0 (files, `layers.bin`, pushes) stays byte for byte as it is, for as long as Arc Host works with that firmware. It's the way back from 6.0.
 
 ## Issues and ideas
 

@@ -31,6 +31,7 @@ Added with `/idea`, not sorted yet.
 | improvement | the UI in general will need a standardizing overhaul, which will probably require standardizing on the containers of 'base layer' and 'app profile' into a single entity; today these are considered different things by claude (evidenced by how often i have had to say 'base layers work, app profiles do not' - that should never happen) | the user, `/idea` | 2026-12-22 |
 | idea | a skills repo of my own for the Claude skills now in `~/.claude/skills/` (`idea`, `commit-improvements`, `log-triage`, `ok-whats-next`, moved out of qmk-hid-host 2026-12-22, which left them without version control) | the user | 2026-12-22 |
 | improvement | idea improve the drv2605 haptic diagnostics, akin to this gist: https://gist.github.com/drashna/87670b5f2953c8899a2bc41886cfda78 ; today we know that there is a haptic fail on self-test...but not what failure was logged | the user, `/idea` | 2026-12-24 |
+| improvement | we should have any onboard chip that provides diagnostics (e.g. haptic) to log all available diagnostic output. e.g. today 'fail - no answer' is not very useful info, need the whole message. that should be logged. | the user, `/idea` | 2026-12-26 |
 
 ## Ideas
 

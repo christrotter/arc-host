@@ -153,6 +153,8 @@ pub struct Desk {
     pub is_closing: bool,
     /// boards that are plugged in are being opened, one after another
     pub is_opening: bool,
+    /// a pedal's kind of chip is in its bootloader
+    pub has_pedal: bool,
     /// where each firmware that was seen has its settings, by the firmware's crc. The half without the cable can't be asked
     pub settings_lists: BTreeMap<u32, Vec<Field>>,
     pub limits: Limits,

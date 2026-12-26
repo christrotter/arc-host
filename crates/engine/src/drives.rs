@@ -28,6 +28,8 @@ pub trait Drives: Send + Sync {
     /// Puts a file on one, and says how many of its bytes went. The board starts as soon as it has the last one, so the
     /// end of it can fail though all went well.
     fn put(&self, drive: &Drive, file: &[u8]) -> Result<(), (usize, String)>;
+    /// Whether a pedal's kind of chip is in its bootloader. It's asked all the time, so it can't need a permission.
+    fn has_pedal(&self) -> bool;
     /// The USB port that a board is on, by its serial.
     fn port_of(&self, serial: &str) -> Option<u32>;
 }

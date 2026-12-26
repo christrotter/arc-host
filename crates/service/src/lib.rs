@@ -176,7 +176,7 @@ impl Parts {
             board
         };
         let boards: Vec<_> = statuses.iter().map(board).collect();
-        json!({"boards": boards, "away": self.engine.away(), "picked": self.engine.picked()})
+        json!({"boards": boards, "away": self.engine.away(), "picked": self.engine.picked(), "inBootloader": self.engine.has_pedal_in_bootloader()})
     }
 
     /// The apps and sites that were in front, to choose one from.

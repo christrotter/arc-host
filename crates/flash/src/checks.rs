@@ -92,7 +92,11 @@ impl Display for Remark {
             Remark::UnknownSettings => write!(f, "Nothing says what becomes of the keyboard's settings."),
             Remark::CutsLink => write!(f, "The halves can't talk to each other until both have it."),
             Remark::IsOlder => write!(f, "It's older than the firmware that's on the board."),
-            Remark::ByHand => write!(f, "You'll start the bootloader yourself, as the firmware on the board can't."),
+            Remark::ByHand => write!(
+                f,
+                "You'll start the bootloader yourself, as the firmware on the board can't. Click \"Install it\" first, and \
+                 start it only once this page says \"Your turn\"."
+            ),
             Remark::ByCable(why) => write!(f, "You'll move the USB cable to the other half: {why}."),
         }
     }

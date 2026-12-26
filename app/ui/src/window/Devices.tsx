@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useAnswer, useHere, useStore } from '../context.ts';
 import { Button, names } from '../controls.tsx';
 import { Reset, Sections } from '../editor/Fields.tsx';
-import { boardsOf, deviceOf, keyOf, type State } from '../store.ts';
+import { boardsOf, deviceOf, isPedalStuck, keyOf, type State } from '../store.ts';
 import type { At, Backup, Board, Editor, Template as Made } from '../types.ts';
 import { alone } from '../words.ts';
 import { bareOf, stateOf, wledOf } from './conditions.ts';
@@ -48,6 +48,12 @@ export function DeviceList() {
           />
         );
       })}
+      {isPedalStuck(state) && (
+        <Item
+          id="pedal" title="Pedals" words={STUCK.words} isOn={on === 'pedal'} picture={<Dot kind={STUCK.kind} />}
+          onShow={() => store.showDevice('pedal')}
+        />
+      )}
       <Item
         id="wled" title="WLED" words={wled.words} isOn={on === 'wled'} picture={<Dot kind={wled.kind} />}
         onShow={() => store.showDevice('wled')}
@@ -65,7 +71,26 @@ export function DeviceList() {
 export function DevicePage() {
   const on = deviceOf(useStore());
   if (on === 'bare') return <NewHalf />;
+  if (on === 'pedal') return <StuckPedal />;
   return on === 'wled' ? <Wled /> : <BoardPage key={keyOf(on)} board={on} />;
+}
+
+const STUCK = { words: 'In the bootloader', kind: 'warn' };
+
+/** The user has started it too early: an install only takes one that's begun after it. */
+function StuckPedal() {
+  return (
+    <Page title="Pedals" state={STUCK}>
+      <p>
+        One of the pedals is in its bootloader, but nothing is being installed. Unplug the pedals and plug them in again: they come back as
+        they were.
+      </p>
+      <p className="note">
+        To install firmware, click “Install…” on their page first. If you have to start the bootloader yourself, it says “Your turn” when
+        it’s time.
+      </p>
+    </Page>
+  );
 }
 
 function BoardPage({ board }: { board: Board }) {

@@ -101,12 +101,19 @@ export function boardsOf({ status, board }: State): Board[] {
   return [...(isMissing ? [board] : []), ...all].sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
 }
 
+/** Whether a pedal is in its bootloader and nothing will come of it. An install that runs or has failed has its own words. */
+export function isPedalStuck({ status }: State): boolean {
+  const { now, ended } = status?.install ?? {};
+  return !!status?.inBootloader && now?.product !== 'pedals' && !(ended?.product === 'pedals' && !ended.isDone);
+}
+
 /** What the page of devices is about: what's picked, as long as it's there. */
-export function deviceOf(state: State): Board | 'wled' | 'bare' {
+export function deviceOf(state: State): Board | 'wled' | 'bare' | 'pedal' {
   const { board, device } = state;
   const all = boardsOf(state);
   if (device === 'wled') return 'wled';
   if (device === 'bare' && state.status?.settings.firmware) return 'bare';
+  if (device === 'pedal' && isPedalStuck(state)) return 'pedal';
   return all.find((one) => keyOf(one) === device) ?? all.find(({ id }) => id === board?.id) ?? all[0] ?? 'wled';
 }
 
@@ -166,9 +173,9 @@ export class Store {
     if (!status) return;
     switch (heard.event) {
       case 'boards': {
-        const { boards, away, picked } = heard as unknown as Status;
+        const { boards, away, picked, inBootloader } = heard as unknown as Status;
         this.#set({ told: this.#state.told + 1 });
-        this.#useStatus({ ...status, boards, away, picked });
+        this.#useStatus({ ...status, boards, away, picked, inBootloader });
         return;
       }
       case 'front':
@@ -275,7 +282,7 @@ export class Store {
   #opened(): Open | 'keyboard' | 'wled' | null {
     if (this.#state.tab !== 'devices') return this.#state.open;
     const on = deviceOf(this.#state);
-    return on === 'wled' ? 'wled' : on === 'bare' ? null : on.id === this.#state.board?.id ? 'keyboard' : null;
+    return on === 'wled' ? 'wled' : typeof on === 'string' ? null : on.id === this.#state.board?.id ? 'keyboard' : null;
   }
 
   /** Shows something else, with nothing open on it. */

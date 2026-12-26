@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { Failed, type Heard, type Shell } from '../src/shell.ts';
 import { share } from '../src/share.ts';
-import { Store, boardsOf, deviceOf } from '../src/store.ts';
+import { Store, boardsOf, deviceOf, isPedalStuck } from '../src/store.ts';
 
 /** What the editor has a field for. */
 const HERE = { layer: 'first', part: 'A' };
@@ -262,6 +262,23 @@ test('keycodes have a page of their own, and Undo goes back to it', async () => 
   store.undo();
   await settled();
   assert.deepEqual([text(), store.get().tab], ['t', 'settings']);
+});
+
+test('a pedal in its bootloader is on the page of devices, unless an install has words for it', async () => {
+  const { service, store } = await begin();
+  const hear = (inBootloader: boolean) => service.heard({ event: 'boards', ...service.status(), inBootloader });
+  const install = (now: object | null, ended: object | null) => service.heard({ event: 'install', install: { now, ended } });
+  hear(true);
+  store.showDevice('pedal');
+  assert.equal(deviceOf(store.get()), 'pedal');
+  install({ product: 'pedals' }, null);
+  assert.equal(isPedalStuck(store.get()), false);
+  install(null, { product: 'pedals', isDone: false });
+  assert.equal(isPedalStuck(store.get()), false);
+  install(null, { product: 'keyboard', isDone: false });
+  assert.equal(isPedalStuck(store.get()), true);
+  hear(false);
+  assert.equal((deviceOf(store.get()) as { id: string }).id, 'K1');
 });
 
 test('each device has a page of its own, and Undo goes back to the one that the edit was on', async () => {

@@ -131,6 +131,8 @@ export interface Status {
   /** why the boards are left to another program, if they are */
   away: string | null;
   picked: string | null;
+  /** whether one of the pedals is in its bootloader. It isn't one of the boards then */
+  inBootloader: boolean;
   front: Front;
   browser: string;
   settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean };

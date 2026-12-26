@@ -20,6 +20,8 @@ const FILE_SYSTEM: &CStr = c"msdos";
 /// Every UF2 bootloader has it.
 const INFO: &str = "INFO_UF2.TXT";
 const PIECE: usize = 64 << 10;
+/// What the RP2040's bootloader is on USB. It's in the chip, so it's the same on every one.
+const RP2040: [(&str, u32); 2] = [("idVendor", 0x2e8a), ("idProduct", 3)];
 
 type Entry = u32;
 
@@ -90,7 +92,11 @@ impl Device {
     }
 
     fn port(&self) -> Option<u32> {
-        Some(self.property("locationID")?.downcast::<NSNumber>().ok()?.unsignedIntValue())
+        self.number("locationID")
+    }
+
+    fn number(&self, key: &str) -> Option<u32> {
+        Some(self.property(key)?.downcast::<NSNumber>().ok()?.unsignedIntValue())
     }
 }
 
@@ -158,6 +164,10 @@ impl Drives for Bootloaders {
         put().map_err(|why| (done, why.to_string()))
     }
 
+    fn has_pedal(&self) -> bool {
+        Device::all_on_usb().iter().any(|device| RP2040.map(|(key, id)| device.number(key) == Some(id)) == [true; 2])
+    }
+
     fn port_of(&self, serial: &str) -> Option<u32> {
         let all = Device::all_on_usb();
         all.iter().find(|device| device.serial().is_some_and(|other| other.eq_ignore_ascii_case(serial)))?.port()
@@ -173,6 +183,9 @@ mod tests {
     fn it_can_look() {
         for Drive { path, .. } in Bootloaders.drives().drives {
             assert!(path.starts_with("/Volumes"));
+        }
+        if Bootloaders.drives().drives.iter().any(|drive| drive.product == Product::Pedals) {
+            assert!(Bootloaders.has_pedal());
         }
         assert_eq!(Bootloaders.port_of("nothing has this serial"), None);
         for device in Device::all_on_usb() {

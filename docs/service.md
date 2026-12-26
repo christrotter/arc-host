@@ -88,7 +88,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 
 | `do` | With | Answers |
 |---|---|---|
-| `status` | | the boards, what's in front, WLED, the settings, what's allowed, the folder copies, where the logs are, the version, and the `build` of the app that it's in |
+| `status` | | the boards, whether a pedal is in its bootloader (`inBootloader`, also in the `boards` event), what's in front, WLED, the settings, what's allowed, the folder copies, where the logs are, the version, and the `build` of the app that it's in |
 | `watch` | | the same. From then on this connection only carries events |
 | `setup` | `board` | the keyboard's `setup`, and the `problems` in it |
 | `check` | `board`, `changes` | the `problems` there would be. Nothing is saved |

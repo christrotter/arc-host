@@ -285,6 +285,15 @@ fn each_pedal_gets_its_own() {
         let is_ready = |id: &str| machine.status(id).is_some_and(|status| status.builds[0].is_some());
         bench.plug(left, machine.number);
         wait_until("the pedals are ready", || is_ready(&id(left)));
+
+        // the user starts it before there's an install
+        assert!(!machine.engine.has_pedal_in_bootloader());
+        bench.start_bootloader(left);
+        wait_until("it's seen", || machine.engine.has_pedal_in_bootloader() && machine.engine.boards().is_empty());
+        bench.unplug(left, Power::Goes);
+        bench.plug(left, machine.number);
+        wait_until("it's back", || is_ready(&id(left)) && !machine.engine.has_pedal_in_bootloader());
+
         let firmware = Firmware::Pedals(pedals_build());
         let accepted = machine.engine.look_over(&id(left), &firmware).unwrap();
         let by_hand = version < [1, 8, 0];

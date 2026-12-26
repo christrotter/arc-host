@@ -311,6 +311,10 @@ impl Drives for Computer {
         drives::Found { drives: there.map(drive).collect(), is_denied: false }
     }
 
+    fn has_pedal(&self) -> bool {
+        Drives::drives(self).drives.iter().any(|drive| drive.product == Product::Pedals)
+    }
+
     fn put(&self, drive: &Drive, file: &[u8]) -> Result<(), (usize, String)> {
         let mut state = self.bench.state();
         let place: usize = drive.path.file_name().and_then(|name| name.to_str()?.parse().ok()).expect("it's ours");

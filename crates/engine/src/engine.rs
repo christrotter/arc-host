@@ -121,6 +121,10 @@ impl<U: Usb> Looker<U> {
             // one that doesn't come back isn't waited for any longer
             self.shared.change(|_| {});
         }
+        let has_pedal = self.shared.drives.has_pedal();
+        if std::mem::replace(&mut self.shared.desk().has_pedal, has_pedal) != has_pedal {
+            self.shared.host.hear(Event::Boards);
+        }
         let mut there = BTreeSet::new();
         for seat in &self.shared.desk().seats {
             if found.contains(&seat.found) {
@@ -301,6 +305,13 @@ impl Engine {
 
     pub fn boards(&self) -> Vec<Status> {
         self.shared.desk().told().to_vec()
+    }
+
+    /// Whether a pedal is in its bootloader, so that it isn't one of the boards. It's known by its kind of chip, which other
+    /// things have too.
+    pub fn has_pedal_in_bootloader(&self) -> bool {
+        let desk = self.shared.desk();
+        desk.has_pedal && desk.limits.away.is_none()
     }
 
     /// Why there are none, if they're left to another program.

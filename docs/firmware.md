@@ -1,6 +1,6 @@
 # Firmware
 
-How the app installs firmware, builds it, and gives a new half its first. Built in phase 5, on 2026-12-25. Building, and installing on both halves of a real keyboard, worked the same day. The pedals and a new half have been tried on pretend boards only. The firmware's side is in its own `build-and-flash.md` and `bootloader.md`; the requests are in `service.md`.
+How the app installs firmware, builds it, and gives a new half its first. Built in phase 5, on 2026-12-25. Building, and installing on both halves of a real keyboard, worked the same day. Both pedals followed the day after, with their bootloader started by hand. A new half has been tried on pretend boards only. The firmware's side is in its own `build-and-flash.md` and `bootloader.md`; the requests are in `service.md`.
 
 A person presses the button each time. No test, tool or command does it.
 
@@ -21,7 +21,7 @@ The engine does it (`crates/engine/src/install.rs`), on one board that's named b
 - **The drive is found by its board,** never by its name: a keyboard's by the chip's serial, a pedal's by the USB port, as every RP2040 bootloader has the same serial.
 - **Only what comes back counts.** A drive can vanish before the copy ends, and macOS then says that it failed, though it worked.
 - **An install that was cut off goes on** when it's begun again: `flashes/` still has the settings, and a half that waits in its bootloader is found.
-- **Pedals before 1.8.0 can't start their bootloader when they're asked to,** so the user does it, for each foot. Each foot has its own image.
+- **Pedals before 1.8.0 can't start their bootloader when they're asked to,** so the user does it, for each foot. Each foot has its own image. The install has to be begun first, which the page says: only a drive that comes after that is taken. A pedal that's in its bootloader without one is on the Devices page as "In the bootloader", with the way out. It's known by its USB ids, since reading its drive would have macOS ask for the permission out of nowhere.
 - **Every way it can end has its own words,** which begin with whether anything was written (`Stopped`).
 - **Meanwhile** the keyboard and WLED show stripes, no app layer is sent and nothing is saved. The stripes on the keyboard end by themselves 10 s after the service stops telling it.
 - **macOS asks for the bootloader's drive** the first time (`macos-permissions.md`).

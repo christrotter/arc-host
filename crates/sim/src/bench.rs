@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use engine::drives::{self, Drive, Drives};
-use engine::usb::{Found, Gone, Link, Usb};
+use engine::usb::{Console, Found, Gone, Link, NoConsole, Usb};
 use flash::bootloader_serials;
 use wire::ident::Product;
 use wire::packet::Packet;
@@ -79,6 +79,8 @@ struct State {
     drive_fates: Vec<DriveFate>,
     /// the bootloaders don't say their serials
     hides_serials: bool,
+    /// another program has what the keyboards print
+    has_qmk_console: bool,
 }
 
 /// Boards that are plugged into one computer at a time, or none.
@@ -227,6 +229,11 @@ impl Bench {
         self.state().hides_serials = true;
     }
 
+    /// Somebody starts `qmk console`, which takes what all keyboards print, or ends it.
+    pub fn qmk_console(&self, is_running: bool) {
+        self.state().has_qmk_console = is_running;
+    }
+
     pub fn is_plugged_in(&self, place: Place) -> bool {
         self.state().seats[place.0].computer.is_some()
     }
@@ -263,6 +270,14 @@ impl Bench {
 }
 
 impl Computer {
+    /// Where a board is that's plugged in, and which time that is.
+    fn cable(&self, board: &Found) -> Option<Cable> {
+        let state = self.bench.state();
+        let is_it = |seat: &Seat| seat.computer == Some(self.number) && seat.found() == *board;
+        let place = state.seats.iter().position(is_it)?;
+        Some(Cable { bench: self.bench.clone(), place, plugged: state.seats[place].plugged })
+    }
+
     pub fn number(&self) -> usize {
         self.number
     }
@@ -277,11 +292,15 @@ impl Usb for Computer {
     }
 
     fn open(&mut self, board: &Found) -> Result<Arc<dyn Link>, String> {
-        let state = self.bench.state();
-        let is_it = |seat: &Seat| seat.computer == Some(self.number) && seat.found() == *board;
-        let place = state.seats.iter().position(is_it).ok_or("it isn't plugged in")?;
-        let plugged = state.seats[place].plugged;
-        Ok(Arc::new(Cable { bench: self.bench.clone(), place, plugged }))
+        Ok(Arc::new(self.cable(board).ok_or("it isn't plugged in")?))
+    }
+
+    fn console(&mut self, board: &Found) -> Result<Option<Box<dyn Console>>, NoConsole> {
+        if self.bench.state().has_qmk_console {
+            return Err(NoConsole::Taken);
+        }
+        let is_keyboard = board.product == Product::Keyboard;
+        Ok(self.cable(board).filter(|_| is_keyboard).map(|cable| Box::new(cable) as Box<dyn Console>))
     }
 
     fn drives(&self) -> Arc<dyn Drives> {
@@ -351,10 +370,31 @@ impl Cable {
     }
 }
 
+/// How often a board gets to do something by itself.
+const TICK: Duration = Duration::from_millis(5);
+
+impl Console for Cable {
+    fn read(&self, wait: Duration) -> Result<Option<Vec<u8>>, Gone> {
+        let until = Instant::now() + wait;
+        let mut state = self.bench.state();
+        loop {
+            let is_taken = state.has_qmk_console;
+            let Board::Keyboard(keyboard) = &mut self.seat(&mut state)?.board else { return Err(Gone) };
+            // what somebody else reads is gone
+            if let Some(report) = keyboard.printed().filter(|_| !is_taken) {
+                return Ok(Some(report));
+            }
+            let now = Instant::now();
+            if now >= until {
+                return Ok(None);
+            }
+            state = self.bench.0.1.wait_timeout(state, TICK.min(until - now)).expect("no test left it half done").0;
+        }
+    }
+}
+
 impl Link for Cable {
     fn read(&self, wait: Duration) -> Result<Option<Packet>, Gone> {
-        // how often a board gets to do something by itself
-        const TICK: Duration = Duration::from_millis(5);
         let until = Instant::now() + wait;
         let mut state = self.bench.state();
         loop {

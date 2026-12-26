@@ -209,3 +209,39 @@ fn more_is_logged_when_the_user_wants_it() {
     assert_eq!(machine.has_logged("asked for status"), 0);
     assert_eq!(machine.has_logged("were deleted"), 1);
 }
+
+#[test]
+fn what_a_keyboard_prints_is_logged() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let print = |line: &str| bench.keyboard(keyboard, |keyboard| keyboard.print(line));
+    wait_until("the test when it starts", || machine.has_logged("run 0") == 2);
+    bench.keyboard(keyboard, |keyboard| keyboard.self_test(1, Some("no answer")));
+    print("Raw-hid: received unexpected type: 44 ");
+    print("Layer changed to: 1024");
+    print("matrix scan frequency: 3150");
+    // what's typed is nobody's business
+    print("keyboard_report: 02 | 04 00 00 00 00 00 ");
+    print("something new");
+    wait_until("the last one", || machine.has_logged("something new") == 1);
+    assert_eq!(machine.has_logged("keyboard_report"), 0);
+    let is_too_much = "that's too much for every day";
+    assert_eq!([machine.has_logged("Layer changed"), machine.has_logged("scan frequency")], [0, 0], "{is_too_much}");
+    let log = machine.log();
+    let line = |text: &str| log.iter().rfind(|line| line["text"].as_str().unwrap().contains(text)).unwrap();
+    for (text, level, tags) in [
+        ("run 1: BALL ok, HAPTIC ok", "info", json!(["boards", "haptic"])),
+        ("HAPTIC FAIL no answer", "error", json!(["boards", "haptic"])),
+        ("unexpected type: 44", "warning", json!(["boards"])),
+        ("something new", "debug", json!(["boards"])),
+    ] {
+        let line = line(text);
+        assert_eq!([&line["level"], &line["tags"], &line["isPrinted"]], [&json!(level), &tags, &json!(true)], "{text}");
+        assert_eq!(line["board"], json!(id));
+    }
+    machine.ok(json!({"do": "settings", "change": {"debug": "keyboard"}}));
+    print("Layer changed to: 1024");
+    wait_until("the user wants those too", || machine.has_logged("Layer changed to: 1024") == 1);
+    wait_until("and what it says each second", || machine.has_logged("scan frequency") > 0);
+}

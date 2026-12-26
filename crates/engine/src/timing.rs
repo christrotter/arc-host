@@ -25,6 +25,10 @@ pub struct Timing {
     /// before something that failed is tried again, twice as long each time
     pub retry: Duration,
     pub retry_at_most: Duration,
+    /// how long a keyboard prints nothing before it's looked whether another program has its text. It prints every second
+    pub console_quiet: Duration,
+    /// between two looks whether that program has ended
+    pub console_taken: Duration,
     /// how long a live edit can wait for its files to reach both halves before it counts as left behind
     pub left_behind: Duration,
     /// how long a keyboard that starts again is waited for
@@ -59,6 +63,8 @@ impl Timing {
             check: real.check / by,
             retry: real.retry / by,
             retry_at_most: real.retry_at_most / by,
+            console_quiet: real.console_quiet / by,
+            console_taken: real.console_taken / by,
             left_behind: real.left_behind / by,
             restart: real.restart / for_answers,
             flash_news: real.flash_news / for_answers,
@@ -86,6 +92,8 @@ impl Default for Timing {
             check: ms(5000),
             retry: ms(1000),
             retry_at_most: ms(30_000),
+            console_quiet: ms(2500),
+            console_taken: ms(3000),
             left_behind: ms(60_000),
             restart: ms(15_000),
             flash_news: ms(30_000),

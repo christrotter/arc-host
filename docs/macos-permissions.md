@@ -26,6 +26,7 @@ Two things about `SMAppService`, found in phase 2:
 
 | What the service does | Permission | What happened |
 |---|---|---|
+| Reads what a keyboard prints (QMK's console) | none, as for raw HID | opened through `crates/os` from a terminal, and its text came within 3 ms, while the board scanned 3,100 times a second (2026-12-26). Not checked yet from the service that launchd starts |
 | Talks to a board over raw HID | none: macOS guards the interface a board types through, not this one | opened in 3 ms and answered `_IDENT` in 2 ms, with Input Monitoring off |
 | Hears which app is in front | none | works with no window |
 | Reads Chrome's site | Automation, for Chrome | asked once, kept over a restart of the Mac and four updated builds |

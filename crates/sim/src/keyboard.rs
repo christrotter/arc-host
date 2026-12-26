@@ -1,7 +1,7 @@
 //! A pretend keyboard: its two halves, and what it does with each packet. No I/O and no threads: [`crate::Bench`] gives
 //! it packets and the time.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::mem;
 use std::time::{Duration, Instant};
 
@@ -151,6 +151,8 @@ struct Running {
     restarts: Option<Instant>,
     /// the same for its bootloader
     starts_bootloader: Option<Instant>,
+    /// what it has printed that nobody has read yet
+    printed: VecDeque<u8>,
 }
 
 /// The copy to the other half.
@@ -355,7 +357,43 @@ impl Keyboard {
             is_demo: false,
             restarts: None,
             starts_bootloader: None,
+            printed: VecDeque::new(),
         });
+        self.self_test(0, None);
+    }
+
+    /// Prints a line.
+    pub fn print(&mut self, line: &str) {
+        let printed = &mut self.on.as_mut().expect("it has power").printed;
+        printed.extend(line.bytes().chain(*b"\n"));
+    }
+
+    /// The next report with text in it.
+    pub(crate) fn printed(&mut self) -> Option<Vec<u8>> {
+        let printed = &mut self.on.as_mut()?.printed;
+        let mut report: Vec<u8> = printed.drain(..printed.len().min(32)).collect();
+        let is_empty = report.is_empty();
+        report.resize(32, 0);
+        (!is_empty).then_some(report)
+    }
+
+    /// Both halves test themselves, as when they start and from their screen: which time it is, and how the haptic chip of the
+    /// half without the cable fails.
+    pub fn self_test(&mut self, run: u8, fails: Option<&str>) {
+        let halves = ["left", "right"];
+        let (this, other) = (halves[self.cable], halves[1 - self.cable]);
+        self.print(&format!(
+            "selftest: {this} (usb), run {run}: BALL ok, HAPTIC ok, LINK ok, KEYS ok, FLASH ok: all ok"
+        ));
+        let (haptic, all) = fails.map_or(("ok".into(), "all ok"), |why| (format!("FAIL {why}"), "1 FAILED"));
+        self.print(&format!(
+            "selftest: {other}, run {run}: BALL ok, HAPTIC {haptic}, LINK ok, KEYS ok, FLASH ok: {all}"
+        ));
+    }
+
+    fn print_layers(&mut self) {
+        let state: u32 = self.layers().iter().map(|layer| 1 << layer).sum();
+        self.print(&format!("Layer changed to: {state}"));
     }
 
     pub fn power_off(&mut self) {
@@ -374,6 +412,7 @@ impl Keyboard {
     pub fn set_layer(&mut self, layer: u8, is_on: bool) -> Vec<Packet> {
         let running = self.on.as_mut().expect("it has power");
         if if is_on { running.layers.insert(layer) } else { running.layers.remove(&layer) } {
+            self.print_layers();
             return vec![self.layer_state(), self.layer_look()];
         }
         vec![]
@@ -469,6 +508,7 @@ impl Keyboard {
             running.said_second = now;
             running.second += 1;
             let scans = if running.copy.state == Copy::Copying { self.scans_while_copying } else { 3168 };
+            running.printed.extend(format!("matrix scan frequency: {scans}\n").bytes());
             let telemetry = Telemetry { second: running.second, scans, copy: running.copy.state, ..Default::default() };
             if has_host {
                 out.push(Signal::Telemetry(telemetry).packet());
@@ -492,6 +532,7 @@ impl Keyboard {
                 false => _ = running.layers.insert(place),
             }
             running.app_layer = push;
+            self.print_layers();
         }
     }
 
@@ -584,7 +625,13 @@ impl Keyboard {
                 return vec![reply];
             }
             _ if kind(Kind::Files) => return vec![self.file_packet(packet, now)],
-            _ => {}
+            // it knows these, and there's nothing to see of them here
+            0x02 | 0x03 | 0x17 => {}
+            kind => {
+                self.print(&format!("Raw-hid: received unexpected type: {kind:02x} "));
+                let first: Vec<_> = packet[..5].iter().map(|byte| format!("0x{byte:02x}")).collect();
+                self.print(&format!("Raw-hid: {} ", first.join(" ")));
+            }
         }
         vec![]
     }

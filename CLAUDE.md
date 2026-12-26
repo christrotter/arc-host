@@ -49,6 +49,7 @@ This repo has the one inbox and the one list of ideas for all the mk22 repos (th
   - The readers are people on their own computers who don't know the code. One check is one thing to do and what they should see, in the words that are on the screen, copied from the code.
   - Numbers (A1, M1) are never reused, as reports refer to them. New ones go on from the highest, in the section where they fit.
   - No check flashes a board or starts its bootloader.
+- **Whenever you mention a check by its number (A54, M31), print its instructions too, in full, with a link to its line** (the user, 2026-12-26), such as `[any-os.md:101](docs/testing/any-os.md#L101)`. The user shouldn't have to look it up.
 - Code taken from qmk-hid-host may come from its upstream (MIT, Evgenii Vilkov): keep that notice with it.
 - Diagnostics go to a file at a known path, in a format that can be parsed, so the user never has to copy screen output. The screen shows one line per job.
 - Create any tools needed (or pull from other repos' claude-tools directories), keeping in mind that it's good token stewardship to automate locally wherever it makes sense.  Developer experience principles extend to AI agents.

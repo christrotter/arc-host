@@ -339,12 +339,15 @@ fn a_haptic_can_be_felt() {
 }
 
 #[test]
-fn what_goes_wrong_in_the_app_is_in_the_log() {
+fn what_the_app_notes_is_in_the_log() {
     let (bench, _) = bench();
     let machine = Machine::new(&bench);
     machine.ok(json!({"do": "note", "text": "a page's error"}));
     let line = machine.log().into_iter().find(|line| line["text"] == "the app: a page's error").unwrap();
     assert_eq!(line["level"], "error");
+    machine.ok(json!({"do": "note", "level": "info", "text": "updated"}));
+    let line = machine.log().into_iter().find(|line| line["text"] == "the app: updated").unwrap();
+    assert_eq!(line["level"], "info");
 }
 
 #[test]

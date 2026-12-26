@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const AGAIN: Duration = Duration::from_millis(300);
 
 /// What couldn't be told the service yet.
-static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static NOTES: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 const MOST_NOTES: usize = 50;
 
 pub enum Told {
@@ -51,12 +51,21 @@ pub fn wait_for_answers(most: Duration) {
     }
 }
 
-/// Puts something in the service's log, once it's there.
+/// Puts something that went wrong in the service's log, once it's there.
 pub fn note(text: String) {
-    if ask(json!({"do": "note", "text": text})).is_err() {
+    send_note(json!({"do": "note", "level": "error", "text": text}));
+}
+
+/// The same for something that's as it should be.
+pub fn note_info(text: String) {
+    send_note(json!({"do": "note", "level": "info", "text": text}));
+}
+
+fn send_note(note: Value) {
+    if ask(note.clone()).is_err() {
         let mut notes = NOTES.lock().unwrap_or_else(PoisonError::into_inner);
         if notes.len() < MOST_NOTES {
-            notes.push(text);
+            notes.push(note);
         }
     }
 }
@@ -70,7 +79,9 @@ pub fn follow(say: impl Fn(Value) + Send + 'static) -> Follower {
         loop {
             let watch = Client::connect().map_err(error).and_then(|service| service.watch(tell.clone(), Told::Heard));
             if let Ok(status) = watch {
-                std::mem::take(&mut *NOTES.lock().unwrap_or_else(PoisonError::into_inner)).into_iter().for_each(note);
+                std::mem::take(&mut *NOTES.lock().unwrap_or_else(PoisonError::into_inner))
+                    .into_iter()
+                    .for_each(send_note);
                 say(json!({"event": "here", "status": status}));
                 pass_on(&told, &say);
                 is_told = false;

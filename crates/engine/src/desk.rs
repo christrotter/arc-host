@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
 
 use model::{Front, Os, Pedals};
+use wire::console::Printed;
 use wire::firmware::{Build, Field, Halves};
 use wire::ident::{Ident, Product};
 use wire::other_half::Step;
@@ -52,6 +53,8 @@ pub enum Event {
     Saved { board: String, shown: Option<f32>, ms: f32 },
     /// a keyboard said something by itself
     Said { board: String, is_active: bool, signal: Signal },
+    /// a keyboard printed a line
+    Printed { board: String, printed: Printed, text: String },
     /// for the log: what about, and what
     Log { level: Level, tags: Tags, board: Option<String>, text: String },
 }
@@ -212,6 +215,11 @@ impl Seat {
             true => self.halves.as_ref().map(|halves| halves.board().unwrap_or(&halves.this)),
             false => Some(&self.found.serial),
         }
+    }
+
+    /// What it's called when something's said about it: its USB serial until its id is known.
+    pub fn name(&self) -> &str {
+        self.id().unwrap_or(&self.found.serial)
     }
 
     pub fn is_too_old(&self) -> bool {

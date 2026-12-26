@@ -4,7 +4,8 @@
 //!
 //! It keeps its files in FOLDER, and knows what's in front on this computer. The keyboard is made up, or it's what a folder
 //! like one of `crates/wire/tests/cases` has. It takes commands, a line each: `plug` and `unplug`, with `keyboard`,
-//! `pedals` or `second` (another keyboard), `press keyboard` for a key on it, `bootloader pedals` for its button, and
+//! `pedals` or `second` (another keyboard), `press keyboard` for a key on it, `bootloader pedals` for its button,
+//! `start console` and `stop console` as if somebody ran `qmk console`, `selftest keyboard` for a self-test in which a haptic chip doesn't answer, and
 //! `swap keyboard` to unplug it and plug its other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend
 //! firmware folder, to install from and to build in.
 
@@ -80,6 +81,10 @@ fn main() {
                 firmware_folder::plug_bare_half(&firmware, &serial).expect("the folder can be written");
                 continue;
             }
+            if let "start console" | "stop console" = line.as_str() {
+                bench.qmk_console(what == "start");
+                continue;
+            }
             let board = match which {
                 "keyboard" => keyboard,
                 "pedals" => pedals,
@@ -106,6 +111,9 @@ fn main() {
                         let said = bench.keyboard(board, |keyboard| keyboard.hold_a_key(is_down));
                         bench.say(board, said);
                     }
+                }
+                ("selftest", true) if which != "pedals" => {
+                    bench.keyboard(board, |keyboard| keyboard.self_test(1, Some("no answer")));
                 }
                 _ => eprintln!("can't {line} now"),
             }

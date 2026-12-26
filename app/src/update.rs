@@ -89,7 +89,7 @@ fn is_busy(status: &Value) -> bool {
 pub fn install(file: &Path, version: Option<&str>) -> Result<(), String> {
     refuse_while_busy()?;
     let build = os::update::install(file, version)?;
-    service::note(format!("updated to the build of {build}"));
+    service::note_info(format!("updated to the build of {build}"));
     Ok(())
 }
 

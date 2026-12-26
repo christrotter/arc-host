@@ -33,6 +33,7 @@ Added with `/idea`, not sorted yet.
 | improvement | idea improve the drv2605 haptic diagnostics, akin to this gist: https://gist.github.com/drashna/87670b5f2953c8899a2bc41886cfda78 ; today we know that there is a haptic fail on self-test...but not what failure was logged | the user, `/idea` | 2026-12-24 |
 | improvement | we should have any onboard chip that provides diagnostics (e.g. haptic) to log all available diagnostic output. e.g. today 'fail - no answer' is not very useful info, need the whole message. that should be logged. | the user, `/idea` | 2026-12-26 |
 | improvement | logging should have tagging where relevant, e.g. 'haptic' should be something I can search on. so perhaps tags by function? | the user, `/idea` | 2026-12-26 |
+| improvement | logging should only show layer changes if 'debug' is flagged on. which means there needs to be a service-level and keyboard-level (also, 'all') to enable debug output. this could be another tag. | the user, `/idea` | 2026-12-26 |
 
 ## Ideas
 

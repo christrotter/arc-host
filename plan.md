@@ -23,7 +23,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 4. Rest of the app | built 2026-12-25 and tested on pretend boards. The user's full pass is next |
 | 5. Flashing | done 2026-12-26: the user has flashed both halves of a keyboard and both pedals from the app |
 | 6. Package, move both Macs, retire the old app | begun 2026-12-25: the package, updates and the icon at login are built. Moving the Macs is next |
-| 7. Firmware cleanup | |
+| 7. Firmware cleanup | being built, on `phase-7` branches |
 | Windows | on hold, see its section |
 
 ## Decided (the user, 2026-12-24)
@@ -256,11 +256,19 @@ Left:
 
 ### 7. Firmware cleanup
 
-In the firmware repo, under its own rules, and only once both Macs have left the old app.
+**Being built** on `phase-7` branches of this repo and the firmware's (2026-12-26). Both Macs have left the old app (the user, 2026-12-26). The format is in the firmware's `layer-files.md`.
 
-- App layers are sent as the same cells as other layers. The firmware already takes 6-byte cells in checked batches on both halves (`_LAYERS` `0x03`-`0x05`). Today it refuses them for `_APP` apart from its colour and label, and a batch holds 64 at most.
-- The profile packets, `profiles.json` and the second set of lookups go. One small file per layer replaces the single `layers.json`, whose copy to the other half is what dips the scan rate.
-- Close the gaps declared in phase 1's table.
+Decided (the user, 2026-12-26):
+- One format, one lookup and one small file per layer, for every kind of layer. The list of base layers stays compiled in, which is a declared gap; making it data is in Ideas.
+- With it, each on its own: the chips' diagnostics in the log, a warning for a half set to the wrong side, the haptic motor's details, and the pedals' cleanup.
+
+How it's done:
+- **Firmware 6.0.0** keeps every layer, `_APP` too, in one array of the same struct, filled from the template and then from files or the computer. The profile packets, live edits and their lookups go.
+- **A save** writes the layers that changed, and `setup` last. A file counts only if `setup` has its checksum, so a save that's cut off leaves the old setup.
+- **One packet path** for a save and an app switch: this layer now has these cells.
+- **Arc Host works with both:** firmware before 6.0.0 as today, and 6.0.0. On its first connection to 6.0.0 it makes the new files from `layers.json` and `profiles.json` and leaves those alone, so flashing 5.50 again brings that day's setup back.
+- **`WHITE`** becomes a real white. Keys that show the base effect because of it are changed to say so, and look the same.
+- **The pedals (2.0)** take the same cells.
 
 **Before phase 7** (the user, 2026-12-26): the kind of haptic motor, LRA or ERM, is a setting of the keyboard, `haptic_motor`, from firmware 5.50. It takes a byte that was unused, so older firmware and the old host work as before, and the app says so where it's missing. It's part of the board: Reset, backups and templates leave it (`KeyboardField::is_hardware`). The user has checked it on a board with ERM motors. A keyboard that isn't in use can be changed and saved to as well (the user, 2026-12-26): the one on show gets the edits (`docs/app.md`).
 

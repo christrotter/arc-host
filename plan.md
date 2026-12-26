@@ -244,7 +244,9 @@ Built (2026-12-25), and described in `docs/app.md`, "On another Mac":
 
 An update of a copy of the app is tested with real signed builds. The button from end to end, the login and the second Mac are for the user (M24-M27 and M29-M31 in `docs/testing/macos.md`).
 
-Left: the first release from `main`, which has to have this branch by then, and:
+The first release, 0.2.0, was published from `main` on 2026-12-26. The user's Mac updated itself to it with the button.
+
+Left:
 
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).

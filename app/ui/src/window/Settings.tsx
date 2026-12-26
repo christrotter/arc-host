@@ -19,6 +19,7 @@ export function SettingsPage() {
       {isHere && <Looks />}
       {isHere && <Allowances />}
       {isHere && <Copies />}
+      {isHere && <Builds />}
       <Service />
     </Page>
   );
@@ -145,6 +146,30 @@ function Copies() {
         </ul>
       )}
       {folder && copies.trouble && <p className="bad">{alone(copies.trouble)}</p>}
+    </Block>
+  );
+}
+
+/** Only for a computer where the firmware is built. */
+function Builds() {
+  const { store, shell } = useHere();
+  const { firmware } = useStore().status!.settings;
+  const tell = (why: unknown) => store.tell(String(why));
+  const choose = () => shell.folder('Pick the folder with the keyboard’s firmware').then((picked) => picked && store.change({ firmware: picked }), tell);
+  return (
+    <Block
+      title="Firmware folder" words="If you build the firmware on this computer. The Devices page can build and install it then"
+      more={<Button isSmall onClick={choose}>{firmware ? 'Pick another…' : 'Pick it…'}</Button>}
+    >
+      {firmware && (
+        <ul className="rows">
+          <li>
+            <span className="path">{firmware}</span>
+            <Button isSmall onClick={() => void shell.reveal(firmware).catch(tell)}>Show it</Button>
+            <Button isSmall onClick={() => store.change({ firmware: null })}>Stop</Button>
+          </li>
+        </ul>
+      )}
     </Block>
   );
 }

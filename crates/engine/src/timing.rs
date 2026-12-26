@@ -29,6 +29,16 @@ pub struct Timing {
     pub left_behind: Duration,
     /// how long a keyboard that starts again is waited for
     pub restart: Duration,
+    /// for the next word from a keyboard that writes its other half's firmware
+    pub flash_news: Duration,
+    /// for the other half to come back with it
+    pub flash_back: Duration,
+    /// for a bootloader's drive, before the user is asked to start the bootloader
+    pub flash_drive: Duration,
+    /// for a half to come back with the firmware that was copied to it, and be ready
+    pub flash_return: Duration,
+    /// for what the user has to do by hand
+    pub flash_by_hand: Duration,
 }
 
 impl Timing {
@@ -51,6 +61,11 @@ impl Timing {
             retry_at_most: real.retry_at_most / by,
             left_behind: real.left_behind / by,
             restart: real.restart / for_answers,
+            flash_news: real.flash_news / for_answers,
+            flash_back: real.flash_back / for_answers,
+            flash_drive: real.flash_drive / for_answers,
+            flash_return: real.flash_return / for_answers,
+            flash_by_hand: real.flash_by_hand / for_answers,
         }
     }
 }
@@ -73,6 +88,11 @@ impl Default for Timing {
             retry_at_most: ms(30_000),
             left_behind: ms(60_000),
             restart: ms(15_000),
+            flash_news: ms(30_000),
+            flash_back: ms(30_000),
+            flash_drive: ms(12_000),
+            flash_return: ms(90_000),
+            flash_by_hand: ms(600_000),
         }
     }
 }

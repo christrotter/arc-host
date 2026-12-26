@@ -1,6 +1,8 @@
 //! The engine on pretend boards, 50 times as fast as on real ones.
 
 mod boards;
+mod install;
+mod other_half;
 mod saves;
 mod settings;
 mod talk;

@@ -1,0 +1,15 @@
+[package]
+name = "flash"
+description = "What a firmware build is, and what putting it on a board does. No I/O"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+serde_json.workspace = true
+wire.workspace = true
+
+[lints]
+workspace = true

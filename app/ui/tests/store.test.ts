@@ -386,3 +386,23 @@ test('what has not changed is the same object as before', () => {
   assert.deepEqual(share({ a: undefined }, { b: undefined }), { b: undefined });
   assert.deepEqual(share([1, 2], [1]), [1]);
 });
+
+test('an install and a build say how they go, and a new half has a page only where firmware is built', async () => {
+  const { service, store } = await begin();
+  const told = store.get().told;
+  service.heard({ event: 'install', install: { now: { board: 'K1', words: 'Checking' }, ended: null } });
+  assert.equal(store.get().status!.install.now!.words, 'Checking');
+  assert.ok(store.get().told > told, 'what is on the board is asked for again');
+  service.heard({ event: 'writingOther', board: 'K1', step: 'sending', done: 1, of: 4 });
+  assert.equal(store.get().written, 0.25);
+
+  service.heard({ event: 'building', building: { product: 'keyboard', isRunning: true, trouble: null, lines: [] } });
+  for (let i = 0; i < 250; i++) service.heard({ event: 'buildLine', line: `line ${i}` });
+  const { lines } = store.get().status!.building;
+  assert.deepEqual([lines.length, lines.at(-1)], [200, 'line 249']);
+
+  store.showDevice('bare');
+  assert.notEqual(deviceOf(store.get()), 'bare');
+  service.heard({ event: 'settings', settings: { app: {}, folder: null, firmware: '/some/where' } });
+  assert.equal(deviceOf(store.get()), 'bare');
+});

@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use flash::{Record, Remark};
 use model::{Front, HapticEffect, Pedals};
 use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
@@ -20,9 +21,11 @@ use wire::signals::{Half, Meeting, Signal, demo, haptic, passes_to};
 
 use crate::Timing;
 use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status};
-use crate::keyboard::{self, Job, NotSaved, Saved};
+use crate::install::{Firmware, Installing, Order, Stopped};
+use crate::keyboard::{self, Job, NotSaved, Save, Saved};
 use crate::line::Line;
 use crate::loaded::Loaded;
+use crate::other_half::NotWritten;
 use crate::pedals;
 use crate::store::{Backup, Store};
 use crate::talker::Talker;
@@ -30,6 +33,9 @@ use crate::usb::{Found, Link, Usb};
 
 /// How long a thread that reads waits before it looks whether it should end.
 const READ: Duration = Duration::from_millis(500);
+
+const NOT_THERE: &str = "it isn't plugged in";
+const UNPLUGGED: &str = "it was unplugged";
 
 /// What a board's thread does until the board goes away.
 type Work = Box<dyn FnOnce(&Shared, Arc<Line>) + Send>;
@@ -226,7 +232,7 @@ impl Engine {
     ) -> Engine {
         let mut desk = Desk::default();
         desk.limits = limits;
-        let shared = Arc::new(Shared::new(timing, host, Store::open(folder), desk));
+        let shared = Arc::new(Shared::new(timing, host, Store::open(folder), usb.drives(), desk));
         let looker = Looker { shared: shared.clone(), usb, running: BTreeMap::new(), next: 0, failed: BTreeSet::new() };
         let thread = thread::Builder::new().name("look".into());
         let looker = thread.spawn(move || looker.run()).expect("the OS has room for a thread");
@@ -323,23 +329,36 @@ impl Engine {
     /// Puts changes on a keyboard, and waits until they're there. If it fails, the keyboard has what it had before.
     pub fn save(&self, board: &str, changes: Vec<Change>) -> Result<Saved, NotSaved> {
         let (reply, replies) = channel();
-        {
-            let desk = self.shared.desk();
-            if desk.is_closing {
-                return Err(NotSaved::Failed("the service is stopping".into()));
-            }
-            let seat = desk.keyboard(board).ok_or_else(not_there)?;
-            match &seat.stage {
-                Stage::Ready => {}
-                Stage::Starting | Stage::Loading | Stage::Restarting => {
-                    return Err(NotSaved::Failed("it's still starting".into()));
-                }
-                Stage::Trouble(why) => return Err(NotSaved::Failed(why.clone())),
-            }
-            let job = Job { changes, reply };
-            seat.jobs.as_ref().and_then(|jobs| jobs.send(job).ok()).ok_or_else(not_there)?;
-        }
-        replies.recv().unwrap_or_else(|_| Err(NotSaved::Failed("it was unplugged".into())))
+        self.shared
+            .give(|seat| seat.id() == Some(board), Job::Save(Save { changes, reply }))
+            .map_err(NotSaved::Failed)?;
+        replies.recv().unwrap_or_else(|_| Err(NotSaved::Failed(UNPLUGGED.into())))
+    }
+
+    /// Puts a build on a keyboard's other half, through the cable between them, and waits until it's back with it, which
+    /// takes a minute or two. The half with the USB cable has to have the build already. `file` is a `.uf2`.
+    pub fn write_other(&self, board: &str, file: Vec<u8>, record: Record) -> Result<(), NotWritten> {
+        self.shared.write_other(|seat| seat.id() == Some(board), file, record)
+    }
+
+    /// What speaks against a build for a board, by its id.
+    pub fn look_over(&self, board: &str, firmware: &Firmware) -> Result<Vec<Remark>, String> {
+        self.shared.look_over(board, firmware)
+    }
+
+    /// Puts a build on a board, and waits until all of it has it. It takes minutes, and the user may have to move the cable.
+    /// If it stops, it can be started again, and goes on from there. Only the user starts one, in the app.
+    pub fn install(&self, order: &Order) -> Result<(), Stopped> {
+        self.shared.install(order)
+    }
+
+    /// Ends an install as long as nothing is being written.
+    pub fn cancel_install(&self) {
+        self.shared.cancel_install();
+    }
+
+    pub fn installing(&self) -> Option<Installing> {
+        self.shared.desk().installing.clone()
     }
 
     pub fn backups(&self, board: &str) -> Vec<Backup> {
@@ -363,7 +382,7 @@ impl Engine {
 }
 
 fn not_there() -> NotSaved {
-    NotSaved::Failed("it isn't plugged in".into())
+    NotSaved::Failed(NOT_THERE.into())
 }
 
 impl Drop for Engine {

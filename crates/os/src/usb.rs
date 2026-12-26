@@ -4,10 +4,13 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use engine::drives::Drives;
 use engine::usb::{Found, Gone, Link, Usb};
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 use wire::ident::Product;
 use wire::packet::Packet;
+
+use crate::Bootloaders;
 
 /// Of both boards' USB ids.
 const VENDOR: u16 = 0xFEED;
@@ -55,6 +58,10 @@ impl Usb for Hid {
             api.device_list().find(|info| found(info).as_ref() == Some(board)).ok_or("it isn't there any more")?;
         let open = || info.open_device(api).map(Mutex::new).map_err(|why| why.to_string());
         Ok(Arc::new(Board { read: open()?, write: open()? }))
+    }
+
+    fn drives(&self) -> Arc<dyn Drives> {
+        Arc::new(Bootloaders)
     }
 }
 

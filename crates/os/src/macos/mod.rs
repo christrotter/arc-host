@@ -2,10 +2,12 @@
 
 mod apps;
 mod crosshair;
+mod drives;
 mod events;
 mod front;
 pub mod login;
 mod process;
+mod shell;
 mod window;
 
 use std::io;
@@ -14,10 +16,12 @@ use std::process::Command;
 
 pub use apps::{app_at, app_with_id, app_with_name, open_address, reveal, running_apps};
 pub use crosshair::pick_app;
+pub use drives::Bootloaders;
 pub use events::{BROWSER, allow_control, allow_site, show_privacy, site};
 pub use front::watch_front;
 pub use process::{Stop, is_running, time};
-pub use window::{keep_frame, pick_folder};
+pub use shell::{end_group, in_shell, installed};
+pub use window::{keep_frame, pick_file, pick_folder};
 
 use crate::{Folders, short_name};
 

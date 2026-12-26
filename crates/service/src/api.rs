@@ -13,6 +13,7 @@ use engine::{APPS, Backup, LAYERS, Level, SETTINGS};
 use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
+use wire::ident::Product;
 
 use crate::computer::May;
 use crate::worker::lock;
@@ -76,7 +77,7 @@ impl Api {
     }
 }
 
-fn talk(parts: &Parts, connection: Connection) -> io::Result<()> {
+fn talk(parts: &Arc<Parts>, connection: Connection) -> io::Result<()> {
     let mut out = connection.try_clone()?;
     let mut send = |line: &str| out.write_all(format!("{line}\n").as_bytes());
     for line in BufReader::new(connection).lines() {
@@ -117,7 +118,7 @@ fn changes(request: &Value) -> Result<Vec<Change>, Value> {
     changes.iter().map(|change| Change::read(change).map_err(error)).collect()
 }
 
-fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
+fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
     let engine = &parts.engine;
     let board = || text(request, "board");
     let saved = |result: Result<engine::Saved, engine::NotSaved>| match result {
@@ -171,6 +172,41 @@ fn answer(parts: &Parts, request: &Value) -> Result<Value, Value> {
             let setup = engine.setup(board()?).ok_or_else(|| error("it isn't plugged in, or not read yet"))?;
             let files = parts.files_to_restore(board()?, request).map_err(error)?;
             saved(engine.save(board()?, setup.changes_to(&files).map_err(error)?))
+        }
+        "firmware" if request["board"].is_null() => Ok(parts.keyboard_firmware()),
+        "firmware" => parts.firmware(board()?).map_err(error),
+        "openFirmware" => parts.open_firmware(text(request, "text")?).map_err(error),
+        "forgetFirmware" => parts.forget_firmware(text(request, "firmware")?).map(|()| Value::Null).map_err(error),
+        "lookOver" => parts.look_over(board()?, text(request, "firmware")?).map_err(error),
+        // only the app asks for it, after the user has pressed Install
+        "install" => {
+            let accepted: Vec<_> =
+                request["accepted"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            parts.install(board()?, text(request, "firmware")?, &accepted).map(|()| Value::Null).map_err(error)
+        }
+        "stopInstall" => {
+            parts.stop_install();
+            Ok(Value::Null)
+        }
+        "build" => {
+            let product = if request["pedals"] == true { Product::Pedals } else { Product::Keyboard };
+            parts.build(product).map(|()| Value::Null).map_err(error)
+        }
+        "stopBuild" => {
+            parts.stop_building();
+            Ok(Value::Null)
+        }
+        // only the app asks for these too. The first one writes nothing
+        "bare" => parts.begin_bare(text(request, "firmware")?).map(|()| Value::Null).map_err(error),
+        "writeBare" => parts.write_bare().map(|()| Value::Null).map_err(error),
+        "stopBare" => {
+            parts.stop_bare();
+            Ok(Value::Null)
+        }
+        "makeRelease" => parts.make_release(text(request, "firmware")?).map_err(error),
+        "template" => parts.template().map_err(error),
+        "releaseTemplate" => {
+            parts.release_template(board()?, text(request, "kind")?, text(request, "note")?).map_err(error)
         }
         "settings" => {
             if let Some(changes) = request["change"].as_object() {

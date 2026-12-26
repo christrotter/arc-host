@@ -3,6 +3,7 @@
 //! service expects.
 
 mod bench;
+pub mod firmware_folder;
 mod keyboard;
 pub mod made_up;
 mod overlay;
@@ -12,12 +13,13 @@ mod storage;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-pub use bench::{Bench, Computer, Fate, Place, Power};
+pub use bench::{Bench, Computer, DriveFate, Fate, Place, Power};
+use flash::{Chip, Image};
 pub use keyboard::{Firmware, Keyboard};
-pub use pedals::Pedals;
+pub use pedals::{OtherFoot, Pedals};
 pub use storage::{File, Storage};
 use wire::ident::Product;
-use wire::packet::Packet;
+use wire::packet::{Packet, crc32};
 
 /// How long a board takes for things.
 #[derive(Clone, Debug)]
@@ -42,6 +44,13 @@ pub struct Times {
 /// A chip's id as QMK makes a USB serial from it.
 fn serial(chip: &[u8; 12]) -> String {
     chip.iter().chain(&[0; 4]).map(|byte| format!("{byte:02X}")).collect()
+}
+
+/// A made-up build's version, which it starts with, and its crc and size without what fills it up.
+fn read_build(file: &[u8], chip: Chip) -> ([u8; 3], u32, u32) {
+    let bytes = Image::read(file, chip).expect("a bootloader only gets what's for it").bytes;
+    let size = bytes.iter().rposition(|byte| *byte != 0xFF).map_or(0, |last| last + 1);
+    ([bytes[0], bytes[1], bytes[2]], crc32(&bytes[..size]), size as u32)
 }
 
 fn from_board(product: Product, kind: u8, sub: u8, rest: &[u8]) -> Packet {

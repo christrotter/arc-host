@@ -5,6 +5,7 @@
 | Crate | What's in it |
 |---|---|
 | `engine` | the boards: finding them, reading their setups, app layers, saving. It doesn't know the OS: USB and the computer are interfaces |
+| `flash` | what a firmware build is, and what putting it on a board does. No I/O |
 | `os` | everything that's different on another OS: raw HID, the app in front, Chrome's site, permissions, login, the socket. `crates/os/macos` has the app's `Info.plist`, launchd's file and the meeting helper |
 | `service` | the program: the engine with WLED, the meeting keys, folder copies, the logs and the API |
 | `view` | what the app shows of a setup, and what its edits mean. No I/O |
@@ -67,6 +68,8 @@ Both come from the firmware, and the old host has them too.
 | `backups/<board>/` | the last 5 setups of each keyboard, for Restore. `keyboard.json` in there is made by the service, and has the keyboard's own settings |
 | `templates/` | each version of a template that a keyboard came with, to tell the user's changes from those of a later one |
 | `copies/` | files that keyboards have, by their crc |
+| `firmware/` | the firmware files that the user has opened |
+| `flashes/` | what a half was set to, from before its firmware is written until it's back and set the same, and which new half was begun |
 | `wled-awake.json` | what the strip showed before it went to sleep, while it sleeps |
 | `service.sock`, `service.lock` | the API, and that there's only one service |
 
@@ -75,6 +78,7 @@ Both come from the firmware, and the old host has them too.
 | `service.jsonl` | what happened, one JSON object on each line. Never a site's name |
 | `telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns |
 | `savetest.jsonl` | each `arc savetest` |
+| `build.log` | all that the last build said |
 
 Times are UTC. A log that reaches 5 MB gets a number, and the oldest one goes.
 
@@ -92,7 +96,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `pick` | `board`, or null | the boards |
 | `backups` | `board` | their `time` and `files`, and how many `changes` each would make. That's null for one that can't be read |
 | `restore` | `board`, and `time` or `folder` | as `save` |
-| `settings` | `change`, if there's one | the settings: `folder`, `meetingKeys`, and `app` for whatever the app keeps there |
+| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `meetingKeys`, and `app` for whatever the app keeps there |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |
 | `look` | `board`, `layer`, `changes`, and maybe `saved`, `isSaving`, `edit` and `open` | all that the app draws of that layer, and the `changes` with the edit in them. Nothing is saved |
 | `about` | `board`, `changes`, `saved` | the keycodes, colours, animations and haptics to pick from |
@@ -103,14 +107,29 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `recent` | | the last 40 apps and sites that were in front |
 | `note` | `text` | nothing. It's in the log, as the app's |
 
-- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `trouble`), `isDemo`, and `facts` to show about it.
+- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `flashing`, `writingOther`, `trouble`), `isDemo`, and `facts` to show about it.
 - **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way, `{"keyboard": NAME}` is one of the keyboard's own settings, and `{"template": true}` is what the setup was made from. `was` is what the app showed when the edit began.
 - **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}`, `{"ball": "left"}`, `"keyboard"` for its own settings or `"wled"`. With `keycode` instead it's the page of keycodes, and that one's editor. The answer is `Look` in `app/ui/src/types.ts`.
 - **Bringing back a backup and upgrading a template are edits too,** `restore` (with `time` or `folder`) and `upgrade` (with `take`: the places where the template wins over the user). What they change is unsaved until the user saves it.
 - **An unplugged keyboard still has a `look`,** if the service has read it since it started. Saving needs the keyboard.
 - **A save that's turned down** also has `refused`: which places, why, and for one that another computer changed, what's there `now`.
-- **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `front`, `meeting`, `wled`, `copies`, `settings`. An app that doesn't read them is dropped after 1,000.
-- **There's no request that flashes.** That comes in phase 5, from the app only.
+- **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `front`, `meeting`, `wled`, `copies`, `settings`, `install`, `writingOther` (how far the other half is), `building`, `buildLine`, `bare`. An app that doesn't read them is dropped after 1,000.
+- **Only the app asks for what flashes,** after a click. `arc` has no command for it.
+
+For firmware, which `firmware.md` is about:
+
+| `do` | With | Answers |
+|---|---|---|
+| `firmware` | `board`, or nothing for a new half | what can go on it: `id`, `title`, `words`, `isOn` and `isOpened` |
+| `openFirmware` | `text`, of a firmware file | its `id`. It's kept from then on, until `forgetFirmware` |
+| `makeRelease` | `firmware` | a firmware file's `name` and `text` |
+| `lookOver` | `board`, `firmware` | what the user should know first: `words`, and whether it `stops` the install |
+| `install` | `board`, `firmware`, `accepted`: the words that the user was shown | nothing, and it begins. `install` in `status` says how it goes, and how it `ended` |
+| `stopInstall` | | nothing. If none runs, the user has seen how the last one ended |
+| `build` | maybe `pedals` | nothing, and it begins. `building` in `status` says how it goes. `stopBuild` ends it |
+| `template` | | the template's `version`, and what the `next` one can be |
+| `releaseTemplate` | `board`, `kind` (`patch`, `minor`, `major`), `note` | the new `version` |
+| `bare` | `firmware` | nothing, and it waits for a new half. `bare` in `status` says how it goes. `writeBare` writes it, `stopBare` ends it |
 
 ## The command line
 

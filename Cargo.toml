@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 client = { path = "crates/client" }
 engine = { path = "crates/engine" }
+flash = { path = "crates/flash" }
 model = { path = "crates/model" }
 os = { path = "crates/os" }
 service = { path = "crates/service" }

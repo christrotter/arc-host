@@ -30,7 +30,7 @@ const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
   restore BOARD TIME | FOLDER         put one of them back, or the files in a folder
   demo BOARD [off]                    the keyboard shows off, until a key is pressed
   wled ADDRESS                        how the WLED there is
-  settings [NAME VALUE]               folder PATH | none, meetingKeys on | off
+  settings [NAME VALUE]               folder PATH | none, firmware PATH | none, meetingKeys on | off
   allow site | control                have the OS ask you for a permission
   service [on | off]                  whether the service runs, from now on and after each login
 

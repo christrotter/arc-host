@@ -10,10 +10,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use model::{Pedals, Template};
 use serde_json::{Value, json};
+use wire::firmware::Field;
 use wire::packet::crc32;
 use wire::storage::Meta;
 
@@ -42,6 +43,58 @@ pub struct Backup {
     pub time: u64,
     /// by name
     pub files: BTreeMap<String, Vec<u8>>,
+}
+
+/// What a half was set to before it got its firmware. It's kept until the half has that again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FlashNote {
+    pub time: SystemTime,
+    /// the keyboard's id, and the half's serial
+    pub board: String,
+    pub serial: String,
+    pub is_left: bool,
+    /// of the firmware that it gets
+    pub crc: u32,
+    /// where the firmware that it had has its settings, and all of that memory
+    pub fields: Vec<Field>,
+    pub memory: Vec<u8>,
+}
+
+impl FlashNote {
+    fn json(&self) -> Value {
+        let seconds = self.time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        let field = |field: &Field| json!([field.name, field.at, field.size, field.block, field.format]);
+        json!({
+            "time": seconds,
+            "board": self.board,
+            "serial": self.serial,
+            "isLeft": self.is_left,
+            "crc": self.crc,
+            "fields": self.fields.iter().map(field).collect::<Vec<_>>(),
+            "memory": self.memory,
+        })
+    }
+
+    fn read(text: &[u8]) -> Option<FlashNote> {
+        fn number<T: TryFrom<u64>>(value: &Value) -> Option<T> {
+            value.as_u64()?.try_into().ok()
+        }
+        let all: Value = serde_json::from_slice(text).ok()?;
+        let text = |value: &Value| value.as_str().map(String::from);
+        let field = |field: &Value| {
+            let (name, at, size) = (text(&field[0])?, number(&field[1])?, number(&field[2])?);
+            Some(Field { name, at, size, block: number(&field[3])?, format: number(&field[4])? })
+        };
+        Some(FlashNote {
+            time: UNIX_EPOCH + Duration::from_secs(all["time"].as_u64()?),
+            board: text(&all["board"])?,
+            serial: text(&all["serial"])?,
+            is_left: all["isLeft"].as_bool()?,
+            crc: number(&all["crc"])?,
+            fields: all["fields"].as_array()?.iter().map(field).collect::<Option<_>>()?,
+            memory: all["memory"].as_array()?.iter().map(number).collect::<Option<_>>()?,
+        })
+    }
 }
 
 /// Replaces a file at once, so nobody ever reads half of it.
@@ -146,6 +199,26 @@ impl Store {
             true => write_whole(&path, bytes),
             false => Ok(()),
         }
+    }
+
+    fn flash_note(&self, serial: &str) -> PathBuf {
+        self.folder.join("flashes").join(format!("{serial}.json"))
+    }
+
+    pub fn keep_flash(&self, note: &FlashNote) -> io::Result<()> {
+        write_whole(&self.flash_note(&note.serial), note.json().to_string().as_bytes())
+    }
+
+    pub fn forget_flash(&self, serial: &str) -> io::Result<()> {
+        match fs::remove_file(self.flash_note(serial)) {
+            Err(why) if why.kind() != io::ErrorKind::NotFound => Err(why),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn flash_notes(&self) -> Vec<FlashNote> {
+        let all = fs::read_dir(self.folder.join("flashes")).into_iter().flatten().flatten();
+        all.filter_map(|entry| FlashNote::read(&fs::read(entry.path()).ok()?)).collect()
     }
 
     /// A keyboard's last versions, the newest last.

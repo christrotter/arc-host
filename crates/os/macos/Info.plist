@@ -22,6 +22,8 @@
 	<string>To see which site Chrome shows, so the keyboard can have that site's layer, and to work the meeting keys in Google Meet.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>To keep a copy of the keyboard's setup in the folder that you picked.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>To copy firmware to the keyboard or the pedals while their bootloader shows up as a drive.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>To show the keyboard's layer and your meetings on the WLED lights at your desk.</string>
 </dict>

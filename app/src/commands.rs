@@ -1,5 +1,6 @@
 //! What the page can have the app do. `app/ui/src/shell.ts` has the page's side.
 
+use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
@@ -8,7 +9,7 @@ use base64::prelude::BASE64_STANDARD;
 use client::error;
 use os::{Known, Login, May};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State};
 
@@ -85,6 +86,42 @@ pub async fn folder(app: AppHandle, what: String) -> Result<Option<PathBuf>, Str
     let run = move || os::pick_folder(TITLE, &what, move |folder| _ = tell.send(folder));
     app.run_on_main_thread(run).map_err(|why| why.to_string())?;
     aside(move || picked.recv().ok().flatten()).await
+}
+
+/// Lets the user pick a release file, and has the service keep it. The panel is what lets this program read it, wherever it
+/// is. It gives the service's answer, or nothing if they don't pick one.
+#[tauri::command]
+pub async fn open_firmware(app: AppHandle) -> Result<Option<Value>, Value> {
+    /// far more than one has
+    const BIGGEST: u64 = 64 << 20;
+    let (tell, picked) = channel();
+    let run = move || os::pick_file(TITLE, "Pick a firmware file (.arcfirmware)", move |file| _ = tell.send(file));
+    app.run_on_main_thread(run).map_err(error)?;
+    let open = move || {
+        let Some(path) = picked.recv().ok().flatten() else { return Ok(None) };
+        let size = fs::metadata(&path).map_err(error)?.len();
+        let text = if size > BIGGEST { None } else { String::from_utf8(fs::read(&path).map_err(error)?).ok() };
+        let text = text.ok_or_else(|| error("it isn't a firmware file"))?;
+        service::ask(json!({"do": "openFirmware", "text": text})).map(Some)
+    };
+    aside(open).await.map_err(error)?
+}
+
+/// Has the service put a build in a release file, and writes that to a folder that the user picks. It gives where it is.
+#[tauri::command]
+pub async fn save_firmware(app: AppHandle, firmware: String) -> Result<Option<PathBuf>, Value> {
+    let folder = folder(app, "Pick a folder for the firmware file".into()).await.map_err(error)?;
+    let Some(folder) = folder else { return Ok(None) };
+    let save = move || {
+        let made = service::ask(json!({"do": "makeRelease", "firmware": firmware}))?;
+        let (Some(name), Some(text)) = (made["name"].as_str(), made["text"].as_str()) else {
+            return Err(error("the service made nothing"));
+        };
+        let path = folder.join(name);
+        fs::write(&path, text).map_err(error)?;
+        Ok(Some(path))
+    };
+    aside(save).await.map_err(error)?
 }
 
 #[tauri::command]

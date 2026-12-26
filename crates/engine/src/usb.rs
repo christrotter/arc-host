@@ -6,6 +6,8 @@ use std::time::Duration;
 use wire::ident::Product;
 use wire::packet::Packet;
 
+use crate::drives::Drives;
+
 /// A board that's plugged in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
@@ -29,4 +31,5 @@ pub trait Link: Send + Sync {
 pub trait Usb: Send {
     fn boards(&mut self) -> Result<Vec<Found>, String>;
     fn open(&mut self, board: &Found) -> Result<Arc<dyn Link>, String>;
+    fn drives(&self) -> Arc<dyn Drives>;
 }

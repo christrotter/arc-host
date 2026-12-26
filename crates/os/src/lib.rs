@@ -12,9 +12,9 @@ use std::path::PathBuf;
 use macos as this;
 pub use socket::{Connection, Listener, SOCKET};
 pub use this::{
-    BROWSER, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, computer_name, folders,
-    is_running, keep_frame, login, open_address, pick_app, pick_folder, reveal, running_apps, show_privacy, site,
-    start_screensaver, time, watch_front,
+    BROWSER, Bootloaders, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, computer_name,
+    end_group, folders, in_shell, installed, is_running, keep_frame, login, open_address, pick_app, pick_file,
+    pick_folder, reveal, running_apps, show_privacy, site, start_screensaver, time, watch_front,
 };
 pub use usb::Hid;
 

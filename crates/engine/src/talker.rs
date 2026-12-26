@@ -4,6 +4,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use wire::firmware::stripes;
+use wire::ident::Feature;
 use wire::push::{Taken, read_ack};
 use wire::signals::{Meeting, clock, heartbeat, inactive, meeting};
 
@@ -28,11 +30,13 @@ pub struct Talker<'a> {
     next_clock: Option<Instant>,
     meeting: (Meeting, Option<Instant>),
     is_stuck: bool,
+    /// it shows that it's being flashed
+    has_stripes: bool,
 }
 
 /// What to do next.
 enum Next {
-    Beat { is_active: bool, stuck: Option<&'static str> },
+    Beat { is_active: bool, stuck: Option<&'static str>, stripes: bool },
     Clock,
     Meeting(Meeting),
     Push(Arc<AppLayer>, Option<Instant>),
@@ -52,6 +56,7 @@ impl<'a> Talker<'a> {
             next_clock: Some(now + shared.timing.first_clock),
             meeting: (Meeting::default(), None),
             is_stuck: false,
+            has_stripes: false,
         }
     }
 
@@ -59,7 +64,9 @@ impl<'a> Talker<'a> {
     pub fn run(mut self) {
         while let Some(next) = self.next() {
             let done = match next {
-                Next::Beat { is_active, stuck } => self.beat(is_active, stuck),
+                Next::Beat { is_active, stuck, stripes } => {
+                    self.show_stripes(stripes).and_then(|()| self.beat(is_active, stuck))
+                }
                 Next::Clock => self.tell_time(),
                 Next::Meeting(state) => {
                     // the keyboard forgets it after 5 s
@@ -94,7 +101,11 @@ impl<'a> Talker<'a> {
         loop {
             let (now, stuck) = (Instant::now(), self.stuck(&desk));
             let (is_active_keyboard, is_closing) = (desk.is_active(self.key), desk.is_closing);
+            let installing = desk.installing.as_ref().map(|installing| installing.board.clone());
             let seat = desk.seat(self.key)?;
+            let stripes = installing.is_some()
+                && installing.as_deref() == seat.id()
+                && seat.ident.as_ref().is_some_and(|ident| ident.feature(Feature::FlashRun) > 0);
             let (is_keyboard, is_known) = (seat.is_keyboard(), seat.ident.is_some() && seat.id().is_some());
             let mut until = now + self.shared.timing.check;
             if is_known && !seat.is_too_old() {
@@ -112,7 +123,7 @@ impl<'a> Talker<'a> {
                 }
                 if is_keyboard {
                     if now >= self.next_beat {
-                        return Some(Next::Beat { is_active: is_active_keyboard, stuck });
+                        return Some(Next::Beat { is_active: is_active_keyboard, stuck, stripes });
                     }
                     until = until.min(self.next_beat);
                 }
@@ -143,6 +154,15 @@ impl<'a> Talker<'a> {
         let ours = [("the thread that reads", self.line.last_read()), ("the thread for files", self.line.last_work())];
         let signs = desk.signs.iter().map(|(part, last)| (*part, *last)).chain(ours);
         signs.filter(|(_, last)| last.elapsed() > limit).map(|(part, _)| part).next()
+    }
+
+    /// They go by themselves after a while, so they're asked for with each beat.
+    fn show_stripes(&mut self, are_on: bool) -> Result<(), Gone> {
+        if are_on || self.has_stripes {
+            self.line.send(&stripes(are_on))?;
+        }
+        self.has_stripes = are_on;
+        Ok(())
     }
 
     fn beat(&mut self, is_active: bool, stuck: Option<&'static str>) -> Result<(), Gone> {

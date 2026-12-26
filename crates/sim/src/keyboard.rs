@@ -5,8 +5,10 @@ use std::collections::BTreeSet;
 use std::mem;
 use std::time::{Duration, Instant};
 
+use flash::Chip;
 use model::{Board, Lookup, Names, Os, Setup};
 use wire::files::LayersFile;
+use wire::firmware::Field;
 use wire::ident::Product;
 use wire::memory::Memory;
 use wire::packet::{Kind, Packet, crc32};
@@ -62,9 +64,23 @@ const FIELDS: [(&str, u16, u8); 26] = [
 const MEMORY: usize = 49;
 type Settings = [u8; MEMORY];
 
+/// Whose setting it is: 2 is the user's own.
+fn block(name: &str, at: u16) -> u8 {
+    if at >= 37 || name == "user_version" { 2 } else { u8::from(name.starts_with("cpi")) }
+}
+
 fn field<'m>(memory: &'m mut Settings, name: &str) -> &'m mut [u8] {
     let (_, at, size) = FIELDS.into_iter().find(|(one, ..)| *one == name).expect("it has no such setting");
     &mut memory[at as usize..][..size as usize]
+}
+
+/// How it lists them, with this format for the user's own.
+pub fn fields(user_format: u32) -> Vec<Field> {
+    let field = |(name, at, size): (&str, u16, u8)| {
+        let format = if name == "user_version" { user_format } else { u32::from(!name.ends_with("unused")) };
+        Field { name: name.into(), at, size, block: block(name, at), format }
+    };
+    FIELDS.into_iter().map(field).collect()
 }
 
 pub struct Keyboard {
@@ -73,6 +89,18 @@ pub struct Keyboard {
     pub scans_while_copying: u16,
     /// the version on the half without the cable. `None` while that hasn't said
     pub other_version: Option<[u8; 3]>,
+    /// zlib's crc of the other half's firmware, if it was written through the cable between them
+    pub other_crc: Option<u32>,
+    /// how the next writes of that firmware end: a status and a step, as in the firmware's `rom_link.c`
+    pub other_fails: Vec<(u8, u8)>,
+    /// how often it began to write that
+    pub other_writes: usize,
+    /// a test has to allow it: nothing else may ever start a bootloader
+    pub may_flash: bool,
+    /// whether it was last told to show that it's being flashed
+    pub has_stripes: bool,
+    /// the next firmware that it's given has its own settings in another way, with this format, and resets them
+    pub next_format: Option<u32>,
     times: Times,
     halves: [Half; 2],
     /// which half has the cable: 0 is the left one
@@ -87,8 +115,9 @@ struct Half {
     storage: Storage,
     /// the factory file that it last made `layers.json` from
     seeded: Option<u32>,
-    /// its settings
+    /// its settings, and the format of the user's own
     memory: Settings,
+    format: u32,
 }
 
 /// What a keyboard has only while it has power.
@@ -120,6 +149,8 @@ struct Running {
     is_demo: bool,
     /// it has been asked to start again, and does it then
     restarts: Option<Instant>,
+    /// the same for its bootloader
+    starts_bootloader: Option<Instant>,
 }
 
 /// The copy to the other half.
@@ -140,9 +171,24 @@ fn factory_setup(firmware: &Firmware) -> (LayersFile, Setup, Names) {
 impl Keyboard {
     /// `chips` are the two halves' ids, the left one's first.
     pub fn new(firmware: Firmware, chips: [[u8; 12]; 2], times: Times) -> Keyboard {
-        let halves = chips.map(|chip| Half { chip, storage: Storage::default(), seeded: None, memory: [0; MEMORY] });
+        let halves =
+            chips.map(|chip| Half { chip, storage: Storage::default(), seeded: None, memory: [0; MEMORY], format: 1 });
         let other_version = Some(firmware.version);
-        Keyboard { firmware, scans_while_copying: 1500, other_version, times, halves, cable: 0, on: None }
+        Keyboard {
+            firmware,
+            scans_while_copying: 1500,
+            other_version,
+            other_crc: None,
+            other_fails: vec![],
+            other_writes: 0,
+            may_flash: false,
+            next_format: None,
+            has_stripes: false,
+            times,
+            halves,
+            cable: 0,
+            on: None,
+        }
     }
 
     pub fn serial(&self) -> String {
@@ -171,6 +217,39 @@ impl Keyboard {
     pub fn swap_cable(&mut self) {
         self.on = None;
         self.cable = 1 - self.cable;
+        let this = (self.firmware.version, self.firmware.crc);
+        let other = (self.other_version.unwrap_or(this.0), self.other_crc());
+        (self.firmware.version, self.firmware.crc) = other;
+        (self.other_version, self.other_crc) = (Some(this.0), Some(this.1));
+    }
+
+    fn other_crc(&self) -> u32 {
+        let is_another = self.other_version.is_some_and(|version| version != self.firmware.version);
+        self.other_crc.unwrap_or(self.firmware.crc ^ u32::from(is_another))
+    }
+
+    /// One of the settings that the half with the cable has in its memory.
+    pub fn is_set_to(&self, name: &str) -> Vec<u8> {
+        field(&mut self.halves[self.cable].memory.clone(), name).to_vec()
+    }
+
+    /// What a bootloader does with a build. Its first three bytes are its version here, and it doesn't end with `0xFF`.
+    pub(crate) fn flash(&mut self, file: &[u8]) {
+        let (version, crc, _) = crate::read_build(file, Chip::Keyboard);
+        self.other_crc = Some(self.other_crc());
+        (self.firmware.version, self.firmware.crc) = (version, crc);
+        let half = &mut self.halves[self.cable];
+        if let Some(format) = self.next_format.filter(|format| *format != half.format) {
+            half.format = format;
+            for (name, at, size) in FIELDS.into_iter().filter(|(name, at, _)| block(name, *at) == 2) {
+                let value = u8::from(name == "user_version");
+                half.memory[at as usize..][..size as usize].fill(value);
+            }
+        }
+    }
+
+    pub(crate) fn starts_bootloader(&self, now: Instant) -> bool {
+        self.on.as_ref().is_some_and(|on| on.starts_bootloader.is_some_and(|at| now >= at))
     }
 
     /// Its own layers as it shows them, with the live edits.
@@ -275,6 +354,7 @@ impl Keyboard {
             uses: self.halves[self.cable].memory,
             is_demo: false,
             restarts: None,
+            starts_bootloader: None,
         });
     }
 
@@ -515,7 +595,9 @@ impl Keyboard {
         const BAD_RANGE: u8 = 1;
         const BAD_KEY: u8 = 2;
         let mut put = |at: usize, bytes: &[u8]| reply[at..at + bytes.len()].copy_from_slice(bytes);
-        let memory = &mut self.halves[self.cable].memory;
+        let other_crc = self.other_crc();
+        let Half { memory, format, .. } = &mut self.halves[self.cable];
+        let format = *format;
         let (at, size) = (u16::from_be_bytes([packet[6], packet[7]]) as usize, packet[8] as usize);
         match packet[3] {
             1 => {
@@ -525,11 +607,12 @@ impl Keyboard {
                 let (master, left) = (if is_other { 0 } else { 4 }, if is_left { 8 } else { 0 });
                 put(6, &[u8::from(is_other), master | left]);
                 if let Some(version) = version {
-                    let crc = self.firmware.crc ^ u32::from(version != self.firmware.version);
+                    let crc = if is_other { other_crc } else { self.firmware.crc };
                     put(7, &[1 | 2 | master | left]);
                     put(8, &version);
                     put(11, &301_234u32.to_be_bytes());
                     put(15, &crc.to_be_bytes());
+                    put(19, &1u32.to_be_bytes());
                     put(23, b"1a2b3c");
                 }
                 if !is_other {
@@ -539,9 +622,10 @@ impl Keyboard {
             }
             2 => {
                 put(6, &[packet[6], FIELDS.len() as u8]);
-                if let Some((name, at, size)) = FIELDS.get(packet[6] as usize) {
+                if let Some(Field { name, at, size, block, format }) = fields(format).get(packet[6] as usize) {
                     put(8, &at.to_be_bytes());
-                    put(10, &[*size]);
+                    put(10, &[*size, *block]);
+                    put(12, &format.to_be_bytes());
                     put(16, name.as_bytes());
                 }
             }
@@ -571,11 +655,57 @@ impl Keyboard {
                 self.on.as_mut().expect("it has power").restarts = Some(now + self.times.before_restart);
             }
             5 => put(6, &[BAD_KEY]),
+            6 if self.may_flash => match packet[6..10] == *b"FLSH" {
+                true => {
+                    let at = now + self.times.before_restart;
+                    self.on.as_mut().expect("it has power").starts_bootloader = Some(at);
+                }
+                false => put(6, &[BAD_KEY]),
+            },
+            8 => return self.write_other(packet),
+            9 => {
+                self.has_stripes = packet[6] == 1;
+                return vec![];
+            }
             // a test that gets here would have wiped a real one, or put it in its bootloader
             0x06 | 0x0A => panic!("nothing may ask for that"),
             _ => return vec![],
         }
         vec![reply]
+    }
+
+    /// As its `rom_link.c`. The image's first three bytes are its version here.
+    fn write_other(&mut self, packet: &Packet) -> Vec<Packet> {
+        let file = self.storage().get("fw-other.bin").map(|file| file.bytes.clone()).unwrap_or_default();
+        let of = file.len().saturating_sub(16) as u32;
+        let say = |status: u8, step: u8, done: u32| {
+            let mut rest = [&packet[4..6], &[status, step], &done.to_be_bytes(), &of.to_be_bytes()].concat();
+            rest.resize(28, 0);
+            from_board(Product::Keyboard, packet[2], packet[3], &rest)
+        };
+        if packet[6..10] != *b"FLOT" {
+            return vec![say(2, 0, 0)];
+        }
+        self.other_writes += 1;
+        let is_whole = file.get(..8) == Some(&[b'A', b'R', b'F', b'W', 8, 1, 0, 0])
+            && file[8..12] == of.to_be_bytes()
+            && file[12..16] == crc32(&file[16..]).to_be_bytes();
+        let fails = if is_whole { self.other_fails.pop() } else { Some((13, 1)) };
+        // before the last one it only says what the other half sent
+        let steps = [(1, 0), (2, of), (3, 0), (10, 0), (4, 0), (5, 0), (6, of / 2), (6, of), (7, of), (8, of)];
+        let last = fails.map_or(9, |(_, step)| step);
+        let under = steps.into_iter().filter(|(step, _)| *step < last || *step == 10 && last > 3);
+        let mut out: Vec<_> = under.map(|(step, done)| say(0xFF, step, done)).collect();
+        out.push(say(fails.map_or(0, |(status, _)| status), last, of));
+        match fails {
+            None => {
+                self.other_version = Some([file[16], file[17], file[18]]);
+                self.other_crc = Some(crc32(&file[16..]));
+            }
+            Some((_, step)) if step >= 3 => self.other_version = None,
+            Some(_) => {}
+        }
+        out
     }
 
     fn pedal_key(&mut self, is_pressed: bool, op: u8, layer: u8) -> Vec<Packet> {

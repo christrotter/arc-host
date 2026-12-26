@@ -105,6 +105,7 @@ impl Machine {
             data: folder.join("data"),
             logs: folder.join("logs"),
             meeting_helper: folder.join("no-helper"),
+            dfu_util: None,
             only: None,
             timing: Timing::faster(FAST),
             faster: FAST,
@@ -168,9 +169,12 @@ fn what_it_shows() {
     let setup = machine.json(&["setup", board]);
     assert!(setup["setup"]["layers"].as_array().unwrap().len() > 7);
     assert!(machine.arc(&["setup", board]).out.contains("\"name\": \"_QWERTY\""));
-    assert_eq!(machine.arc(&["settings", "meetingKeys", "off"]).out, "folder       none\nmeetingKeys  off\n");
+    assert_eq!(
+        machine.arc(&["settings", "meetingKeys", "off"]).out,
+        "firmware     none\nfolder       none\nmeetingKeys  off\n"
+    );
     assert_eq!(machine.arc(&["settings", "folder", "/nobody/here"]).code, 0);
-    let settings = json!({"folder": "/nobody/here", "meetingKeys": false, "app": {}});
+    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "app": {}});
     assert_eq!(machine.json(&["settings"]), settings);
     assert_eq!(machine.json(&["allow", "site"]), json!("no"));
     assert!(machine.arc(&["allow", "site"]).out.starts_with("it isn't allowed"));

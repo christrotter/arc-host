@@ -3,6 +3,7 @@
 
 use std::time::Instant;
 
+use flash::Chip;
 use model::Pedals as Known;
 use wire::ident::Product;
 use wire::packet::{Kind, Packet, Status, crc32, u16_at, u32_at};
@@ -14,7 +15,22 @@ use crate::{Times, from_board, is_from_host};
 const MAX_BLOCK: usize = 512;
 const HEADER: usize = 16;
 
+/// The foot without the cable, once they've met.
+#[derive(Clone, Debug)]
+pub struct OtherFoot {
+    pub chip: [u8; 12],
+    pub version: [u8; 3],
+    pub crc: u32,
+}
+
+/// One foot, the one with the cable.
 pub struct Pedals {
+    pub is_left: bool,
+    pub other: Option<OtherFoot>,
+    /// as with the keyboard's
+    pub may_flash: bool,
+    /// its firmware's size and crc
+    build: (u32, u32),
     pub version: [u8; 3],
     /// their own keycodes, and their layout id
     pub known: Known,
@@ -36,11 +52,37 @@ struct Running {
     is_pedal_down: bool,
     /// the keyboard's layers that are on, and when it last said so
     follows: Option<(u32, Instant)>,
+    starts_bootloader: Option<Instant>,
 }
 
 impl Pedals {
     pub fn new(known: Known, chip: [u8; 12], times: Times) -> Pedals {
-        Pedals { version: [1, 7, 0], known, times, chip, block: vec![], on: None }
+        Pedals {
+            is_left: true,
+            other: None,
+            may_flash: false,
+            build: (100, 1),
+            version: [1, 7, 0],
+            known,
+            times,
+            chip,
+            block: vec![],
+            on: None,
+        }
+    }
+
+    pub(crate) fn flash(&mut self, file: &[u8]) {
+        let (version, crc, size) = crate::read_build(file, Chip::Pedals);
+        (self.version, self.build) = (version, (size, crc));
+    }
+
+    pub(crate) fn starts_bootloader(&self, now: Instant) -> bool {
+        self.on.as_ref().is_some_and(|on| on.starts_bootloader.is_some_and(|at| now >= at))
+    }
+
+    /// From this version on they say more of their firmware, and start their bootloader when they're asked to.
+    fn is_new(&self) -> bool {
+        self.version >= [1, 8, 0]
     }
 
     pub fn serial(&self) -> String {
@@ -74,6 +116,7 @@ impl Pedals {
             waiting: None,
             is_pedal_down: false,
             follows: None,
+            starts_bootloader: None,
         };
         self.on.get_or_insert_with(running);
     }
@@ -116,6 +159,8 @@ impl Pedals {
         if packet[..2] == Product::Pedals.id().to_be_bytes() || self.on.is_none() {
             return vec![];
         }
+        let is_new = self.is_new();
+        let sides = 1 | u8::from(self.is_left) << 1;
         let running = self.on.as_mut().expect("they have power");
         let kind = |kind: Kind| packet[2] == kind as u8;
         let mut reply = from_board(Product::Pedals, packet[2], packet[3], &packet[4..6]);
@@ -125,19 +170,45 @@ impl Pedals {
             _ if kind(Kind::Ident) && packet[3] == 1 && is_from_host(packet) => {
                 running.is_asked = true;
                 // its features' versions, as 1.7 has them
-                const FEATURES: [u8; 15] = [5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
+                let features = [5, 0, 0, 0, 1 + u8::from(is_new), 0, u8::from(is_new), 0, 0, 0, 0, 0, 0, 0, 3];
                 put(6, &[1]);
                 put(7, &self.version);
-                put(10, &[3, FEATURES.len() as u8]);
-                put(12, &FEATURES);
+                put(10, &[sides, features.len() as u8]);
+                put(12, &features);
                 return vec![reply];
             }
-            // only the foot with the cable, and no crc
+            _ if kind(Kind::Firmware) && is_new && packet[3] == 0x0B => {
+                put(6, &[u8::from(self.other.is_some()) | sides & 2]);
+                put(7, &self.chip);
+                if let Some(other) = &self.other {
+                    put(19, &other.chip);
+                }
+                return vec![reply];
+            }
+            _ if kind(Kind::Firmware) && is_new && packet[3] == 6 => {
+                assert!(self.may_flash && packet[6..10] == *b"FLSH", "nothing may ask for that");
+                running.starts_bootloader = Some(now + self.times.before_restart);
+                return vec![reply];
+            }
+            _ if kind(Kind::Firmware) && is_new && packet[3] == 1 && packet[6] == 1 => {
+                put(6, &[1]);
+                if let Some(other) = &self.other {
+                    put(7, &[1 | 2 | u8::from(!self.is_left) << 3]);
+                    put(8, &other.version);
+                    put(15, &other.crc.to_be_bytes());
+                }
+                return vec![reply];
+            }
+            // before that only the foot with the cable, and no crc
             _ if kind(Kind::Firmware) && packet[3] == 1 && is_from_host(packet) && running.is_asked => {
                 put(6, &[packet[6]]);
                 if packet[6] == 0 {
-                    put(7, &[1 | 4 | 8]);
+                    put(7, &[1 | 4 | u8::from(is_new) << 1 | u8::from(self.is_left) << 3]);
                     put(8, &self.version);
+                    if is_new {
+                        put(11, &self.build.0.to_be_bytes());
+                        put(15, &self.build.1.to_be_bytes());
+                    }
                 }
                 return vec![reply];
             }

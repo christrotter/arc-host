@@ -3,8 +3,11 @@
 
 mod api;
 mod as_json;
+mod bare;
+mod building;
 mod computer;
 mod copies;
+mod firmware;
 mod front;
 mod http;
 mod hub;
@@ -26,12 +29,15 @@ use std::time::{Duration, Instant};
 
 pub use computer::{Allowed, App, Computer, May, ThisComputer};
 use engine::usb::Usb;
-use engine::{Engine, Event, Host, Level, Limits, Timing};
+use engine::{Engine, Event, Host, Level, Limits, Order, Timing};
 use model::{Front, Os};
 use serde_json::{Value, json};
 use wire::signals::{Meeting, Palette, Time};
 
 use crate::api::Api;
+use crate::bare::Bare;
+use crate::building::Building;
+use crate::firmware::{Asked, Ended};
 use crate::http::Address;
 use crate::hub::Heard;
 use crate::lights::{Health, Lights};
@@ -48,6 +54,8 @@ pub struct Config {
     pub logs: PathBuf,
     /// the program for the meeting keys
     pub meeting_helper: PathBuf,
+    /// the program that writes a chip with nothing on it, if it's installed
+    pub dfu_util: Option<PathBuf>,
     /// the only boards to use, by their USB serials, even while the old host has the others
     pub only: Option<Vec<String>>,
     pub timing: Timing,
@@ -72,7 +80,12 @@ struct Parts {
     meetings: Meetings,
     /// told which keyboard's setup to copy
     copies: Worker<String>,
+    installs: Worker<Order>,
+    building: Mutex<Building>,
+    bare: Mutex<Bare>,
+    dfu_util: Option<PathBuf>,
     settings: Settings,
+    data: PathBuf,
     log: Log,
     logs: PathBuf,
     only: Option<Vec<String>>,
@@ -97,6 +110,9 @@ struct Now {
     wled: Option<Address>,
     wled_health: Health,
     copies_trouble: Option<String>,
+    install_ended: Option<Ended>,
+    /// what was installed last on each board, which can be in its bootloader now
+    installs: Vec<Asked>,
 }
 
 /// The engine's way to the rest.
@@ -183,6 +199,9 @@ impl Parts {
                 "site": as_json::allowed(self.computer.allows(May::ReadSite)),
                 "control": as_json::allowed(self.computer.allows(May::Control)),
             },
+            "install": self.install_json(),
+            "building": lock(&self.building).json(),
+            "bare": lock(&self.bare).json(),
             "logs": self.logs,
             "browser": self.computer.browser(),
         });
@@ -208,7 +227,7 @@ pub fn log_failure(logs: &Path, text: &str) {
 impl Service {
     /// Why it can't start is for the user.
     pub fn start(usb: impl Usb + 'static, computer: Arc<dyn Computer>, config: Config) -> Result<Service, String> {
-        let Config { data, logs, meeting_helper, only, timing, faster } = config;
+        let Config { data, logs, meeting_helper, dfu_util, only, timing, faster } = config;
         let failed = |why: std::io::Error| format!("couldn't use {}: {why}", data.display());
         fs::create_dir_all(&data).map_err(failed)?;
         let only_one = File::create(data.join("service.lock")).map_err(failed)?;
@@ -227,6 +246,7 @@ impl Service {
         let host = ForEngine { computer: computer.clone(), hub: hub.clone() };
         let limits = Limits { away: away.then(|| old_host::HAS_THE_BOARDS.into()), only: only.clone() };
         let ((lights, for_lights), (copies, to_copy)) = (Worker::new(), Worker::new());
+        let (installs, orders) = Worker::new();
         let strip = Lights::new(hub.clone(), data.join("wled-awake.json"), faster);
         lights.run("lights", move || strip.run(for_lights));
         let parts = Arc::new(Parts {
@@ -235,6 +255,11 @@ impl Service {
             lights,
             meetings: Meetings::start(meeting_helper, hub.clone(), faster),
             copies,
+            installs,
+            building: Mutex::default(),
+            bare: Mutex::default(),
+            dfu_util,
+            data: data.clone(),
             settings: Settings::open(data.join("settings.json")),
             log: Log::new(logs.clone()),
             logs,
@@ -248,9 +273,10 @@ impl Service {
         parts.log.write(Level::Info, None, &started, &[("away", json!(parts.engine.away()))]);
 
         let (apps, new_apps) = Worker::new();
-        let [for_hub, for_copies, for_front] = [(); 3].map(|()| parts.clone());
+        let [for_hub, for_copies, for_front, for_installs] = [(); 4].map(|()| parts.clone());
         parts.hub.run("hub", move || hub::run(&for_hub, heard));
         parts.copies.run("copies", move || copies::run(&for_copies, to_copy));
+        parts.installs.run("install", move || firmware::run(&for_installs, orders));
         apps.run("front", move || front::run(&for_front, &new_apps));
         parts.use_settings();
         let api = Api::start(parts.clone(), data.join(os::SOCKET)).map_err(failed)?;
@@ -265,7 +291,10 @@ impl Service {
     /// Finishes a save that's under way and leaves the boards and WLED as they are without a computer.
     pub fn stop(&self) {
         self.apps.stop();
+        self.parts.stop_building();
+        self.parts.stop_bare();
         self.parts.engine.stop();
+        self.parts.installs.stop();
         self.parts.meetings.stop();
         self.parts.lights.stop();
         self.parts.copies.stop();

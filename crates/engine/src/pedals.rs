@@ -70,7 +70,7 @@ impl Keeper<'_> {
                 self.give(loaded, &pedals, is_check)?;
             }
             if is_check || has.is_none() {
-                ask_builds(self.shared, self.key, self.line)?;
+                ask_builds(self.shared, self.key, self.line, &[])?;
             }
             has = Some((loaded, Instant::now() + self.shared.timing.check));
         }

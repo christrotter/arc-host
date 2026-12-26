@@ -8,7 +8,9 @@ import { Reset, Sections } from '../editor/Fields.tsx';
 import { boardsOf, deviceOf, keyOf, type State } from '../store.ts';
 import type { At, Backup, Board, Editor, Template as Made } from '../types.ts';
 import { alone } from '../words.ts';
-import { stateOf, wledOf } from './conditions.ts';
+import { bareOf, stateOf, wledOf } from './conditions.ts';
+import { Builder, Firmware, Installing, NewTemplate } from './Firmware.tsx';
+import { NewHalf } from './NewHalf.tsx';
 import { Block, Page } from './Page.tsx';
 import { Item, Side } from './Side.tsx';
 
@@ -34,7 +36,7 @@ export function DeviceList() {
   const all = boardsOf(state);
   const wled = wledOf(state);
   return (
-    <Side label="Devices" on={on === 'wled' ? on : keyOf(on)}>
+    <Side label="Devices" on={typeof on === 'string' ? on : keyOf(on)}>
       {all.map((board) => {
         const { words, kind } = conditionOf(board, state);
         // one of them has the layers and gets the edits
@@ -50,12 +52,19 @@ export function DeviceList() {
         id="wled" title="WLED" words={wled.words} isOn={on === 'wled'} picture={<Dot kind={wled.kind} />}
         onShow={() => store.showDevice('wled')}
       />
+      {state.status?.settings.firmware && (
+        <Item
+          id="bare" title="New half" words={bareOf(state).words} isOn={on === 'bare'} picture={<Dot kind={bareOf(state).kind} />}
+          onShow={() => store.showDevice('bare')}
+        />
+      )}
     </Side>
   );
 }
 
 export function DevicePage() {
   const on = deviceOf(useStore());
+  if (on === 'bare') return <NewHalf />;
   return on === 'wled' ? <Wled /> : <BoardPage key={keyOf(on)} board={on} />;
 }
 
@@ -72,6 +81,7 @@ function BoardPage({ board }: { board: Board }) {
       title={titleOf(board, boardsOf(state))} state={conditionOf(board, state)}
       more={isKeyboard && !isOnShow && board.id && <Button onClick={pick}>Use this one</Button>}
     >
+      <Installing board={board} />
       {isKeyboard && !isOnShow && (
         <p className="note">Another keyboard is in use. This one’s layers, settings and backups are here once it’s this one.</p>
       )}
@@ -84,6 +94,9 @@ function BoardPage({ board }: { board: Board }) {
         <Template key={page.template.upgrade?.to} template={page.template} isEdited={page.edits.some(({ at }) => at.template)} />
       )}
       {canAsk && isThere(board, state) && <Demo board={board} />}
+      {isThere(board, state) && board.id && <Firmware board={board} />}
+      {state.status?.settings.firmware && <Builder product={board.product} />}
+      {canAsk && isKeyboard && state.status?.settings.firmware && <NewTemplate board={board} />}
       <Block title="About it">
         <dl className="facts">
           {board.facts.map(({ title, words, isWrong }) => (
@@ -222,6 +235,7 @@ function Wled() {
   const { page } = state;
   return (
     <Page title="WLED" state={wledOf(state)}>
+      <Installing board={null} />
       {state.service === 'here' && page?.editor && (
         <Block title="Where it is" words="The keyboard keeps this, so every computer finds it">
           <Sections editor={page.editor} />

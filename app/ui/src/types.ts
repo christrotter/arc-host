@@ -26,7 +26,7 @@ export interface Board {
   serial: string;
   version: string | null;
   isActive: boolean;
-  stage: 'starting' | 'loading' | 'ready' | 'restarting' | 'trouble';
+  stage: 'starting' | 'loading' | 'ready' | 'restarting' | 'writingOther' | 'flashing' | 'trouble';
   trouble: string | null;
   warning: string | null;
   appLayer: string | null;
@@ -60,6 +60,62 @@ export interface Front {
   site: string | null;
 }
 
+/** Firmware that can be installed on a board. */
+export interface Build {
+  id: string;
+  title: string;
+  words: string;
+  /** where it's on the board now, if it is */
+  isOn: string | null;
+  /** it's from a file that the user has opened */
+  isOpened: boolean;
+}
+
+/** What the user should know before something is installed. */
+export interface Remark {
+  words: string;
+  /** it can't be installed at all */
+  stops: boolean;
+}
+
+/** The install that runs, and how the last one ended, until the user has seen it. */
+export interface Install {
+  now: {
+    board: string;
+    product: Board['product'];
+    words: string;
+    /** it waits for the user to do something */
+    isByHand: boolean;
+    canCancel: boolean;
+    /** `writingOther` says how far it is */
+    isLong: boolean;
+  } | null;
+  ended: { board: string; product: Board['product']; firmware: string; words: string; isDone: boolean; isBad: boolean } | null;
+}
+
+/** The build that runs, or the last one. */
+export interface Building {
+  product: Board['product'] | null;
+  isRunning: boolean;
+  trouble: string | null;
+  lines: string[];
+}
+
+/** How it goes with a half that had nothing on it, or how the last one ended. */
+export interface Bare {
+  words: string;
+  steps: string[];
+  /** how many of them. The next one is where it's at, or where it stopped */
+  done: number;
+  /** it waits for the user to do something */
+  isByHand: boolean;
+  /** what it waits for is that the user says so, here */
+  canWrite: boolean;
+  canStop: boolean;
+  isOver: boolean;
+  isBad: boolean;
+}
+
 /** What the user has set for the app itself. The service keeps it. */
 export interface AppSettings {
   theme?: string;
@@ -77,10 +133,13 @@ export interface Status {
   picked: string | null;
   front: Front;
   browser: string;
-  settings: { app: AppSettings; folder: string | null; meetingKeys: boolean };
+  settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean };
   wled: Health & { address: string | null };
   allowed: { site: Allowed; control: Allowed };
   copies: { trouble: string | null };
+  install: Install;
+  building: Building;
+  bare: Bare | null;
   /** the folder that they're in */
   logs: string;
   version: string;

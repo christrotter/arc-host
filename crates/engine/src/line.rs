@@ -145,6 +145,54 @@ impl Line {
         }
     }
 
+    /// Sends one request, once, and hears all that comes in answer until the last of it, which it gives. `None` if there's
+    /// nothing new for as long as `wait`.
+    pub fn follow<T: Send + 'static>(
+        &self,
+        request: &Packet,
+        wait: Duration,
+        read: impl Fn(&Packet) -> Option<T> + Send + 'static,
+        is_last: impl Fn(&T) -> bool,
+        mut hear: impl FnMut(&T),
+    ) -> Result<Option<T>, Gone> {
+        const SIGN: Duration = Duration::from_millis(500);
+        let (answer, answers) = channel();
+        let number = self.number();
+        // it's never taken, so that the thread that reads sees too that the keyboard is busy
+        let take = move |packet: &Packet| {
+            read(packet).is_some_and(|read| {
+                _ = answer.send(read);
+                false
+            })
+        };
+        {
+            let mut waiting = self.waiting();
+            if waiting.is_closed {
+                return Err(Gone);
+            }
+            waiting.all.push((number, Box::new(take)));
+        }
+        let mut ended = self.send(request).map(|()| None);
+        let mut heard = Instant::now();
+        while ended == Ok(None) && heard.elapsed() < wait {
+            self.works();
+            match answers.recv_timeout(SIGN.min(wait)) {
+                Ok(news) => {
+                    heard = Instant::now();
+                    hear(&news);
+                    if is_last(&news) {
+                        self.waiting().all.retain(|(other, _)| *other != number);
+                        return Ok(Some(news));
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => ended = Err(Gone),
+            }
+        }
+        self.waiting().all.retain(|(other, _)| *other != number);
+        ended.map(|_: Option<()>| None)
+    }
+
     /// Sends a request, the last of these packets, until its reply comes. It's safe to send any of ours again. `None` if
     /// none ever does.
     pub fn request(&self, packets: &[Packet], wait: Duration) -> Result<Option<Packet>, Gone> {

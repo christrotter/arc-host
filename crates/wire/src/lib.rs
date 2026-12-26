@@ -9,6 +9,7 @@ pub mod layers;
 pub mod layers_bin;
 pub mod memory;
 pub mod numbers;
+pub mod other_half;
 pub mod packet;
 pub mod pedals;
 pub mod push;

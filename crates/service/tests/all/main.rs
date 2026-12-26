@@ -4,6 +4,7 @@
 mod api;
 mod computer;
 mod devices;
+mod firmware;
 mod lights;
 mod page;
 mod wled;
@@ -170,6 +171,7 @@ impl Machine {
             data: folder.join("data"),
             logs: folder.join("logs"),
             meeting_helper: folder.join("no-helper"),
+            dfu_util: Some(folder.join("firmware/dfu-util")),
             only: None,
             timing: Timing::faster(FAST),
             faster: FAST,

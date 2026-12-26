@@ -1,14 +1,49 @@
 //! What the API says, as JSON.
 
-use engine::{NotSaved, Saved, Stage, Status};
+use engine::{Installing, NotSaved, Saved, Stage, Status};
 use model::{Front, Problem};
 use serde_json::{Value, json};
 use wire::files::{Refused, place_json};
 use wire::ident::Product;
+use wire::other_half::Step;
 use wire::signals::{Copy, Meeting, OnOff, Palette, Telemetry};
 
 use crate::computer::Allowed;
 use crate::lights::Health;
+
+/// What a keyboard does while it writes its other half's firmware. First that has to get to the keyboard.
+pub fn step(step: Option<Step>) -> &'static str {
+    match step {
+        None => "sending",
+        Some(Step::Checking) => "checking",
+        Some(Step::Reaching) => "reaching",
+        Some(Step::Erasing) => "erasing",
+        Some(Step::Writing) => "writing",
+        Some(Step::Starting) => "starting",
+    }
+}
+
+pub fn product(product: Product) -> &'static str {
+    match product {
+        Product::Keyboard => "keyboard",
+        Product::Pedals => "pedals",
+    }
+}
+
+/// An install that's under way.
+pub fn installing(now: &Installing) -> Value {
+    let is_by_hand = matches!(now.step, engine::Step::ByHand | engine::Step::Denied | engine::Step::MoveCable);
+    json!({
+        "board": now.board,
+        "product": product(now.product),
+        "words": now.to_string(),
+        // the user has something to do
+        "isByHand": is_by_hand,
+        "canCancel": now.can_cancel(),
+        // the keyboard says how far it is, with `writingOther`
+        "isLong": now.step == engine::Step::OtherHalf,
+    })
+}
 
 pub fn board(status: &Status) -> Value {
     let (stage, trouble) = match &status.stage {
@@ -16,11 +51,9 @@ pub fn board(status: &Status) -> Value {
         Stage::Loading => ("loading", None),
         Stage::Ready => ("ready", None),
         Stage::Restarting => ("restarting", None),
+        Stage::WritingOther => ("writingOther", None),
+        Stage::Flashing => ("flashing", None),
         Stage::Trouble(why) => ("trouble", Some(why)),
-    };
-    let product = match status.product {
-        Product::Keyboard => "keyboard",
-        Product::Pedals => "pedals",
     };
     let version = status.ident.as_ref().map(|ident| ident.version);
     let facts = view::facts(&view::Said {
@@ -32,7 +65,7 @@ pub fn board(status: &Status) -> Value {
         storage: status.storage,
     });
     json!({
-        "product": product,
+        "product": product(status.product),
         "id": status.id,
         "serial": status.serial,
         "version": version.map(|[major, minor, patch]| format!("{major}.{minor}.{patch}")),

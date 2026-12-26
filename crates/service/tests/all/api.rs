@@ -146,6 +146,7 @@ fn there_is_only_one_service() {
         data: folder.join("data"),
         logs: folder.join("logs"),
         meeting_helper: folder.join("no-helper"),
+        dfu_util: Some(folder.join("firmware/dfu-util")),
         only: None,
         timing: Timing::faster(FAST),
         faster: FAST,

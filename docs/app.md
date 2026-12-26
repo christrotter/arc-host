@@ -16,7 +16,7 @@
 |---|---|
 | Keyboard | the layers and the boards. A click on a part opens its editor |
 | Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
-| Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo |
+| Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Logs | the service's logs, which go on as they're written |
 | Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, and whether the service runs |
 

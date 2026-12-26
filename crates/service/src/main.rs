@@ -70,7 +70,9 @@ fn main() -> ExitCode {
     let start = || {
         are_free(only.as_deref().unwrap_or_default(), &old_host)?;
         let meeting_helper = env::current_exe().map_err(|why| why.to_string())?.with_file_name("arc-meeting");
-        let config = Config { data, logs: logs.clone(), meeting_helper, only, timing: Timing::default(), faster: 1 };
+        let dfu_util = os::installed("dfu-util");
+        let config =
+            Config { data, logs: logs.clone(), meeting_helper, dfu_util, only, timing: Timing::default(), faster: 1 };
         Service::start(os::Hid::default(), Arc::new(ThisComputer::new()), config)
     };
     let service = match start() {

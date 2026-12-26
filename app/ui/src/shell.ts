@@ -47,6 +47,10 @@ export interface Shell {
   point(): Promise<App | null>;
   /** Lets the user pick a folder. Null if they don't. `what` says what it's for. */
   folder(what: string): Promise<string | null>;
+  /** Lets the user pick a file with firmware, which is there to be installed from then on. Null if they don't. */
+  openFirmware(): Promise<{ id: string } | null>;
+  /** Writes a build to a file for another computer, in a folder that the user picks. It gives where. Null if they don't. */
+  saveFirmware(id: string): Promise<string | null>;
   /** Shows where a file or a folder is on the computer. */
   reveal(path: string): Promise<void>;
   /** Whether the service runs, now and after each login. */
@@ -74,11 +78,11 @@ export interface Shell {
 export function tauriShell(): Shell {
   const { core, event } = (window as unknown as { __TAURI__: Tauri }).__TAURI__;
   const call = async <T>(command: string, more?: Record<string, unknown>) => (await core.invoke(command, more)) as T;
+  const failed = (why: unknown): never => {
+    throw new Failed(why);
+  };
   return {
-    ask: (request) =>
-      call<never>('ask', { request }).catch((why: unknown) => {
-        throw new Failed(why);
-      }),
+    ask: (request) => call<never>('ask', { request }).catch(failed),
     async listen(heard) {
       await event.listen('heard', ({ payload }) => heard(payload as Heard));
       await call('listen');
@@ -87,6 +91,8 @@ export function tauriShell(): Shell {
     app: (of) => call('app', of),
     point: () => call('point'),
     folder: (what) => call('folder', { what }),
+    openFirmware: () => call<{ id: string } | null>('open_firmware').catch(failed),
+    saveFirmware: (firmware) => call<string | null>('save_firmware', { firmware }).catch(failed),
     reveal: (path) => call('reveal', { path }),
     login: () => call('login'),
     start: () => call('start'),

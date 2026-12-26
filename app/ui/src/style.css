@@ -435,7 +435,7 @@ ol {
   border-top: var(--border) solid var(--line);
 }
 
-:is(.block:first-child, header + .block) {
+:is(.block:first-child, header + .block, .install + .block) {
   padding-top: 0;
   border-top: 0;
 }
@@ -493,6 +493,83 @@ ol {
 
 .rows li > p {
   flex: 1 0 100%;
+}
+
+/* an install: what it does now, or how the last one ended */
+.install {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.install.by-hand {
+  border-color: var(--accent);
+}
+
+.install progress {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--accent);
+}
+
+.way {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--secondary);
+}
+
+/* a bar over each: grey until it's done */
+.way li {
+  flex: 1;
+  padding-top: 5px;
+  border-top: 4px solid var(--line);
+  font-size: var(--small-size);
+}
+
+.way li.done {
+  border-color: #2fb457;
+}
+
+.way li.at {
+  border-color: var(--accent);
+  color: inherit;
+  font-weight: 600;
+}
+
+.way li.bad {
+  border-color: var(--danger);
+}
+
+.install .line-up,
+.asked .line-up {
+  margin-top: 8px;
+}
+
+.rows li > .asked {
+  flex: 1 0 100%;
+  padding: 2px 0 8px;
+}
+
+.asked li {
+  display: list-item;
+  min-height: 0;
+  margin-left: 18px;
+  list-style: disc;
+}
+
+.output {
+  max-height: 180px;
+  margin: 0;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .path {

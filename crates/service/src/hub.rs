@@ -32,6 +32,8 @@ pub enum Heard {
     /// why the last copy to the user's folder didn't work, if it didn't
     Copies(Option<String>),
     Log(Level, String),
+    /// an install has ended
+    Installed,
 }
 
 pub fn run(parts: &Arc<Parts>, heard: Receiver<Heard>) {
@@ -120,6 +122,11 @@ impl Parts {
                     self.tell("copies", json!({"copies": {"trouble": trouble}}));
                 }
             }
+            Heard::Installed => {
+                self.lights.tell(lights::Tell::Stripes(false));
+                self.find_wled();
+                self.tell_install();
+            }
             Heard::Log(level, text) => self.log.write(level, None, &text, &[]),
         }
     }
@@ -139,6 +146,18 @@ impl Parts {
                 self.tell("setup", json!({"board": board}));
             }
             Event::Moved { board, done, of } => self.tell("moved", json!({"board": board, "done": done, "of": of})),
+            Event::WritingOther { board, step, done, of } => {
+                let step = as_json::step(step);
+                self.tell("writingOther", json!({"board": board, "step": step, "done": done, "of": of}));
+            }
+            Event::Installing(now) => {
+                let boards = self.engine.boards();
+                let is_in_use = boards.iter().any(|board| board.is_active && board.id.as_ref() == Some(&now.board));
+                if is_in_use {
+                    self.lights.tell(lights::Tell::Stripes(true));
+                }
+                self.tell_install();
+            }
             Event::Pushed { board, layer, ms } => {
                 let text = layer.as_ref().map_or("has no app layer".into(), |layer| format!("has {layer}"));
                 let ms = as_json::ms(ms);
@@ -202,6 +221,10 @@ impl Parts {
 
     /// WLED is where the keyboard in use says that it is.
     fn find_wled(&self) {
+        if self.engine.installing().is_some() {
+            // the keyboard goes and comes back on purpose
+            return;
+        }
         let boards = self.engine.boards();
         let in_use = boards.iter().find(|board| board.is_active && board.product == Product::Keyboard);
         let setup = in_use.and_then(|board| self.engine.setup(board.id.as_deref()?));

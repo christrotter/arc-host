@@ -37,6 +37,7 @@ const COLOUR_LOOP: u8 = 8;
 const RAINBOW: u8 = 9;
 const FADE: u8 = 12;
 const RUNNING: u8 = 15;
+const CHASE: u8 = 37;
 const TWINKLE_FOX: u8 = 80;
 const HEARTBEAT: u8 = 100;
 const SOLID_GLITTER: u8 = 103;
@@ -58,6 +59,8 @@ pub enum Tell {
     /// where WLED is, or `None` if there's no keyboard whose lights it shows
     Wled(Option<Address>),
     Said(Signal),
+    /// the keyboard is being flashed, or that's over
+    Stripes(bool),
     Meeting(Meeting),
 }
 
@@ -109,6 +112,10 @@ pub struct Lights {
     mouse: Part<Mouse>,
     drag_scroll: Part<bool>,
     meeting: Keys,
+    /// on the meeting keys' segments, while the keyboard is being flashed
+    stripes: Part<bool>,
+    /// WLED shows them
+    is_striped: bool,
     steps: VecDeque<Step>,
     /// its uptime in seconds, and when it said that
     uptime: Option<(u64, Instant)>,
@@ -225,6 +232,16 @@ fn meeting_segments(keys: Keys, glitters: bool) -> [Value; 2] {
     [(MIC, keys[0]), (CAMERA, keys[1])].map(segment)
 }
 
+/// Yellow and black ones of 4 leds that move by one every 80 ms, as on the keyboard's displays.
+fn stripes_body() -> Value {
+    let segment = |id| {
+        json!({"id": id, "on": true, "bri": 255, "fx": CHASE, "sx": 225, "ix": 48, "pal": 0,
+            "col": [[255, 170, 0], [0, 0, 0]]})
+    };
+    let segments = [MIC, CAMERA].map(segment);
+    json!({"tt": 5, "seg": segments})
+}
+
 /// A segment of what WLED says that it shows.
 fn segment(state: &Value, id: u8) -> Option<&Value> {
     state["seg"].as_array()?.iter().find(|segment| segment["id"] == id)
@@ -258,6 +275,8 @@ impl Lights {
             mouse: Part::default(),
             drag_scroll: Part::default(),
             meeting: IDLE,
+            stripes: Part::default(),
+            is_striped: false,
             steps: VecDeque::new(),
             uptime: None,
             is_wrong: false,
@@ -293,6 +312,10 @@ impl Lights {
         self.leave();
     }
 
+    fn has_stripes(&self) -> bool {
+        self.stripes.shows == Some(true)
+    }
+
     fn log(&self, text: impl Into<String>) {
         self.hub.tell(Heard::Log(Level::Info, text.into()));
     }
@@ -317,6 +340,13 @@ impl Lights {
             Tell::Said(Signal::Asleep(palette)) => self.sleep.set(Some(palette)),
             Tell::Said(Signal::Awake { .. }) => self.sleep.set(None),
             Tell::Said(_) => {}
+            Tell::Stripes(are_on) => {
+                let had = self.stripes.shows == Some(true);
+                self.stripes = Part { shows: Some(are_on), is_due: are_on && (!had || self.stripes.is_due) };
+                if had && !are_on {
+                    self.steps = self.show_meeting_in(20);
+                }
+            }
             Tell::Meeting(Meeting { mic, camera, .. }) => {
                 let was = std::mem::replace(&mut self.meeting, [mic, camera]);
                 if was != self.meeting {
@@ -327,7 +357,12 @@ impl Lights {
     }
 
     fn show_meeting_now(&self) -> VecDeque<Step> {
-        [Step { at: Instant::now(), glitters: false, fade: 0, shows: self.meeting }].into()
+        self.show_meeting_in(0)
+    }
+
+    /// `fade` is in tenths of a second.
+    fn show_meeting_in(&self, fade: u16) -> VecDeque<Step> {
+        [Step { at: Instant::now(), glitters: false, fade, shows: self.meeting }].into()
     }
 
     /// A meeting that starts or ends glitters first. Everything else shows at once.
@@ -349,6 +384,7 @@ impl Lights {
         self.layer.again();
         self.mouse.again();
         self.drag_scroll.again();
+        self.stripes.is_due = self.has_stripes();
         self.steps = self.show_meeting_now();
     }
 
@@ -373,10 +409,17 @@ impl Lights {
             self.layer.send(&at, layer_body)?;
             self.mouse.send(&at, mouse_body)?;
             self.drag_scroll.send(&at, drag_scroll_body)?;
+            if self.has_stripes() {
+                // the meeting shows once they're gone
+                self.steps.clear();
+            }
+            self.is_striped |= self.has_stripes();
+            self.stripes.send(&at, |_| stripes_body())?;
             while let Some(step) = self.steps.front().filter(|step| step.at <= Instant::now()) {
                 let segments = meeting_segments(step.shows, step.glitters);
                 at.post("/state", &json!({"tt": step.fade, "seg": segments}), ANSWER)?;
                 self.steps.pop_front();
+                self.is_striped = false;
             }
         }
         if Instant::now() >= self.next_look {
@@ -451,7 +494,7 @@ impl Lights {
             self.started = Some(now);
             self.tell_again();
             self.next_look = now;
-        } else if !self.is_asleep && self.steps.is_empty() {
+        } else if !self.is_asleep && self.steps.is_empty() && !self.has_stripes() {
             let is_right = shows_meeting(state, self.meeting);
             if !is_right {
                 self.steps = self.show_meeting_now();
@@ -478,7 +521,7 @@ impl Lights {
 
     /// Nobody would change the meeting keys' segments any more.
     fn leave(&mut self) {
-        if let Some(at) = self.at.as_ref().filter(|_| self.meeting != IDLE && !self.is_asleep) {
+        if let Some(at) = self.at.as_ref().filter(|_| (self.meeting != IDLE || self.is_striped) && !self.is_asleep) {
             // if it can't be told now, there's no time to try again
             _ = at.post("/state", &json!({"tt": 0, "seg": meeting_segments(IDLE, false)}), QUICK);
         }
@@ -590,6 +633,9 @@ mod tests {
         let pulse = |id| json!({"tt": 0, "seg": [{"id": id, "on": true, "fx": 12, "sx": 128}]});
         assert_eq!(mouse_body(&Mouse::Toggled), pulse(2));
         assert_eq!(mouse_body(&Mouse::Off(650)), json!({"tt": 7, "seg": [{"id": 2, "on": false}]}));
+        let stripes = json!({"id": 4, "on": true, "bri": 255, "fx": 37, "sx": 225, "ix": 48, "pal": 0,
+            "col": [[255, 170, 0], [0, 0, 0]]});
+        assert_eq!((&stripes_body()["tt"], &stripes_body()["seg"][0]), (&json!(5), &stripes));
         assert_eq!(drag_scroll_body(&true), pulse(5));
         assert_eq!(drag_scroll_body(&false), json!({"tt": 0, "seg": [{"id": 5, "on": false}]}));
 

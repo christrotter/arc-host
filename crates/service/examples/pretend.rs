@@ -4,15 +4,18 @@
 //!
 //! It keeps its files in FOLDER, and knows what's in front on this computer. The keyboard is made up, or it's what a folder
 //! like one of `crates/wire/tests/cases` has. It takes commands, a line each: `plug` and `unplug`, with `keyboard`,
-//! `pedals` or `second` (another keyboard), and `press keyboard` for a key on it. Ctrl-C ends it.
+//! `pedals` or `second` (another keyboard), `press keyboard` for a key on it, `bootloader pedals` for its button, and
+//! `swap keyboard` to unplug it and plug its other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend
+//! firmware folder, to install from and to build in.
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use std::{env, fs, io, process, thread};
 
 use engine::Timing;
 use service::{Config, Service, ThisComputer};
-use sim::{Bench, Power, Times, made_up};
+use sim::{Bench, Power, Times, firmware_folder, made_up};
 
 fn main() {
     let stop = os::Stop::catch();
@@ -28,14 +31,22 @@ fn main() {
     let (keyboard, pedals) = (bench.add_keyboard(keyboard), bench.add_pedals(pedals));
     let second = bench.add_keyboard(made_up::keyboard(2, Times::real()));
     let number = computer.number();
+    for board in [keyboard, second] {
+        bench.keyboard(board, |keyboard| keyboard.may_flash = true);
+    }
+    bench.pedals(pedals, |pedals| pedals.may_flash = pedals.version >= [1, 8, 0]);
     for board in [keyboard, pedals] {
         bench.plug(board, number);
     }
     let folder = env::args_os().nth(1).map_or_else(|| env::temp_dir().join("arc-host-pretend"), PathBuf::from);
+    let factory = bench.keyboard(keyboard, |keyboard| keyboard.firmware.factory.clone());
+    let firmware = folder.join("firmware");
+    firmware_folder::write(&firmware, &factory).expect("the folder can be written");
     let config = Config {
         data: folder.join("data"),
         logs: folder.join("logs"),
         meeting_helper: folder.join("arc-meeting"),
+        dfu_util: Some(folder.join("firmware/dfu-util")),
         // it isn't about the boards that the old host has
         only: Some(Vec::from([
             bench.keyboard(keyboard, |keyboard| keyboard.serial()),
@@ -62,6 +73,13 @@ fn main() {
     thread::spawn(move || {
         for line in io::stdin().lines().map_while(Result::ok) {
             let (what, which) = line.split_once(' ').unwrap_or_default();
+            if line == "plug bare" {
+                // the second keyboard's chip, so `plug second` is that half once it has its firmware
+                let serial = bench.keyboard(second, |keyboard| keyboard.serial());
+                let serial = flash::dfu_serial(&serial).expect("it has a chip");
+                firmware_folder::plug_bare_half(&firmware, &serial).expect("the folder can be written");
+                continue;
+            }
             let board = match which {
                 "keyboard" => keyboard,
                 "pedals" => pedals,
@@ -74,6 +92,15 @@ fn main() {
             match (what, bench.is_plugged_in(board)) {
                 ("plug", false) => bench.plug(board, number),
                 ("unplug", true) => bench.unplug(board, Power::Goes),
+                ("bootloader", true) => bench.start_bootloader(board),
+                ("swap", is_in) if which != "pedals" => {
+                    if is_in {
+                        bench.unplug(board, Power::Goes);
+                    }
+                    thread::sleep(Duration::from_secs(2));
+                    bench.keyboard(board, |keyboard| keyboard.swap_cable());
+                    bench.plug(board, number);
+                }
                 ("press", true) if which != "pedals" => {
                     for is_down in [true, false] {
                         let said = bench.keyboard(board, |keyboard| keyboard.hold_a_key(is_down));

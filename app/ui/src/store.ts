@@ -49,7 +49,7 @@ export interface State {
   open: Open | null;
   /** the one on show on the page of keycodes */
   keycode: string | null;
-  /** the one on the page of devices, by [`keyOf`], or `wled`. The keyboard if it's null */
+  /** the one on the page of devices, by [`keyOf`], or `wled`, or `bare` for a new half. The keyboard if it's null */
   device: string | null;
   page: Look | null;
   /** why there's no page, or no newer one */
@@ -64,6 +64,8 @@ export interface State {
   isSaving: boolean;
   /** how much of it is on the keyboard, 0 to 1 */
   progress: number;
+  /** the same for the half that the keyboard writes during an install */
+  written: number;
   /** something to tell the user until they've seen it */
   notice: { text: string; isBad: boolean } | null;
 }
@@ -82,6 +84,8 @@ interface Wanted {
 }
 
 const MOST_STEPS = 200;
+/** How many lines of a build are kept, as the service does. */
+const MOST_LINES = 200;
 
 /** The pages with something on them that can be edited. */
 const EDITED: TabName[] = ['keyboard', 'keycodes', 'devices'];
@@ -98,10 +102,11 @@ export function boardsOf({ status, board }: State): Board[] {
 }
 
 /** What the page of devices is about: what's picked, as long as it's there. */
-export function deviceOf(state: State): Board | 'wled' {
+export function deviceOf(state: State): Board | 'wled' | 'bare' {
   const { board, device } = state;
   const all = boardsOf(state);
   if (device === 'wled') return 'wled';
+  if (device === 'bare' && state.status?.settings.firmware) return 'bare';
   return all.find((one) => keyOf(one) === device) ?? all.find(({ id }) => id === board?.id) ?? all[0] ?? 'wled';
 }
 
@@ -109,7 +114,7 @@ export class Store {
   #state: State = {
     service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, keycode: null, device: null,
     page: null, trouble: null, wrong: null, about: null, told: 0, canUndo: false, canRedo: false, isSaving: false,
-    progress: 0, notice: null,
+    progress: 0, written: 0, notice: null,
   };
   #listeners = new Set<() => void>();
   #desks = new Map<string, Desk>();
@@ -170,7 +175,21 @@ export class Store {
       case 'settings':
       case 'wled':
       case 'copies':
+      case 'building':
+      case 'bare':
         this.#set({ status: { ...status, [heard.event]: heard[heard.event] } });
+        return;
+      case 'install':
+        this.#set({ status: { ...status, install: heard.install as Status['install'] }, told: this.#state.told + 1 });
+        return;
+      case 'buildLine': {
+        const { building } = status;
+        const lines = [...building.lines, String(heard.line)].slice(-MOST_LINES);
+        this.#set({ status: { ...status, building: { ...building, lines } } });
+        return;
+      }
+      case 'writingOther':
+        this.#set({ written: Number(heard.done) / Math.max(1, Number(heard.of)) });
         return;
       case 'saved':
         this.#set({ told: this.#state.told + 1 });
@@ -256,7 +275,7 @@ export class Store {
   #opened(): Open | 'keyboard' | 'wled' | null {
     if (this.#state.tab !== 'devices') return this.#state.open;
     const on = deviceOf(this.#state);
-    return on === 'wled' ? 'wled' : on.id === this.#state.board?.id ? 'keyboard' : null;
+    return on === 'wled' ? 'wled' : on === 'bare' ? null : on.id === this.#state.board?.id ? 'keyboard' : null;
   }
 
   /** Shows something else, with nothing open on it. */

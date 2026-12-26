@@ -1,7 +1,8 @@
 //! `_FIRMWARE` (`0x11`): what a board's two halves are and which firmware they have, the memory with a keyboard's own
 //! settings, and a restart, after which it uses them. In the firmware's `firmware.c` and `multiple-boards.md`.
 //!
-//! The requests that wipe a board or start its bootloader (`0x06` and `0x0A`) are left out on purpose.
+//! The one that starts a board's bootloader is only for a flash that the user has asked for in the app, and nothing else
+//! may send it. The one that wipes a board (`0x0A`) is left out on purpose.
 
 use crate::packet::{Kind, Packet, answers, packet, text, u16_at, u32_at};
 
@@ -10,7 +11,9 @@ const FIELD: u8 = 0x02;
 const READ: u8 = 0x03;
 const WRITE: u8 = 0x04;
 const RESTART: u8 = 0x05;
+const BOOTLOADER: u8 = 0x06;
 const FLASH_OTHER: u8 = 0x08;
+const STRIPES: u8 = 0x09;
 const CHIPS: u8 = 0x0B;
 const CHIP: usize = 12;
 
@@ -59,6 +62,8 @@ pub struct Build {
     pub crc: Option<u32>,
     /// in bytes; 0 if the board doesn't say
     pub size: u32,
+    /// what decides whether two halves can talk to each other
+    pub link: u32,
     /// the start of the git hash of the QMK that it was built from
     pub qmk: String,
 }
@@ -76,6 +81,7 @@ pub fn read_build(reply: &Packet) -> Option<Build> {
         is_left: flags & 8 != 0,
         crc: (flags & 2 != 0).then(|| u32_at(reply, 15)),
         size: u32_at(reply, 11),
+        link: u32_at(reply, 19),
         qmk: text(&reply[23..29]),
     })
 }
@@ -86,6 +92,10 @@ pub struct Field {
     pub name: String,
     pub at: u16,
     pub size: u8,
+    /// 0 is QMK's own, 1 the keyboard's and 2 the user's
+    pub block: u8,
+    /// another number once it means something else, and 0 for bytes that nobody uses
+    pub format: u32,
 }
 
 pub fn ask_field(index: u8, id: u16) -> Packet {
@@ -94,7 +104,8 @@ pub fn ask_field(index: u8, id: u16) -> Packet {
 
 /// How many there are, and this one.
 pub fn read_field(reply: &Packet) -> (u8, Field) {
-    (reply[7], Field { name: text(&reply[16..]), at: u16_at(reply, 8), size: reply[10] })
+    let (at, size, block, format) = (u16_at(reply, 8), reply[10], reply[11], u32_at(reply, 12));
+    (reply[7], Field { name: text(&reply[16..]), at, size, block, format })
 }
 
 /// The most bytes in a request to read this memory, and in one to write it.
@@ -129,6 +140,18 @@ pub fn restart(id: u16) -> Packet {
 
 pub fn restarts(reply: &Packet) -> bool {
     reply[6] == 0
+}
+
+/// Starts the bootloader of the half with the cable, a moment after its answer, which is as for [`restart`]. The half does
+/// nothing else then, until it gets firmware or its power's been off.
+pub fn start_bootloader(id: u16) -> Packet {
+    packet(Kind::Firmware, BOOTLOADER, id, b"FLSH")
+}
+
+/// Stripes on the keyboard's displays while it's being flashed. There's no answer, and they go by themselves 10 s after the
+/// last time that they're asked for.
+pub fn stripes(are_on: bool) -> Packet {
+    packet(Kind::Firmware, STRIPES, 0, &[u8::from(are_on)])
 }
 
 /// Whether the keyboard is writing its other half's firmware, if this packet is about that. It's started by hand, takes

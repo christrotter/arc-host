@@ -88,12 +88,14 @@ On the Devices page, with "Keyboard" picked.
 - [ ] **A39. Bring a backup back.** Under "Backups", click "Bring it back" at an older one. The bottom left lists what it changes, and nothing is saved yet. "Discard" takes that back. Do it again and save: the keyboard is as it was then.
 - [ ] **A40. Bring back a folder.** Click "From a folder…" and pick the one from A2. The bottom left lists what's different.
 - [ ] **A41. The demo.** Not tried on a real keyboard yet. Click "Start it": the leds go through the animations. Press a key: they stop, and the button says "Start it" again.
+- [ ] **A47. What a firmware file would do.** Only if somebody gave you a file that ends in `.arcfirmware`. On the Devices page, under "Firmware", click "Open a file…" and pick it. Its version is in the list, and what you should know before it goes on your keyboard is under it. Click "Not now", then "Remove": it's off the list. Don't click "Install it": that's not part of these checks.
 - [ ] **A42. A later template.** Only if there's an "Upgrade to" button. Click it and look at the list at the bottom left. Your own changes aren't in it, unless you picked "The new one" for them.
 
 ## Logs and settings
 
 - [ ] **A43. The logs.** On the Logs page, under "What happened", switch between two apps: new lines come in by themselves. Search for `layer`: it's marked, and Return goes from one to the next. Click a line: all of it is shown below.
 - [ ] **A44. Copies in a folder.** On the Settings page, click "Pick one…" and pick an empty folder. Your setup is written there within a few seconds, and again after each save. Click "Stop".
+- [ ] **A48. A folder that isn't it.** On the Settings page, next to "Firmware folder", click "Pick it…" and pick any other folder. The bottom left says that it isn't the keyboard's firmware folder, and nothing is set.
 - [ ] **A45. The meeting keys, off.** Turn "Meeting keys" off. The keys do nothing in a call. Turn them on again.
 
 ## Cables and computers

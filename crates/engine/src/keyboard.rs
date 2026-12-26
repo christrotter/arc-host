@@ -12,7 +12,8 @@ use model::{Board, KeyboardSettings, Place, Problem};
 use serde_json::{Value, json};
 use wire::files::{Change, Refused, apply};
 use wire::firmware::{
-    Field, MOST_READ, ask_field, ask_memory, is_written, read_field, read_memory, restart, restarts, write_memory,
+    Build, Field, MOST_READ, MOST_WRITTEN, ask_field, ask_memory, is_written, read_field, read_memory, restart,
+    restarts, start_bootloader, write_memory,
 };
 use wire::gaps::MAX_LIVE_CELLS;
 use wire::layers::{LiveEdit, LiveTaken, ask_info, ask_name, read_info, read_live_taken, read_name};
@@ -24,6 +25,7 @@ use crate::desk::{Event, Level, Shared, Stage};
 use crate::files::Files;
 use crate::line::{Line, seed};
 use crate::loaded::{LOCKS_OUT, Loaded, Texts};
+use crate::other_half::{NotWritten, OtherHalf};
 use crate::start::{Again, Trouble, ask_builds, halves, need, own_keycodes, too_old, while_it};
 
 pub const LAYERS: &str = "layers.json";
@@ -43,8 +45,18 @@ const WHILE_STARTING: Duration = Duration::from_millis(250);
 /// The files that a setup is in, and what the note calls them.
 const NOTED: [(&str, &str); 3] = [("layers", LAYERS), ("apps", APPS), ("oldHost", OLD_HOST)];
 
+type Work = Box<dyn FnOnce(&mut Keeper) -> Result<(), Trouble> + Send>;
+
+/// What the thread for a keyboard's files is asked to do.
+pub enum Job {
+    Save(Save),
+    WriteOther(OtherHalf),
+    /// something for an install, which hears by itself how it went
+    Do(Work),
+}
+
 /// Some changes to save, and who wants to hear how it went.
-pub struct Job {
+pub struct Save {
     pub changes: Vec<Change>,
     pub reply: Sender<Result<Saved, NotSaved>>,
 }
@@ -67,10 +79,10 @@ pub enum NotSaved {
 }
 
 pub struct Keeper<'a> {
-    shared: &'a Shared,
-    key: u64,
-    line: &'a Line,
-    files: Files<'a>,
+    pub shared: &'a Shared,
+    pub key: u64,
+    pub line: &'a Line,
+    pub files: Files<'a>,
     jobs: Receiver<Job>,
     /// when the last one was begun
     asked: Instant,
@@ -84,6 +96,11 @@ pub struct Keeper<'a> {
     is_sent_again: bool,
     /// where its settings are in its memory. `None` until it's been asked, and empty if it has them in another way
     fields: Option<Vec<Field>>,
+    /// with those that don't count here
+    all_fields: Vec<Field>,
+    /// what the other half had before a build that didn't get there, and that build's crc. It can't say so itself then,
+    /// and the same one can be tried again while the cable stays in
+    pub unfinished: Option<(u32, Build)>,
     /// it has new settings, but didn't start again when it was asked to
     is_behind: bool,
 }
@@ -106,6 +123,8 @@ impl<'a> Keeper<'a> {
             left_behind: None,
             is_sent_again: false,
             fields: None,
+            all_fields: vec![],
+            unfinished: None,
             is_behind: false,
         }
     }
@@ -116,8 +135,13 @@ impl<'a> Keeper<'a> {
         while let Err(Trouble::Failed(why)) = self.work() {
             again.failed(self.shared, self.key, &why);
             // no more of them come in now
-            for Job { reply, .. } in self.jobs.try_iter() {
-                _ = reply.send(Err(NotSaved::Failed(why.clone())));
+            for job in self.jobs.try_iter() {
+                match job {
+                    Job::Save(save) => _ = save.reply.send(Err(NotSaved::Failed(why.clone()))),
+                    Job::WriteOther(other) => _ = other.reply.send(Err(NotWritten::NotBegun(why.clone()))),
+                    // whoever waits for it hears that nothing comes
+                    Job::Do(_) => {}
+                }
             }
             if again.wait(self.shared, self.key, self.line).is_err() {
                 return;
@@ -125,11 +149,11 @@ impl<'a> Keeper<'a> {
         }
     }
 
-    fn id(&self) -> Option<String> {
+    pub fn id(&self) -> Option<String> {
         self.shared.desk().seat(self.key)?.id().map(String::from)
     }
 
-    fn log(&self, level: Level, text: &str) {
+    pub fn log(&self, level: Level, text: &str) {
         self.shared.log(self.id().as_deref(), level, text);
     }
 
@@ -149,13 +173,15 @@ impl<'a> Keeper<'a> {
             loaded = self.drop_live_edits(&loaded)?;
         }
         self.back_up(&loaded);
-        ask_builds(self.shared, self.key, self.line)?;
+        self.ask_builds()?;
 
         let mut next_check = Instant::now() + self.shared.timing.check;
         loop {
             self.line.works();
             match self.jobs.recv_timeout(next_check.saturating_duration_since(Instant::now())) {
-                Ok(job) => self.start_job(job, &mut loaded)?,
+                Ok(Job::Save(save)) => self.start_save(save, &mut loaded)?,
+                Ok(Job::WriteOther(other)) => self.write_other(other)?,
+                Ok(Job::Do(work)) => work(self)?,
                 Err(RecvTimeoutError::Timeout) => {
                     self.check(&mut loaded)?;
                     next_check = Instant::now() + self.shared.timing.check;
@@ -282,6 +308,11 @@ impl<'a> Keeper<'a> {
         }
     }
 
+    /// Asks for the halves' firmware.
+    pub fn ask_builds(&self) -> Result<(), Trouble> {
+        ask_builds(self.shared, self.key, self.line, &self.all_fields)
+    }
+
     /// Where its settings are in its memory. Another firmware can have them elsewhere.
     fn ask_fields(&mut self) -> Result<Vec<Field>, Trouble> {
         if let Some(fields) = &self.fields {
@@ -296,6 +327,7 @@ impl<'a> Keeper<'a> {
             }
             all.push(field);
         }
+        self.all_fields = all.clone();
         all.retain(|field| FIELDS.contains(&(&field.name, field.size)));
         all.sort_by_key(|field| field.at);
         if all.len() != FIELDS.len() {
@@ -364,7 +396,7 @@ impl<'a> Keeper<'a> {
     fn restart(&mut self) -> bool {
         // before it's asked, as it can be gone as soon as that
         let until = Instant::now() + self.shared.timing.restart;
-        self.shared.change(|desk| desk.restarts(self.key, until));
+        self.shared.change(|desk| desk.restarts(self.key, until, Stage::Restarting));
         let asked = need(self.line, self.shared.timing.answer, restart(self.line.number()));
         let is_starting = match asked {
             Ok(reply) => restarts(&reply),
@@ -382,6 +414,52 @@ impl<'a> Keeper<'a> {
         is_starting
     }
 
+    /// All of the memory with this half's settings, and where each is in it.
+    pub fn all_memory(&mut self) -> Result<(Vec<Field>, Vec<u8>), Trouble> {
+        self.ask_fields()?;
+        let end =
+            self.all_fields.iter().map(|field| usize::from(field.at) + usize::from(field.size)).max().unwrap_or(0);
+        let mut memory = Vec::with_capacity(end);
+        while memory.len() < end {
+            let size = MOST_READ.min(end - memory.len());
+            let ask = ask_memory(memory.len() as u16, size as u8, self.line.number());
+            let bytes = read_memory(&need(self.line, self.shared.timing.answer, ask)?);
+            memory.extend(bytes.ok_or_else(|| Trouble::Failed("it doesn't say what it's set to".into()))?);
+        }
+        Ok((self.all_fields.clone(), memory))
+    }
+
+    /// Writes some of it, each at its place, and lets the half start again.
+    pub fn write_memory(&mut self, writes: &[(u16, Vec<u8>)]) -> Result<(), Trouble> {
+        for (at, bytes) in writes {
+            for (piece, bytes) in bytes.chunks(MOST_WRITTEN).enumerate() {
+                let ask = write_memory(at + (piece * MOST_WRITTEN) as u16, bytes, self.line.number());
+                if !is_written(&need(self.line, self.shared.timing.answer, ask)?) {
+                    return Err(Trouble::Failed("it doesn't take its settings".into()));
+                }
+            }
+        }
+        match self.restart() {
+            true => Ok(()),
+            false => Err(Trouble::Failed("it doesn't start again to go by its settings".into())),
+        }
+    }
+
+    /// Only for an install, which the user has asked for.
+    pub fn start_bootloader(&mut self) -> Result<(), Trouble> {
+        let until = Instant::now() + self.shared.timing.flash_by_hand;
+        self.shared.change(|desk| desk.restarts(self.key, until, Stage::Flashing));
+        let refused = match need(self.line, self.shared.timing.answer, start_bootloader(self.line.number())) {
+            // it was faster than its answer
+            Err(Trouble::Gone) => return Ok(()),
+            Ok(reply) if restarts(&reply) => return Ok(()),
+            Ok(_) => Trouble::Failed("it refuses".into()),
+            Err(why) => why,
+        };
+        self.shared.set_stage(self.key, Stage::Ready);
+        Err(refused)
+    }
+
     /// `layers.bin` as this setup makes it, if the keyboard doesn't have that.
     fn send_layers_bin(&self, loaded: &Loaded, is_again: bool) -> Result<(), Trouble> {
         let bytes = loaded.layers_bin();
@@ -392,7 +470,7 @@ impl<'a> Keeper<'a> {
         Ok(())
     }
 
-    fn start_job(&mut self, Job { changes, reply }: Job, loaded: &mut Arc<Loaded>) -> Result<(), Trouble> {
+    fn start_save(&mut self, Save { changes, reply }: Save, loaded: &mut Arc<Loaded>) -> Result<(), Trouble> {
         self.asked = Instant::now();
         let result = self.save(&changes, loaded);
         _ = reply.send(match &result {
@@ -649,7 +727,7 @@ impl<'a> Keeper<'a> {
         }
         self.reload_if_changed(loaded)?;
         self.look_at_settings(loaded)?;
-        ask_builds(self.shared, self.key, self.line)?;
+        self.ask_builds()?;
 
         let mut warning = match info.status {
             Some(Status::SafeStart) => Some("it was started without its layers, with the safe start key"),

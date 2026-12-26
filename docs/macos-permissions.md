@@ -33,6 +33,7 @@ Two things about `SMAppService`, found in phase 2:
 | Works the meeting keys in Meet | Automation, for Chrome | not tried. From the old app: Chrome also needs View > Developer > Allow JavaScript from Apple Events |
 | Shows layers and meetings on WLED | Local Network | asked by macOS at the first try, and kept over two updated builds. See below |
 | Lets the user pick an app by clicking its window | none | the app does it as the old one did, from macOS's window list, which takes 5 ms |
+| Installs firmware: the bootloader's drive | Removable volumes | not tried yet with this app. The old app was asked at its first flash. The install says so and goes on once it's allowed |
 | Writes in `~/Documents`: a folder copy kept there | Documents folder | asked at the first read, and the thread that was reading stood still until the answer, 4.4 s later |
 
 ## Rules

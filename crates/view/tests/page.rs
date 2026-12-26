@@ -404,6 +404,7 @@ fn what_a_board_says_about_itself() {
         is_left,
         crc: Some(0xC0FFEE),
         size: 2049,
+        link: 1,
         qmk: "abc123".into(),
     };
     let halves = Halves { this: "RIGHT".into(), other: Some("LEFT".into()), this_is_left: false };

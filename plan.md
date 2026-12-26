@@ -2,7 +2,7 @@
 
 The app, sync and flashing for the arcboard mk22 keyboard and arcpedals mk2 foot pedals, rebuilt from scratch. It replaces `~/git/qmk-hid-host` (the "old host" and "old app" below) and talks to the same firmware.
 
-Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day, and everything but flashing is built. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
+Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. The core, the background service and the command line are done, and the service has run the user's keyboard and pedals since 2026-12-25. The app has its keyboard page, in daily use since the same day, and everything else is built, flashing too, but that hasn't been on a real board yet. Keep this file current: tick a phase off when its "done when" holds, and write down what changed on the way.
 
 ## Goals
 
@@ -21,7 +21,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 2. Service | done 2026-12-25: `arc savetest` passes on the user's keyboard, and the user says it all works. It has been their daily one since |
 | 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works |
 | 4. Rest of the app | built 2026-12-25 and tested on pretend boards. The user's full pass is next |
-| 5. Flashing | |
+| 5. Flashing | built 2026-12-25 and tested on pretend boards. The user's flashes are next |
 | 6. Package, move both Macs, retire the old app | |
 | 7. Firmware cleanup | |
 | Windows | on hold, see its section |
@@ -168,8 +168,6 @@ Decided on the way:
 - **The keyboard's sleep comes from its layer state packet too,** every 2 s. The old host only knew it from one packet, which could get lost.
 - **WLED needs macOS's Local Network permission,** which nothing can ask about or check (`docs/macos-permissions.md`).
 
-Left for phase 5, as only the app needs them: the flash run's stripes on the keyboard (`_FIRMWARE` `0x09`) and on WLED.
-
 **Done when** it can replace the old host for a day on macOS, `arc savetest` passes on a real keyboard (it did on 2026-12-25), and the saving tests above pass (they do). **The user** runs it for a day: `docs/service.md`, "In place of the old app".
 
 ### 3. Keyboard page
@@ -211,6 +209,19 @@ Installing a build and making a build become separate things.
 - **Install:** pick a released build and press Flash. The service does the checks, the settings backup, the first half, the other half over the split link, and the pedals, all in Rust. No Python, Swift or QMK.
 - **Build:** a panel that appears when a firmware folder is set. It runs the firmware's own `build.sh`. Making the keyboard's layers a new version of its template goes here too, as that's a file in the same folder.
 - **Bare board:** a factory-new half through the ROM bootloader, as the old Bootloader tab does.
+
+All three are built (2026-12-25) and work on pretend boards. How they work, and how to try them, is in `docs/firmware.md`.
+
+Decided on the way:
+
+- **Released firmware is a single file** (the user, 2026-12-25): the keyboard's and the pedals' builds with their checks, made by the app that built them and opened on the other computer. Getting it from GitHub can come later.
+- **The engine makes the checks itself, right before it writes,** whatever the app thought. The half with the USB cable has to have the build first.
+- **The other half's settings go by the list of its own firmware.** The half with the cable has the new one by then, so the service remembers each firmware's list. If it has never seen the other half's, the USB cable has to be moved.
+- **A failure says whether anything was written, and whether the cable may come out.**
+- **`arc` can't flash or build.** Only the app can, after a click.
+- **A new half has to be empty.** The old app also wiped a half that has something on it, to give it another bootloader. That isn't here, unless the user wants it.
+
+Left: the user's flashes, which are the first on real boards. The bootloader's drive, its permission, the pedals' way by hand and `dfu-util` on a real chip are all untried.
 
 **Done when** both halves and the pedals have been flashed from the app. **The user** does every flash.
 
@@ -309,7 +320,7 @@ Faults in arc-host itself go in this repo's `issues.md`. These are from the old 
 
 | Question | Needed by |
 |---|---|
-| Where released firmware builds are published. QMK is GPL, so each needs a link to its source | phase 5 |
+| Whether released firmware is published too. QMK is GPL, so each build needs a link to its source then, and so does a firmware file that's given to somebody else | the first one given away |
 | Whether reading an app's shortcuts is worth its permission. From macOS 27.3 the user has to add each app to be read | phase 3 |
 | Whether an led named `WHITE` should become a real white. By that name a key, or an encoder of a base layer, shows the base effect. The app writes white as numbers, and offers that where a file has the name. The user's only one is on an app layer's encoder, which shows it as white already | phase 3 |
 | How the second Mac gets the app: a signed package, or built there as today | phase 6 |

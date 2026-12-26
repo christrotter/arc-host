@@ -23,6 +23,10 @@ export function stateOf(board: Board | undefined, { service, status }: State): C
       return { words: 'Reading what’s on it…', kind: '' };
     case 'restarting':
       return { words: 'Starting again…', kind: '' };
+    case 'writingOther':
+      return { words: 'Writing the other half’s firmware: leave the cable in', kind: 'warn' };
+    case 'flashing':
+      return { words: 'Getting its firmware', kind: 'warn' };
     case 'trouble':
       return { words: alone(board.trouble ?? 'something’s wrong'), kind: 'trouble' };
     case 'ready':
@@ -39,4 +43,12 @@ export function healthOf({ state, why }: Health, fine: string): Condition {
 export function wledOf({ service, status }: State): Condition {
   if (service !== 'here' || !status) return { words: 'The service isn’t running', kind: '' };
   return status.wled.address ? healthOf(status.wled, 'It answers') : { words: 'No address yet', kind: '' };
+}
+
+/** A half with nothing on it. */
+export function bareOf({ status }: State): Condition {
+  const now = status?.bare;
+  if (!now) return { words: 'For one with nothing on it', kind: '' };
+  if (now.isOver) return now.isBad ? { words: 'Not done', kind: 'trouble' } : { words: 'Done', kind: 'ready' };
+  return now.isByHand ? { words: 'Your turn', kind: 'warn' } : { words: 'Busy', kind: 'warn' };
 }

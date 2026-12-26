@@ -126,7 +126,7 @@ fn every_request_is_the_old_hosts() {
 
     theirs.same("firmware info", [false, true].map(|is_other| firmware::ask_build(is_other, ID)), |r| {
         let read = |reply: &Packet| {
-            let firmware::Build { version, is_left, crc, size, qmk } = firmware::read_build(reply).unwrap();
+            let firmware::Build { version, is_left, crc, size, qmk, link: _ } = firmware::read_build(reply).unwrap();
             let side = if is_left { "left" } else { "right" };
             // it reads the crc whether it's ready or not
             let theirs = u32::from_be_bytes(reply[15..19].try_into().unwrap());
@@ -137,7 +137,7 @@ fn every_request_is_the_old_hosts() {
     });
     theirs.same("firmware fields", (0..2).map(|index| firmware::ask_field(index, ID)), |r| {
         let read = |reply: &Packet| {
-            let (count, firmware::Field { name, at, size }) = firmware::read_field(reply);
+            let (count, firmware::Field { name, at, size, .. }) = firmware::read_field(reply);
             assert_eq!(count, 2);
             json!([name, at, size])
         };

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use wire::firmware::{Halves, ask_build, ask_halves, read_build, read_halves};
+use wire::firmware::{Field, Halves, ask_build, ask_halves, read_build, read_halves};
 use wire::ident::{self, Ident};
 use wire::packet::{Packet, read_keycode};
 
@@ -158,12 +158,17 @@ pub fn halves(line: &Line, wait: Duration, serial: &str, is_left: bool) -> Resul
 }
 
 /// Which firmware a board's halves have. The other one says so in its own time, and can be flashed by itself.
-pub fn ask_builds(shared: &Shared, key: u64, line: &Line) -> Result<(), Trouble> {
+/// `fields` are where the one that's asked has its settings, for when nobody can ask that firmware any more: once it's only
+/// on the other half.
+pub fn ask_builds(shared: &Shared, key: u64, line: &Line, fields: &[Field]) -> Result<(), Trouble> {
     let ask = |is_other| need(line, shared.timing.answer, ask_build(is_other, line.number()));
     let builds = [read_build(&ask(false)?), read_build(&ask(true)?)];
     let is_new = shared.desk().seat(key).is_some_and(|seat| seat.builds != builds);
     if is_new {
         shared.change(|desk| {
+            if let Some(crc) = builds[0].as_ref().and_then(|build| build.crc).filter(|_| !fields.is_empty()) {
+                desk.settings_lists.entry(crc).or_insert_with(|| fields.into());
+            }
             if let Some(seat) = desk.seat(key) {
                 seat.builds = builds;
             }

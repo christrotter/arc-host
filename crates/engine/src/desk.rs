@@ -7,11 +7,14 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
 
 use model::{Front, Os, Pedals};
-use wire::firmware::{Build, Halves};
+use wire::firmware::{Build, Field, Halves};
 use wire::ident::{Ident, Product};
+use wire::other_half::Step;
 use wire::signals::{Meeting, Signal, Time};
 
 use crate::Timing;
+use crate::drives::Drives;
+use crate::install::Installing;
 use crate::keyboard::Job;
 use crate::line::Line;
 use crate::loaded::{AppLayer, Loaded};
@@ -36,6 +39,11 @@ pub enum Event {
     Setup { board: String },
     /// how far the files are that go to or come from a keyboard, in bytes
     Moved { board: String, done: usize, of: usize },
+    /// a keyboard writes its other half's firmware, and how far it is, in bytes. `step` is `None` while the firmware still
+    /// goes to the keyboard
+    WritingOther { board: String, step: Option<Step>, done: usize, of: usize },
+    /// an install has got to its next step
+    Installing(Installing),
     /// a board says that it has another app layer now, and how many ms after something else came to be in front. `None` if
     /// it's for another reason
     Pushed { board: String, layer: Option<String>, ms: Option<f32> },
@@ -64,6 +72,10 @@ pub enum Stage {
     Ready,
     /// it goes by its new settings then
     Restarting,
+    /// it writes its other half's firmware, and does nothing else. Its cable has to stay in
+    WritingOther,
+    /// it's in its bootloader, to get its firmware
+    Flashing,
     /// something's wrong, which is tried again by itself
     Trouble(String),
 }
@@ -139,8 +151,12 @@ pub struct Desk {
     pub since: Option<Instant>,
     pub meeting: Meeting,
     pub is_closing: bool,
+    /// where each firmware that was seen has its settings, by the firmware's crc. The half without the cable can't be asked
+    pub settings_lists: BTreeMap<u32, Vec<Field>>,
     pub limits: Limits,
-    /// the keyboards that are starting again, as they were, and how long each is waited for
+    /// the board that's getting its firmware. There's only one at a time
+    pub installing: Option<Installing>,
+    /// the boards that are starting again, as they were, and how long each is waited for
     pub restarting: Vec<(Status, Instant)>,
     /// as the app was last told
     told: Vec<Status>,
@@ -152,6 +168,7 @@ pub struct Shared {
     pub timing: Timing,
     pub host: Arc<dyn Host>,
     pub store: Store,
+    pub drives: Arc<dyn Drives>,
     desk: Mutex<Desk>,
     changed: Condvar,
 }
@@ -204,7 +221,10 @@ impl Desk {
     /// The keyboard that's in use: the one the user picked, then the one that already is, then the only one, then the
     /// one that was last. With none of those the user has to pick.
     fn choose(&self, picked: Option<&str>, last: Option<&str>) -> Option<String> {
-        let is_restarting = |id: &str| self.restarting.iter().any(|(status, _)| status.id.as_deref() == Some(id));
+        // it can be away for as long as the user takes to move the cable
+        let is_installing = |id: &str| self.installing.as_ref().is_some_and(|installing| installing.board == id);
+        let is_restarting =
+            |id: &str| is_installing(id) || self.restarting.iter().any(|(status, _)| status.id.as_deref() == Some(id));
         let is_there = |id: &&str| self.keyboards().any(|seat| seat.id() == Some(*id)) || is_restarting(id);
         let only = match self.keyboards().collect::<Vec<_>>()[..] {
             [seat] => seat.id(),
@@ -243,11 +263,11 @@ impl Desk {
         others.chain(self.restarting.iter().map(|(status, _)| status.clone())).collect()
     }
 
-    /// The keyboard is about to start again.
-    pub fn restarts(&mut self, key: u64, until: Instant) {
+    /// The board is about to start again. This is its stage until it's back.
+    pub fn restarts(&mut self, key: u64, until: Instant, stage: Stage) {
         let Some(seat) = self.seat(key) else { return };
         // it's ready again only once it's back
-        seat.stage = Stage::Restarting;
+        seat.stage = stage;
         let seat = self.seats.iter().find(|seat| seat.key == key).expect("it was there just now");
         self.restarting.push((self.status(seat), until));
     }
@@ -259,8 +279,8 @@ impl Desk {
 }
 
 impl Shared {
-    pub fn new(timing: Timing, host: Arc<dyn Host>, store: Store, desk: Desk) -> Shared {
-        Shared { timing, host, store, desk: Mutex::new(desk), changed: Condvar::new() }
+    pub fn new(timing: Timing, host: Arc<dyn Host>, store: Store, drives: Arc<dyn Drives>, desk: Desk) -> Shared {
+        Shared { timing, host, store, drives, desk: Mutex::new(desk), changed: Condvar::new() }
     }
 
     pub fn desk(&self) -> MutexGuard<'_, Desk> {

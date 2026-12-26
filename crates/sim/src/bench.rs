@@ -5,7 +5,9 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use engine::drives::{self, Drive, Drives};
 use engine::usb::{Found, Gone, Link, Usb};
+use flash::bootloader_serials;
 use wire::ident::Product;
 use wire::packet::Packet;
 
@@ -31,6 +33,19 @@ pub enum Fate {
     UnplugsAfter(Power),
 }
 
+/// What happens to a file that's put on a bootloader's drive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriveFate {
+    /// the drive takes nothing
+    TakesNothing,
+    /// the board has all of it, and the drive's gone before the copy's end
+    GoesEarly,
+    /// the board starts with what it had
+    ForgetsIt,
+    /// it can't start with it, and is back in its bootloader
+    CantStart,
+}
+
 /// A board on the bench. It's one of these two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place(usize);
@@ -47,6 +62,8 @@ struct Seat {
     plugged: u64,
     /// it's starting again: the computer that it's back at, and when
     returns: Option<(usize, Instant)>,
+    /// it's in its bootloader, at this computer
+    bootloader: Option<usize>,
     /// what it has said, for the computer to read
     said: VecDeque<Packet>,
 }
@@ -58,6 +75,10 @@ struct State {
     seats: Vec<Seat>,
     computers: usize,
     hook: Option<Hook>,
+    /// for the next files that are put on drives, the last first
+    drive_fates: Vec<DriveFate>,
+    /// the bootloaders don't say their serials
+    hides_serials: bool,
 }
 
 /// Boards that are plugged into one computer at a time, or none.
@@ -81,6 +102,13 @@ impl Seat {
         if let Some((computer, _)) = self.returns.take_if(|(_, at)| now >= *at) {
             self.plug(computer);
         }
+        let starts_bootloader = match &self.board {
+            Board::Keyboard(keyboard) => keyboard.starts_bootloader(now),
+            Board::Pedals(pedals) => pedals.starts_bootloader(now),
+        };
+        if starts_bootloader {
+            return self.start_bootloader();
+        }
         let Board::Keyboard(keyboard) = &mut self.board else { return };
         let said = keyboard.tick(now);
         let restarts = keyboard.restarts(now);
@@ -90,6 +118,12 @@ impl Seat {
             self.unplug(Power::Goes);
             self.returns = computer.map(|computer| (computer, now + wait));
         }
+    }
+
+    fn start_bootloader(&mut self) {
+        let computer = self.computer;
+        self.unplug(Power::Goes);
+        self.bootloader = computer;
     }
 
     fn plug(&mut self, computer: usize) {
@@ -109,7 +143,7 @@ impl Seat {
     }
 
     fn unplug(&mut self, power: Power) {
-        (self.computer, self.returns) = (None, None);
+        (self.computer, self.returns, self.bootloader) = (None, None, None);
         self.said.clear();
         match &mut self.board {
             Board::Keyboard(keyboard) if power == Power::Goes => keyboard.power_off(),
@@ -133,7 +167,14 @@ impl Bench {
 
     fn add(&self, board: Board) -> Place {
         let mut state = self.state();
-        state.seats.push(Seat { board, computer: None, plugged: 0, returns: None, said: VecDeque::new() });
+        state.seats.push(Seat {
+            board,
+            computer: None,
+            plugged: 0,
+            returns: None,
+            bootloader: None,
+            said: VecDeque::new(),
+        });
         Place(state.seats.len() - 1)
     }
 
@@ -155,7 +196,10 @@ impl Bench {
     pub fn plug(&self, place: Place, computer: usize) {
         let mut state = self.state();
         let seat = &mut state.seats[place.0];
-        assert!(seat.computer.is_none() && seat.returns.is_none(), "it's plugged in already");
+        assert!(
+            seat.computer.is_none() && seat.returns.is_none() && seat.bootloader.is_none(),
+            "it's plugged in already"
+        );
         seat.plug(computer);
         self.0.1.notify_all();
     }
@@ -163,6 +207,24 @@ impl Bench {
     pub fn unplug(&self, place: Place, power: Power) {
         self.state().seats[place.0].unplug(power);
         self.0.1.notify_all();
+    }
+
+    /// As with its button.
+    pub fn start_bootloader(&self, place: Place) {
+        self.state().seats[place.0].start_bootloader();
+        self.0.1.notify_all();
+    }
+
+    pub fn is_in_bootloader(&self, place: Place) -> bool {
+        self.state().seats[place.0].bootloader.is_some()
+    }
+
+    pub fn set_drive_fates(&self, fates: Vec<DriveFate>) {
+        self.state().drive_fates = fates;
+    }
+
+    pub fn hide_serials(&self) {
+        self.state().hides_serials = true;
     }
 
     pub fn is_plugged_in(&self, place: Place) -> bool {
@@ -220,6 +282,60 @@ impl Usb for Computer {
         let place = state.seats.iter().position(is_it).ok_or("it isn't plugged in")?;
         let plugged = state.seats[place].plugged;
         Ok(Arc::new(Cable { bench: self.bench.clone(), place, plugged }))
+    }
+
+    fn drives(&self) -> Arc<dyn Drives> {
+        Arc::new(Computer { bench: self.bench.clone(), number: self.number })
+    }
+}
+
+impl Drives for Computer {
+    fn drives(&self) -> drives::Found {
+        let mut state = self.bench.state();
+        state.seats.iter_mut().for_each(|seat| seat.tick(Instant::now()));
+        let there = state.seats.iter().enumerate().filter(|(_, seat)| seat.bootloader == Some(self.number));
+        let drive = |(place, seat): (usize, &Seat)| {
+            let Found { serial, product } = seat.found();
+            // the RP2040's own is the same on every chip
+            let serial = match product {
+                Product::Keyboard => bootloader_serials(&serial).pop(),
+                Product::Pedals => Some("E0C9125B0D9B".into()),
+            };
+            Drive {
+                path: format!("/pretend/{place}").into(),
+                product,
+                serial: serial.filter(|_| !state.hides_serials),
+                port: Some(place as u32),
+            }
+        };
+        drives::Found { drives: there.map(drive).collect(), is_denied: false }
+    }
+
+    fn put(&self, drive: &Drive, file: &[u8]) -> Result<(), (usize, String)> {
+        let mut state = self.bench.state();
+        let place: usize = drive.path.file_name().and_then(|name| name.to_str()?.parse().ok()).expect("it's ours");
+        let fate = state.drive_fates.pop();
+        let seat = &mut state.seats[place];
+        if seat.bootloader != Some(self.number) || fate == Some(DriveFate::TakesNothing) {
+            return Err((0, "it isn't there".into()));
+        }
+        if !matches!(fate, Some(DriveFate::ForgetsIt | DriveFate::CantStart)) {
+            match &mut seat.board {
+                Board::Keyboard(keyboard) => keyboard.flash(file),
+                Board::Pedals(pedals) => pedals.flash(file),
+            }
+        }
+        if fate != Some(DriveFate::CantStart) {
+            seat.bootloader = None;
+            seat.returns = Some((self.number, Instant::now() + Duration::from_millis(20)));
+        }
+        self.bench.0.1.notify_all();
+        if fate == Some(DriveFate::GoesEarly) { Err((file.len() - 512, "it's gone".into())) } else { Ok(()) }
+    }
+
+    fn port_of(&self, serial: &str) -> Option<u32> {
+        let state = self.bench.state();
+        state.seats.iter().position(|seat| seat.found().serial == serial).map(|place| place as u32)
     }
 }
 

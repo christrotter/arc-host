@@ -700,6 +700,7 @@ checksum = "4ef6b89e5b37196644d8796de5268852ff179b44e96276cf4290264843743bb7"
 name = "engine"
 version = "0.1.0"
 dependencies = [
+ "flash",
  "model",
  "serde_json",
  "sim",
@@ -772,6 +773,15 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "flash"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "serde_json",
+ "wire",
+]
 
 [[package]]
 name = "flate2"
@@ -2569,6 +2579,7 @@ name = "service"
 version = "0.1.0"
 dependencies = [
  "engine",
+ "flash",
  "model",
  "os",
  "serde_json",
@@ -2608,6 +2619,7 @@ name = "sim"
 version = "0.1.0"
 dependencies = [
  "engine",
+ "flash",
  "model",
  "serde_json",
  "wire",

@@ -14,12 +14,71 @@ pub enum HapticWhen {
 
 /// The kind of motor that a board has for its haptics. One that's driven as the other kind hardly moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HapticMotor {
+pub enum MotorKind {
     /// shakes a weight back and forth
     Lra,
     /// spins one
     Erm,
 }
+
+/// The motors of a board, the same on both halves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HapticMotor {
+    pub kind: MotorKind,
+    /// `None` if the firmware only has its own values for each kind, as before 6.3
+    pub drive: Option<Drive>,
+}
+
+/// What a motor needs from the chip that drives it: a number for each of its kind's [`Knob`]s, in their order. What's
+/// past them is 0.
+pub type Drive = [i32; 5];
+
+/// One of a motor's values. A choice has a number for each of its options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Knob {
+    pub name: &'static str,
+    pub least: i32,
+    /// for volts it's the most that a motor on the list can take, so that no value here can harm one of those
+    pub most: i32,
+    pub step: i32,
+}
+
+/// A motor whose values are known. The first of each kind is what the firmware has built in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KnownMotor {
+    pub name: &'static str,
+    pub kind: MotorKind,
+    pub drive: Drive,
+}
+
+const fn knob(name: &'static str, least: i32, most: i32, step: i32) -> Knob {
+    Knob { name, least, most, step }
+}
+
+/// Millivolts, Hz, then the chip's own numbers.
+const LRA: [Knob; 5] = [
+    knob("rated", 500, 1_800, 50),
+    knob("peak", 500, 1_850, 50),
+    knob("resonance", 140, 300, 1),
+    knob("brake", 0, 7, 1),
+    knob("gain", 0, 3, 1),
+];
+
+/// Millivolts, the library by the chip's number, and ms more or less than that has.
+const ERM: [Knob; 4] = [
+    knob("volts", 1_000, 3_000, 50),
+    knob("spinUp", 2, 5, 1),
+    knob("overdrive", -100, 100, 5),
+    knob("braking", -100, 100, 5),
+];
+
+/// One that takes more volts than these also needs a higher `most` above.
+pub const MOTORS: [KnownMotor; 2] = [
+    // 1.8 Vrms rated, 1.85 Vrms at most, 235 Hz
+    KnownMotor { name: "vg0832012", kind: MotorKind::Lra, drive: [1_800, 1_850, 235, 3, 1] },
+    // type 1020 to 1034: 3 V rated
+    KnownMotor { name: "coin10mm", kind: MotorKind::Erm, drive: [3_000, 3, 0, 0, 0] },
+];
 
 /// One key's haptic. What it leaves out comes from its layer's, then the layer below's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,8 +106,49 @@ impl HapticWhen {
         [("press", HapticWhen::Press), ("both", HapticWhen::Both), ("release", HapticWhen::Release)];
 }
 
+impl MotorKind {
+    pub const ALL: [(&'static str, MotorKind); 2] = [("lra", MotorKind::Lra), ("erm", MotorKind::Erm)];
+
+    pub fn knobs(self) -> &'static [Knob] {
+        match self {
+            MotorKind::Lra => &LRA,
+            MotorKind::Erm => &ERM,
+        }
+    }
+
+    pub fn built_in(self) -> Drive {
+        MOTORS.iter().find(|motor| motor.kind == self).expect("there's one of each").drive
+    }
+}
+
 impl HapticMotor {
-    pub const ALL: [(&'static str, HapticMotor); 2] = [("lra", HapticMotor::Lra), ("erm", HapticMotor::Erm)];
+    /// One whose firmware has the values built in.
+    pub const fn only(kind: MotorKind) -> HapticMotor {
+        HapticMotor { kind, drive: None }
+    }
+
+    /// The motor on the list with these values.
+    pub fn known(&self) -> Option<&'static KnownMotor> {
+        MOTORS.iter().find(|motor| motor.kind == self.kind && Some(motor.drive) == self.drive)
+    }
+
+    /// More volts than a motor can take would harm it, so the keyboard never gets those.
+    pub fn check(self) -> Result<HapticMotor, String> {
+        let Some(drive) = self.drive else { return Ok(self) };
+        for (Knob { name, least, most, step }, value) in self.kind.knobs().iter().zip(drive) {
+            if !(*least..=*most).contains(&value) {
+                return Err(format!("{name} can't be {value}, only {least} to {most}"));
+            }
+            if (value - least) % step != 0 {
+                return Err(format!("{name} can't be {value}, as it's in steps of {step}"));
+            }
+        }
+        let [rated, peak, ..] = drive;
+        if self.kind == MotorKind::Lra && peak < rated {
+            return Err(format!("the peak voltage, {peak} mV, can't be under the rated {rated} mV"));
+        }
+        Ok(self)
+    }
 }
 
 impl HapticEffect {
@@ -87,6 +187,25 @@ impl LayerHaptic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_motor_never_gets_more_than_it_can_take() {
+        for known in MOTORS {
+            let motor = HapticMotor { kind: known.kind, drive: Some(known.drive) };
+            assert_eq!((motor.check(), motor.known()), (Ok(motor), Some(&known)));
+            for (i, knob) in known.kind.knobs().iter().enumerate() {
+                for wrong in [knob.least - knob.step, knob.most + knob.step] {
+                    let mut drive = known.drive;
+                    drive[i] = wrong;
+                    assert!(HapticMotor { drive: Some(drive), ..motor }.check().is_err(), "{} {wrong}", knob.name);
+                }
+            }
+        }
+        let lra = |drive| HapticMotor { kind: MotorKind::Lra, drive: Some(drive) };
+        assert!(lra([1_500, 1_400, 235, 3, 1]).check().unwrap_err().contains("can't be under"));
+        assert!(lra([1_501, 1_800, 235, 3, 1]).check().unwrap_err().contains("steps of 50"));
+        assert_eq!(lra([1_500, 1_600, 235, 3, 1]).known(), None);
+    }
 
     #[test]
     fn effects_by_name() {

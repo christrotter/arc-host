@@ -148,6 +148,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `about` | `board`, `changes`, `saved` | the keycodes, colours, animations and haptics to pick from |
 | `keycode` | `board`, and `text`, or `key` and `held` | the keycode for what the user typed or pressed |
 | `play` | `board`, `effect`, and maybe `half` | nothing. The keyboard plays that haptic |
+| `play` | `board`, `motor`, as the setting has it | nothing. Both halves play the keys' haptic as such a motor would, and keys do for 30 s. From firmware 6.3 |
 | `demo` | `board`, `on` | nothing. The keyboard goes through its animations until a key is pressed |
 | `wled` | `address` | how the WLED there is: `state` (`fine`, `warning` or `trouble`), `why`, and `words` about it. Nothing is saved |
 | `recent` | | the last 40 apps and sites that were in front |

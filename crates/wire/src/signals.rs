@@ -1,10 +1,11 @@
 //! The small packets that say something and get no answer. The keyboard says what it shows and does, and the computer says
 //! that it's there, the time, and how a meeting stands. In the firmware's `hid_functionality.h`.
 
-use model::Effect;
+use model::{Effect, HapticMotor};
 
 use crate::ident::Product;
 use crate::packet::{HOST, Packet, u16_at};
+use crate::settings::motor_bytes;
 
 const LAYER_KEY: u8 = 0x02;
 const ONE_SHOT: u8 = 0x03;
@@ -215,6 +216,12 @@ pub enum Half {
 /// Plays a haptic effect once, by its number, to try it out. The keyboard only does it while its haptics are on.
 pub fn haptic(effect: u8, half: Half) -> Packet {
     from_host(HAPTIC, 1, &[effect, half as u8])
+}
+
+/// The same on both halves as if they had these motors, from firmware 6.3. It goes back to its own after a while, so
+/// nothing has to end it.
+pub fn haptic_as(motor: &HapticMotor, effect: u8) -> Packet {
+    from_host(HAPTIC, 2, &[[effect, Half::Both as u8].as_slice(), &motor_bytes(motor)].concat())
 }
 
 /// Starts the keyboard's demo, which shows every one of its animations in turn, or ends it. So does any key.

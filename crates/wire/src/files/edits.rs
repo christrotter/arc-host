@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use model::{
-    Device, Does, KeyboardField, Keycode, Kind, LayerField, Led, Lookup, NamedKeycode, PartField, PartId, PartValue,
-    Place, Setup, is_qmks_name, replace_names,
+    Device, Does, KeyboardField, KeyboardValue, Keycode, Kind, LayerField, Led, Lookup, NamedKeycode, PartField,
+    PartId, PartValue, Place, Setup, is_qmks_name, replace_names,
 };
 use serde_json::{Map, Value, json};
 
@@ -276,6 +276,12 @@ impl Edits<'_> {
         let is_animation =
             matches!(at, Place::Setting(_, LayerField::Animation) | Place::Part(_, _, PartField::Animation));
         now = now.filter(|now| !is_animation || now.get("preset").is_some());
+        // another motor comes with its own values, and one with other values has another name. A wrong one is refused below
+        if at == Place::Keyboard(KeyboardField::HapticMotor)
+            && let Some(Ok(motor)) = now.as_ref().map(values::haptic_motor)
+        {
+            now = motor.map(|motor| values::write_keyboard(&KeyboardValue::HapticMotor(motor)));
+        }
         let led = self.led_for(&at, now.as_ref());
         self.put(at, now)?;
         led.map_or(Ok(()), |(at, led)| self.put(at, Some(led)))

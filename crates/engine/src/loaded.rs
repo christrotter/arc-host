@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use model::{Board, Front, KeyboardSettings, Layer, Lookup, Names, Os, PartKind, Pedals, Place, Problem, Setup};
+use model::{
+    Board, Front, HapticMotor, KeyboardSettings, Layer, Lookup, MotorKind, Names, Os, PartKind, Pedals, Place, Problem,
+    Setup,
+};
 use serde_json::{Value, json};
 use wire::files::{
     AppsFile, Change, LayersFile, OldHostFile, SetupFiles, changes_to, keyboard_json, read_keyboard_json, read_names,
@@ -230,8 +233,8 @@ impl Loaded {
             (None, Some(_)) => {
                 return Err("its firmware has no setting for the haptic motors, which came with 5.50".into());
             }
-            (Some(_), None) => settings.haptic_motor = KeyboardSettings::built_in().haptic_motor,
-            _ => {}
+            (Some(own), now) => settings.haptic_motor = Some(motor_for(own, now)?),
+            (None, None) => {}
         }
         Ok(new.set_to(&settings))
     }
@@ -445,4 +448,14 @@ impl Loaded {
     pub fn json(&self, pedals: Option<&Pedals>) -> Value {
         self.look(pedals, setup_json)
     }
+}
+
+/// The motors that a keyboard is to have, by what its firmware can be set to: `own` has values only if that has them.
+fn motor_for(own: HapticMotor, wanted: Option<HapticMotor>) -> Result<HapticMotor, String> {
+    let HapticMotor { kind, drive } = wanted.unwrap_or(HapticMotor::only(MotorKind::Lra));
+    let drive = drive.unwrap_or(kind.built_in());
+    if own.drive.is_none() && drive != kind.built_in() {
+        return Err("its firmware has the motors' values built in. They can be set from 6.3 on".into());
+    }
+    Ok(HapticMotor { kind, drive: own.drive.map(|_| drive) })
 }

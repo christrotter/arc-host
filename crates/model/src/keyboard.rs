@@ -1,4 +1,4 @@
-use crate::{HapticEffect, HapticMotor, HapticWhen, HoldMode, LayerHaptic};
+use crate::{HapticEffect, HapticMotor, HapticWhen, HoldMode, LayerHaptic, MotorKind};
 
 fields! {
     /// What a keyboard is set to beside its layers: what counts where no layer and no keycode says otherwise. What's left
@@ -88,7 +88,7 @@ impl KeyboardSettings {
                 keys: click(),
                 when: Some(HapticWhen::Press),
             }),
-            haptic_motor: Some(HapticMotor::Lra),
+            haptic_motor: Some(HapticMotor { kind: MotorKind::Lra, drive: Some(MotorKind::Lra.built_in()) }),
             wled: None,
         }
     }

@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use model::{
     Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticMotor, HapticWhen, HoldMode, Hs,
     KeyHaptic, KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue,
-    Led, Lookup, Match, Mod, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Preset,
-    Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
+    Led, Lookup, MOTORS, Match, Mod, MotorKind, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind,
+    PartValue, Preset, Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
 };
 use serde_json::{Map, Value, json};
 
@@ -192,6 +192,33 @@ fn key_haptic(value: &Value) -> Result<KeyHaptic> {
     Ok(haptic)
 }
 
+const MOTOR: &str = "motor";
+
+/// What [`write_haptic_motor`] writes, or only the name.
+pub fn haptic_motor(value: &Value) -> Result<Option<HapticMotor>> {
+    let of_kinds = MotorKind::ALL.map(|(name, kind)| (name, HapticMotor::only(kind)));
+    let known = MOTORS.map(|motor| (motor.name, HapticMotor { kind: motor.kind, drive: Some(motor.drive) }));
+    let all: Vec<_> = known.into_iter().chain(of_kinds).collect();
+    let name = value.get(MOTOR).unwrap_or(value);
+    // nothing but the values of one, after its name was cleared
+    if name.is_object() {
+        return Ok(None);
+    }
+    let motor = by_name(&all, name)?;
+    let Some(values) = name.as_str().and_then(|name| value.get(name)) else { return Ok(Some(motor)) };
+    let mut fields = Object::new(values)?;
+    let mut drive = motor.drive.unwrap_or(motor.kind.built_in());
+    for (knob, value) in motor.kind.knobs().iter().zip(&mut drive) {
+        let read = |value: &Value| {
+            let number = value.as_i64().and_then(|number| i32::try_from(number).ok());
+            number.ok_or_else(|| format!("{value} isn't a whole number"))
+        };
+        *value = fields.read(knob.name, read)?.unwrap_or(*value);
+    }
+    fields.done()?;
+    HapticMotor { drive: Some(drive), ..motor }.check().map(Some)
+}
+
 fn layer_haptic(value: &Value) -> Result<LayerHaptic> {
     let mut fields = Object::new(value)?;
     let haptic = LayerHaptic {
@@ -293,7 +320,7 @@ pub fn read_keyboard(field: KeyboardField, value: &Value) -> Result<Option<Keybo
             haptic.numbers()?;
             unless_empty(haptic).map(KeyboardValue::Haptic)
         }
-        KeyboardField::HapticMotor => Some(KeyboardValue::HapticMotor(by_name(&HapticMotor::ALL, value)?)),
+        KeyboardField::HapticMotor => haptic_motor(value)?.map(KeyboardValue::HapticMotor),
         KeyboardField::Wled => {
             let typed = text(value)?;
             let address = (!typed.trim().is_empty()).then(|| wled_address(&typed)).transpose()?;
@@ -613,6 +640,20 @@ fn write_haptic(LayerHaptic { ring, upper, lower, keys, when }: &LayerHaptic) ->
     ])
 }
 
+/// Its values are under its name, so that another name brings its own: `{"motor": "lra", "lra": {"rated": 1500, …}}`. One
+/// that's on the list has its name there, and one with values of its own the name of its kind. Without any values it's
+/// for firmware that has them built in.
+fn write_haptic_motor(motor: &HapticMotor) -> Value {
+    let name = motor.known().map_or_else(|| name_of(&MotorKind::ALL, &motor.kind), |known| json!(known.name));
+    let mut fields = Map::from_iter([(MOTOR.to_string(), name.clone())]);
+    if let Some(drive) = motor.drive {
+        let values: Map<_, _> =
+            motor.kind.knobs().iter().zip(drive).map(|(knob, value)| (knob.name.to_string(), json!(value))).collect();
+        fields.insert(name.as_str().expect("it's text").into(), values.into());
+    }
+    fields.into()
+}
+
 /// None of these depends on what the setup calls things.
 pub fn write_keyboard(value: &KeyboardValue) -> Value {
     match value {
@@ -623,7 +664,7 @@ pub fn write_keyboard(value: &KeyboardValue) -> Value {
         | KeyboardValue::LeftCpi(number)
         | KeyboardValue::DragCpi(number) => json!(number),
         KeyboardValue::Haptic(haptic) => write_haptic(haptic),
-        KeyboardValue::HapticMotor(motor) => name_of(&HapticMotor::ALL, motor),
+        KeyboardValue::HapticMotor(motor) => write_haptic_motor(motor),
         KeyboardValue::Wled(address) => json!(address),
     }
 }

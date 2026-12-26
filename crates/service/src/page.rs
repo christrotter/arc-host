@@ -2,9 +2,9 @@
 //! is to choose from.
 
 use engine::{LOCKS_OUT, Level, Loaded, Tag};
-use model::{Device, HapticEffect, Pedals, Place, Problem};
+use model::{Device, HapticEffect, KeyboardSettings, Pedals, Place, Problem};
 use serde_json::{Value, json};
-use wire::files::{Change, Refused, Templates, as_written, edit, not_there, rebase, settle};
+use wire::files::{Change, Refused, Templates, as_written, edit, haptic_motor, not_there, rebase, settle};
 use wire::signals::Half;
 
 use crate::Parts;
@@ -118,8 +118,18 @@ impl Parts {
         draft.now.look(draft.pedals.as_ref(), |look| Ok(json!(view::typed(look, &name, device(request))?)))
     }
 
-    /// Lets the user feel an effect.
+    /// Lets the user feel an effect, or what keys feel like with another motor.
     pub fn play(&self, board: &str, request: &Value) -> Result<Value> {
+        if let Some(motor) = request.get("motor") {
+            let motor = haptic_motor(motor)?.ok_or("it doesn't say which motor")?;
+            let settings = self.engine.setup(board).map(|loaded| loaded.setup.keyboard.clone()).unwrap_or_default();
+            let of_keys =
+                |settings: KeyboardSettings| settings.haptic?.keys.filter(|effect| effect.0 != HapticEffect::OFF);
+            let effect = of_keys(settings).or_else(|| of_keys(KeyboardSettings::built_in())).expect("keys have one");
+            self.engine.play_as(board, &motor, &effect)?;
+            self.log.write(Level::Debug, &[Tag::Haptic], Some(board), &format!("tries a motor with {}", effect.0), &[]);
+            return Ok(Value::Null);
+        }
         let effect = HapticEffect(request["effect"].as_str().ok_or("it doesn't say which effect")?.into());
         let half = match request["half"].as_str() {
             Some("left") => Half::Left,

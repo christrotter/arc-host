@@ -1,6 +1,6 @@
 // What can be set on something: the core says which fields and rows there are, and this draws an input for each.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Matches } from '../apps/Matches.tsx';
 import { useHere, useStore } from '../context.ts';
@@ -17,6 +17,8 @@ import { WledInput } from './Wled.tsx';
 
 /** More of them than this don't fit in a line. */
 const MOST_SEGMENTS = 4;
+/** How long a value has to rest before the keyboard plays an effect with it, in ms. */
+const REST = 200;
 
 export function Reset({ editor: { reset } }: { editor: Editor }) {
   const { store } = useHere();
@@ -80,6 +82,22 @@ function Section({ title, tabs, onTab }: { title: string; tabs: Tab[]; onTab(tab
   );
 }
 
+/** Lets the user feel each change of a field, once it rests. */
+function useFeel(feel: Value) {
+  const { store, shell } = useHere();
+  const { board } = useStore();
+  const now = JSON.stringify(feel);
+  const last = useRef(now);
+  useEffect(() => {
+    if (last.current === now) return;
+    const rest = setTimeout(() => {
+      last.current = now;
+      if (feel !== null && board?.id && store.isThere()) shell.ask({ do: 'play', board: board.id, motor: feel }).catch(() => {});
+    }, REST);
+    return () => clearTimeout(rest);
+  }, [now]);
+}
+
 /** `isSaidNext`: the field after it says the same about why it can't be changed. */
 function FieldView({ field, isSaidNext }: { field: Field; isSaidNext: boolean }) {
   const { store } = useHere();
@@ -88,6 +106,7 @@ function FieldView({ field, isSaidNext }: { field: Field; isSaidNext: boolean })
   /** the row whose list is open, where there are a few of them */
   const [open, setOpen] = useState<string | null>(null);
   const isOne = rows.length === 1 && !rows[0]!.title;
+  useFeel(field.feel);
   const isFolded = rows.filter(({ input }) => input.type === 'keycode').length > 1;
   const set = (row: Row, now: Value, stroke?: string) => {
     if (row.input.type === 'name') store.edit({ do: 'rename', at, to: now });

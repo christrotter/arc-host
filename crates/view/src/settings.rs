@@ -1,8 +1,8 @@
 //! The keyboard's own settings, which count wherever no layer and no keycode says otherwise, and where WLED is.
 
-use model::{HapticMotor, HoldMode, KeyboardField, KeyboardSettings, LayerField, Place};
+use model::{HoldMode, KeyboardField, KeyboardSettings, LayerField, MOTORS, MotorKind, Place};
 use serde_json::{Value, json};
-use wire::files::keyboard_json;
+use wire::files::{haptic_motor, keyboard_json};
 
 use crate::editor::{Choice, Editor, Field, Input, Section, Shape, Tab, View, layer_shapes, options, plain, shape};
 
@@ -41,11 +41,63 @@ pub fn hold_modes() -> Vec<Choice> {
     options(&HoldMode::ALL, &["after its time", "also with another key tapped meanwhile"])
 }
 
-pub fn shapes(field: KeyboardField) -> Vec<Shape> {
+const KINDS: [&str; 2] = ["LRA", "ERM"];
+/// The motors on the list, in its order.
+const MOTOR_TITLES: [&str; MOTORS.len()] = ["Vybronics VG0832012 (LRA)", "10 mm coin, 3 V (ERM)"];
+const MOTOR: &str = "motor";
+
+/// Which motors, then their values if the firmware can be set to those.
+fn motor_shapes(value: &Value) -> Vec<Shape> {
+    let motor = haptic_motor(value).ok().flatten();
+    let kinds = options(&MotorKind::ALL, &KINDS);
+    let Some(motor) = motor.filter(|motor| motor.drive.is_some()) else {
+        return vec![shape(&[MOTOR], "", Input::Choice { options: kinds }, "")];
+    };
+    let mut all: Vec<_> = MOTORS
+        .iter()
+        .zip(MOTOR_TITLES)
+        .map(|(motor, title)| Choice { value: json!(motor.name), title: title.into() })
+        .collect();
+    // it's only there once something is changed: there's nothing to it without that
+    let own = kinds.into_iter().find(|kind| value[MOTOR] == kind.value);
+    all.extend(own.map(|kind| Choice { title: format!("Custom {}", kind.title), ..kind }));
+    let kind_name = MotorKind::ALL[motor.kind as usize].0;
+    let name = motor.known().map_or(kind_name, |known| known.name);
+    let number = |i: usize, unit| {
+        let knob = motor.kind.knobs()[i];
+        Input::Number { least: knob.least, most: knob.most, step: knob.step as u32, unit }
+    };
+    let choice = |i: usize, titles: &[&str]| {
+        let values = motor.kind.knobs()[i].least..;
+        let options = values.zip(titles).map(|(value, title)| Choice { value: json!(value), title: (*title).into() });
+        Input::Choice { options: options.collect() }
+    };
+    let values = match motor.kind {
+        MotorKind::Lra => vec![
+            ("Voltage", number(0, "mV")),
+            ("Peak voltage", number(1, "mV")),
+            ("Resonance", number(2, "Hz")),
+            ("Brakes", choice(3, &["1×", "2×", "3×", "4×", "6×", "8×", "16×", "not at all"])),
+            ("Corrects itself", choice(4, &["gently", "medium", "strongly", "very strongly"])),
+        ],
+        MotorKind::Erm => vec![
+            ("Voltage", number(0, "mV")),
+            ("Spins up in", choice(1, &["40 to 60 ms", "60 to 80 ms", "100 to 140 ms", "over 140 ms"])),
+            ("Longer push at the start", number(2, "ms")),
+            ("Longer braking", number(3, "ms")),
+        ],
+    };
+    let knobs = motor.kind.knobs().iter().zip(values);
+    let values = knobs.map(|(knob, (title, input))| shape(&[name, knob.name], title, input, ""));
+    [shape(&[MOTOR], "Motor", Input::Choice { options: all }, "")].into_iter().chain(values).collect()
+}
+
+/// `value` is what it's set to, which decides what there is to set for the motors.
+pub fn shapes(field: KeyboardField, value: &Value) -> Vec<Shape> {
     // the slider goes in steps that a hand can hit
     let number = |step, unit| {
         let range = field.range().expect("it's a number");
-        Input::Number { least: range.least, most: range.most, step, unit }
+        Input::Number { least: range.least as i32, most: range.most as i32, step, unit }
     };
     let input = match field {
         KeyboardField::HoldMode => Input::Choice { options: hold_modes() },
@@ -53,7 +105,7 @@ pub fn shapes(field: KeyboardField) -> Vec<Shape> {
         KeyboardField::OneShot => number(50, "ms"),
         KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => number(100, "CPI"),
         KeyboardField::Haptic => return layer_shapes(LayerField::Haptic),
-        KeyboardField::HapticMotor => Input::Choice { options: options(&HapticMotor::ALL, &["LRA", "ERM"]) },
+        KeyboardField::HapticMotor => return motor_shapes(value),
         KeyboardField::Wled => Input::Wled,
     };
     vec![shape(&[], "", input, "")]
@@ -64,8 +116,14 @@ impl View<'_> {
         let of = |settings: &KeyboardSettings| keyboard_json(settings)[field.name()].take();
         let own = of(&self.stack.look.setup.keyboard);
         let own_is_null = own.is_null();
+        let shapes = shapes(field, &own);
+        let feel = (field == KeyboardField::HapticMotor && shapes.len() > 1).then(|| own.clone());
         let sources = [(own, String::new()), (of(&KeyboardSettings::built_in()), "the firmware".into())];
-        let rows = self.rows(shapes(field), &sources);
+        let mut rows = self.rows(shapes, &sources);
+        // it always says all of it, so there's nothing to clear
+        if field == KeyboardField::HapticMotor {
+            rows.iter_mut().for_each(|row| row.clear = None);
+        }
         // the keyboard's config screen can write down what's built in, too
         let is_changed = rows.iter().any(|row| {
             let built_in = row.path.iter().fold(&sources[1].0, |value, name| &value[name.as_str()]);
@@ -81,7 +139,7 @@ impl View<'_> {
             }
             () => None,
         };
-        Field { cannot, is_changed, ..self.field(Place::Keyboard(field), short_title(field), rows) }
+        Field { cannot, is_changed, feel, ..self.field(Place::Keyboard(field), short_title(field), rows) }
     }
 
     pub fn keyboard(&self) -> Editor {
@@ -104,6 +162,13 @@ impl View<'_> {
              hardly move. Reset and backups leave this as it is."
                 .into()
         });
+        if motors.feel.is_some() {
+            motors.rows.last_mut().expect("they have values").note = Some(
+                "Each change plays on both halves at once, and keys feel like that for half a minute. Save to keep it. \
+                 To go back to a motor's own values, pick it above."
+                    .into(),
+            );
+        }
         // Reset leaves them
         motors.is_changed = false;
         let is_changed = sections.iter().any(|section| section.tabs[0].fields.iter().any(|field| field.is_changed));

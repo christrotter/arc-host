@@ -85,6 +85,8 @@ pub struct Field {
     pub is_edited: bool,
     /// whether Reset would change it
     pub is_changed: bool,
+    /// the motor to play an effect with whenever this changes, so that the user feels what it does
+    pub feel: Option<Value>,
 }
 
 /// A value, or something in one.
@@ -153,8 +155,8 @@ pub enum Input {
         options: Vec<Choice>,
     },
     Number {
-        least: u32,
-        most: u32,
+        least: i32,
+        most: i32,
         step: u32,
         unit: &'static str,
     },
@@ -541,6 +543,7 @@ impl View<'_> {
             problem: problem.map(|problem| problem.why.clone()),
             is_edited: self.is_edited(&at),
             is_changed: false,
+            feel: None,
         }
     }
 
@@ -791,7 +794,7 @@ impl View<'_> {
             Place::When(_) => said(&self.stack, &Input::Matches, &value["match"]),
             Place::Layer(_) => "an app layer".into(),
             Place::Keycode(_) => crate::keycodes::said(self.stack.look, value),
-            Place::Keyboard(field) => all_said(&self.stack, &settings::shapes(*field), value),
+            Place::Keyboard(field) => all_said(&self.stack, &settings::shapes(*field, value), value),
             Place::Template => device::template_title(&value["id"], &value["version"]),
             Place::Animation(_) | Place::File(_) => value.to_string(),
         }

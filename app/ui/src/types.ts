@@ -256,6 +256,8 @@ export interface Field {
   problem: string | null;
   isEdited: boolean;
   isChanged: boolean;
+  /** the motor to play an effect with whenever this changes */
+  feel: Value;
 }
 
 export interface Tab {

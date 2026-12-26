@@ -28,7 +28,7 @@ pub(crate) use layers::cell_name;
 pub use names::{names_text, read_names};
 pub use old_host::{OldHostFile, wled_address};
 pub use setup_files::{SetupFiles, layers_in, with_real_colours, with_white_as_numbers};
-pub use values::{BASE, OFF, read_matches};
+pub use values::{BASE, OFF, haptic_motor, read_matches};
 
 use model::{LayerField, LayerValue, Place, Problem, Settings};
 use serde_json::{Map, Value};

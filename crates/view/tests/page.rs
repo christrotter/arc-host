@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 
 use model::{
-    Board, Colour, Hs, Keycode, Layer, LayerAnimation, LayerField, LayerName, LayerValue, Led, Lookup, Mod, Names, Os,
-    PartAnimation, PartField, PartId, PartKind, PartValue, Pedals, Setup, Target, Tuning, When,
+    Board, Colour, HapticMotor, Hs, KeyboardSettings, Keycode, Layer, LayerAnimation, LayerField, LayerName,
+    LayerValue, Led, Lookup, Mod, MotorKind, Names, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Pedals,
+    Setup, Target, Tuning, When,
 };
 use serde_json::{Value, json};
 use view::{Now, about, look, read_page, recorded, typed};
@@ -293,7 +294,7 @@ fn the_keyboards_own_settings() {
     };
     let (field, _) = motors(&case, &[]);
     assert_eq!(field["cannot"], "Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones.");
-    case.setup.keyboard.haptic_motor = Some(model::HapticMotor::Lra);
+    case.setup.keyboard.haptic_motor = Some(HapticMotor::only(MotorKind::Lra));
     let (field, _) = motors(&case, &[]);
     assert_eq!((&field["cannot"], &field["rows"][0]["words"]), (&Value::Null, &json!("LRA")));
     let erm = json!({"do": "set", "at": {"keyboard": "hapticMotor"}, "now": "erm"});
@@ -302,6 +303,35 @@ fn the_keyboards_own_settings() {
     assert_eq!((&field["rows"][0]["words"], reset), (&json!("ERM"), Value::Null), "Reset leaves it");
     let reset = json!({"do": "reset", "at": {"keyboard": true}});
     assert_eq!(case.edit(changes.clone(), reset), changes);
+    assert_eq!(field["feel"], Value::Null, "its firmware can't try one");
+
+    // from 6.3 on it has their values too
+    case.setup.keyboard.haptic_motor = KeyboardSettings::built_in().haptic_motor;
+    let set = |case: &Case, changes: Vec<Change>, path: &[&str], now: Value| {
+        case.edit(changes, json!({"do": "set", "at": {"keyboard": "hapticMotor"}, "path": path, "now": now}))
+    };
+    let words = |field: &Value| -> Vec<String> {
+        field["rows"].as_array().unwrap().iter().map(|row| row["words"].as_str().unwrap().into()).collect()
+    };
+    let titles = |field: &Value| -> Vec<Value> {
+        let options = field["rows"][0]["input"]["options"].as_array().unwrap();
+        options.iter().map(|option| option["title"].clone()).collect()
+    };
+    let (field, _) = motors(&case, &[]);
+    assert_eq!(words(&field), ["Vybronics VG0832012 (LRA)", "1800 mV", "1850 mV", "235 Hz", "4×", "medium"]);
+    assert_eq!(titles(&field).len(), 2);
+    let softer = set(&case, vec![], &["vg0832012", "rated"], json!(1_500));
+    let (field, reset) = motors(&case, &softer);
+    assert_eq!(words(&field)[..3], ["Custom LRA", "1500 mV", "1850 mV"]);
+    assert_eq!((titles(&field).len(), &field["feel"]["lra"]["rated"], reset), (3, &json!(1_500), Value::Null));
+    let braked = set(&case, softer.clone(), &["lra", "brake"], json!(7));
+    assert_eq!(words(&motors(&case, &braked).0)[4], "not at all");
+    assert_eq!(set(&case, softer.clone(), &["motor"], json!("vg0832012")), [], "its own values are back");
+    let coin = set(&case, softer, &["motor"], json!("coin10mm"));
+    let said_coin = words(&motors(&case, &coin).0);
+    assert_eq!(said_coin, ["10 mm coin, 3 V (ERM)", "3000 mV", "60 to 80 ms", "0 ms", "0 ms"]);
+    let longer = set(&case, coin, &["coin10mm", "braking"], json!(-15));
+    assert_eq!(words(&motors(&case, &longer).0)[4], "-15 ms");
     let case = case;
 
     let rows = |changes: &[Change], open: &str| -> Vec<(Value, Value)> {

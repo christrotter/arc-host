@@ -1,7 +1,7 @@
 //! The keyboard's own settings, which it has in its memory and only reads when it starts, and where WLED is. And what its
 //! firmware is.
 
-use model::{HapticMotor, HoldMode, KeyboardSettings};
+use model::{HapticEffect, HapticMotor, HoldMode, KeyboardSettings, MotorKind};
 use serde_json::json;
 use sim::{Fate, Power};
 use wire::packet::Kind;
@@ -49,7 +49,7 @@ fn a_setting_counts_once_the_keyboard_has_started_again() {
     let (bench, keyboard) = bench();
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
-    let haptic_motor = HAS_LAYER_FILES.then_some(HapticMotor::Lra);
+    let haptic_motor = HAS_LAYER_FILES.then_some(HapticMotor::only(MotorKind::Lra));
     let unset = KeyboardSettings { haptic_motor, ..Default::default() };
     assert_eq!(settings(&machine, &id), unset, "nothing was ever set on it");
     wait_until_settled(&bench, keyboard);
@@ -249,7 +249,7 @@ fn which_motors_it_has() {
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
     let motor = || settings(&machine, &id).haptic_motor;
-    wait_until("it says what it's set to", || motor() == Some(HapticMotor::Lra));
+    wait_until("it says what it's set to", || motor() == Some(HapticMotor::only(MotorKind::Lra)));
     machine.save(&id, &[setting(&machine, &id, "term", json!(180))]).unwrap();
     wait_until("it has started again", || uses(&bench, keyboard, "tapping_term") == [181, 0]);
     machine.wait_for(&bench, keyboard);
@@ -258,11 +258,50 @@ fn which_motors_it_has() {
     machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("erm"))]).unwrap();
     wait_until("it goes by the other one", || uses(&bench, keyboard, "haptic_motor") == [2]);
     machine.wait_for(&bench, keyboard);
-    wait_until("the app has it too", || motor() == Some(HapticMotor::Erm));
+    wait_until("the app has it too", || motor() == Some(HapticMotor::only(MotorKind::Erm)));
     assert_eq!(machine.setup(&id).changes_to(&backup.files), Ok(vec![]), "a backup leaves it");
 
     machine.save(&id, &[setting(&machine, &id, "hapticMotor", Value::Null)]).unwrap();
     wait_until("it's as it was built", || uses(&bench, keyboard, "haptic_motor") == [1]);
+}
+
+/// The values can be too much for a motor, so what gets to the keyboard is checked here.
+#[test]
+fn what_its_motors_need() {
+    let (bench, keyboard) = bench();
+    let version = if HAS_LAYER_FILES { [6, 3, 0] } else { [5, 50, 0] };
+    bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = version);
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    wait_until("it says what it's set to", || settings(&machine, &id).haptic_motor.is_some());
+    let motor = |values: Value| setting(&machine, &id, "hapticMotor", json!({"motor": "lra", "lra": values}));
+    let effect = HapticEffect("STRONG_CLICK_100".into());
+    let soft = HapticMotor { kind: MotorKind::Lra, drive: Some([1_000, 1_200, 175, 3, 1]) };
+    if !HAS_LAYER_FILES {
+        let failed = machine.save(&id, &[motor(json!({"rated": 1_000}))]);
+        let why = "its firmware has the motors' values built in. They can be set from 6.3 on";
+        assert_eq!(failed, Err(NotSaved::Failed(why.into())));
+        assert!(machine.engine.play_as(&id, &soft, &effect).unwrap_err().contains("from 6.3 on"));
+        // the ones that it has are fine
+        machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("coin10mm"))]).unwrap();
+        wait_until("it's that kind", || uses(&bench, keyboard, "haptic_motor") == [2]);
+        return;
+    }
+    machine.engine.play_as(&id, &soft, &effect).unwrap();
+    wait_until("it's tried", || bench.keyboard(keyboard, |keyboard| keyboard.tried()) == Some([1, 21, 25, 76, 14]));
+    assert_eq!(uses(&bench, keyboard, "haptic_drive"), [0; 4], "and not saved");
+    assert!(machine.save(&id, &[motor(json!({"rated": 2_000}))]).is_err(), "more than its motor can take");
+    machine.save(&id, &[setting(&machine, &id, "term", json!(180))]).unwrap();
+    wait_until("it has started again", || uses(&bench, keyboard, "tapping_term") == [181, 0]);
+    assert_eq!(uses(&bench, keyboard, "haptic_drive"), [0; 4], "nothing else changes them");
+    machine.wait_for(&bench, keyboard);
+    machine.save(&id, &[motor(json!({"rated": 1_000, "peak": 1_200, "resonance": 175}))]).unwrap();
+    wait_until("it goes by them", || uses(&bench, keyboard, "haptic_drive") == [21, 25, 76, 14]);
+    machine.wait_for(&bench, keyboard);
+    wait_until("the app has them too", || settings(&machine, &id).haptic_motor == Some(soft));
+    machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("coin10mm"))]).unwrap();
+    wait_until("another kind has its own", || uses(&bench, keyboard, "haptic_drive") == [61, 3, 0, 0]);
+    assert_eq!(uses(&bench, keyboard, "haptic_motor"), [2]);
 }
 
 #[test]

@@ -13,13 +13,13 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use flash::{Record, Remark};
-use model::{Front, HapticEffect, Pedals};
+use model::{Front, HapticEffect, HapticMotor, Pedals};
 use wire::console::{Lines, Printed};
 use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
 use wire::ident::Product;
 use wire::packet::Packet;
-use wire::signals::{Half, Meeting, Signal, demo, haptic, passes_to};
+use wire::signals::{Half, Meeting, Signal, demo, haptic, haptic_as, passes_to};
 
 use crate::Timing;
 use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status, Tag};
@@ -494,6 +494,19 @@ impl Engine {
         let packet = haptic(effect.number()?, half);
         let line = self.shared.desk().keyboard(board).map(|seat| seat.line.clone());
         line.ok_or("it isn't plugged in")?.pass_on(&packet);
+        Ok(())
+    }
+
+    /// The same on both halves as if it had these motors. It goes back to its own after a while.
+    pub fn play_as(&self, board: &str, motor: &HapticMotor, effect: &HapticEffect) -> Result<(), String> {
+        let packet = haptic_as(motor, effect.number()?);
+        let seat = self.shared.desk().keyboard(board).map(|seat| (seat.line.clone(), seat.loaded.clone()));
+        let (line, loaded) = seat.ok_or("it isn't plugged in")?;
+        let own = loaded.and_then(|loaded| loaded.setup.keyboard.haptic_motor);
+        if own.is_none_or(|own| own.drive.is_none()) {
+            return Err("its firmware can't try a motor's values, only from 6.3 on".into());
+        }
+        line.pass_on(&packet);
         Ok(())
     }
 

@@ -97,3 +97,19 @@ fn its_layers_become_the_template() {
     machine.plug(&bench, other);
     assert_eq!(own(other), expected);
 }
+
+#[test]
+fn a_motor_can_be_tried() {
+    let (bench, keyboard) = new_bench();
+    bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = [6, 3, 0]);
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let soft = json!({"motor": "lra", "lra": {"rated": 1_000, "peak": 1_200}});
+    machine.ok(json!({"do": "play", "board": id, "motor": soft}));
+    wait_until("it plays", || bench.keyboard(keyboard, |keyboard| keyboard.tried()) == Some([1, 21, 25, 136, 14]));
+    let played = bench.keyboard(keyboard, |keyboard| keyboard.played()).unwrap();
+    assert!(played.0 > 0 && played.1 == 2, "something, on both halves: {played:?}");
+    let much = json!({"motor": "lra", "lra": {"rated": 3_000}});
+    let failed = machine.ask(json!({"do": "play", "board": id, "motor": much}));
+    assert_eq!(failed["error"], "rated can't be 3000, only 500 to 1800");
+}

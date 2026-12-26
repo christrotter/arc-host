@@ -36,7 +36,7 @@ pub struct Firmware {
 }
 
 /// Its settings' fields, in the order of `settings_schema.c`, with their places and sizes. The first are QMK's own.
-const FIELDS: [(&str, u16, u8); 26] = [
+const FIELDS: [(&str, u16, u8); 27] = [
     ("magic", 0, 2),
     ("debug", 2, 1),
     ("default_layer", 3, 1),
@@ -63,8 +63,9 @@ const FIELDS: [(&str, u16, u8); 26] = [
     ("oneshot_timeout", 45, 2),
     ("haptic_when", 47, 1),
     ("haptic_motor", 48, 1),
+    ("haptic_drive", 49, 4),
 ];
-const MEMORY: usize = 49;
+const MEMORY: usize = 53;
 type Settings = [u8; MEMORY];
 
 /// Whose setting it is: 2 is the user's own.
@@ -84,7 +85,7 @@ pub fn fields(version: [u8; 3], user_format: u32) -> Vec<Field> {
         let format = if name == "user_version" { user_format } else { u32::from(!name.ends_with("unused")) };
         Field { name: name.into(), at, size, block: block(name, at), format }
     };
-    FIELDS.into_iter().map(field).collect()
+    FIELDS.into_iter().filter(|(name, ..)| *name != "haptic_drive" || version >= MOTOR_VALUES).map(field).collect()
 }
 
 pub struct Keyboard {
@@ -150,6 +151,8 @@ struct Running {
     second: u16,
     clock: Option<Packet>,
     played: Option<(u8, u8)>,
+    /// the motor that it was last asked to try: its kind and values as they're saved
+    tried: Option<[u8; 5]>,
     meeting: Meeting,
     copy: OtherHalf,
     /// its settings as they were when it started
@@ -165,6 +168,8 @@ struct Running {
 
 /// The first version with a file for each layer.
 const LAYER_FILES: [u8; 3] = [6, 0, 0];
+/// from this one on the haptic motors' values are settings
+const MOTOR_VALUES: [u8; 3] = [6, 3, 0];
 
 /// The copy to the other half.
 struct OtherHalf {
@@ -321,6 +326,10 @@ impl Keyboard {
         self.running().played
     }
 
+    pub fn tried(&self) -> Option<[u8; 5]> {
+        self.running().tried
+    }
+
     pub fn meeting(&self) -> Meeting {
         self.running().meeting
     }
@@ -401,6 +410,7 @@ impl Keyboard {
             second: 0,
             clock: None,
             played: None,
+            tried: None,
             meeting: Meeting::default(),
             copy: OtherHalf { state: Copy::Unknown, due: None, until: None, has: None },
             uses: self.halves[self.cable].memory,
@@ -648,6 +658,10 @@ impl Keyboard {
             0x06 => running.heartbeat = Some(now),
             0x18 => running.inactive = Some(now),
             0x17 if packet[3] == 1 => running.played = Some((packet[4], packet[5])),
+            0x17 if packet[3] == 2 && self.firmware.version >= MOTOR_VALUES => {
+                running.played = Some((packet[4], packet[5]));
+                running.tried = Some(packet[6..11].try_into().expect("it's 5 bytes"));
+            }
             0x16 => {
                 running.is_demo = packet[3] == 1;
                 return vec![self.layer_state()];
@@ -756,11 +770,11 @@ impl Keyboard {
                 }
                 if !is_other {
                     put(29, &(MEMORY as u16).to_be_bytes());
-                    put(31, &[FIELDS.len() as u8]);
+                    put(31, &[fields(self.firmware.version, format).len() as u8]);
                 }
             }
             2 => {
-                put(6, &[packet[6], FIELDS.len() as u8]);
+                put(6, &[packet[6], fields(self.firmware.version, format).len() as u8]);
                 if let Some(Field { name, at, size, block, format }) =
                     fields(self.firmware.version, format).get(packet[6] as usize)
                 {

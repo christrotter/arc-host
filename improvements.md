@@ -32,6 +32,7 @@ Added with `/idea`, not sorted yet.
 | idea | a skills repo of my own for the Claude skills now in `~/.claude/skills/` (`idea`, `commit-improvements`, `log-triage`, `ok-whats-next`, moved out of qmk-hid-host 2026-12-22, which left them without version control) | the user | 2026-12-22 |
 | improvement | the pipeline steps should be well laid out and described clearly, showing progress clearly and visibly. it should be based on good devex practices both for humans and agents alike. | the user, `/idea` | 2026-12-26 |
 | improvement | the 'syncing...' displayed in the UI should be a progress bar instead. (i believe 'flashing' has a progress bar and % - the keyboard UI should be a progress bar only; % can be a host-side thing) | the user, `/idea` | 2026-12-26 |
+| idea | I'd like to be capturing the full feature set of the application so others can do two things: first, read a human-safe version of the feature set. Second, an agent can consume and provide answers for AI queries about the feature set. | the user, `/idea` | 2026-12-26 |
 
 ## Ideas
 

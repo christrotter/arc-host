@@ -9,6 +9,7 @@ use std::{mem, thread};
 use engine::{Event, Level, Tag, Tags};
 use model::Front;
 use serde_json::json;
+use wire::console::{InputTest, Printed};
 use wire::ident::Product;
 use wire::signals::{Meeting, Signal};
 
@@ -178,6 +179,7 @@ impl Parts {
                 );
                 self.tell("saved", json!({"board": board, "shownMs": shown, "ms": ms}));
             }
+            Event::Printed { board, printed, text } => self.log_printed(&board, printed, &text),
             Event::Said { board, is_active, signal } => self.hear_board(&board, is_active, signal),
         }
     }
@@ -245,6 +247,22 @@ impl Parts {
         if is_a_press || before != Some(signal) {
             self.log.write(Level::Debug, tag, Some(board), &format!("it says {signal:?}"), &[]);
         }
+    }
+
+    /// What a keyboard prints, in use or not.
+    fn log_printed(&self, board: &str, printed: Printed, text: &str) {
+        let (level, tags): (Level, Tags) = match printed {
+            // a self-test tests the haptic chip too
+            Printed::SelfTest { has_failed: true } => (Level::Error, &[Tag::Boards, Tag::Haptic]),
+            Printed::SelfTest { has_failed: false } => (Level::Info, &[Tag::Boards, Tag::Haptic]),
+            Printed::InputTest(InputTest::Fault) | Printed::Refused => (Level::Warning, &[Tag::Boards]),
+            Printed::InputTest(InputTest::Step) => (Level::Info, &[Tag::Boards]),
+            // that's one each time that a layer goes on or off, and one each second
+            Printed::Layers | Printed::Scans if !self.settings.debug().is_for_keyboard() => return,
+            Printed::Layers => (Level::Debug, &[Tag::Layers]),
+            Printed::InputTest(InputTest::One) | Printed::Scans | Printed::Other => (Level::Debug, &[Tag::Boards]),
+        };
+        self.log.write(level, tags, Some(board), text, &[("isPrinted", json!(true))]);
     }
 
     /// WLED is where the keyboard in use says that it is.

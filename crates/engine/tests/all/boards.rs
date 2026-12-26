@@ -1,8 +1,9 @@
 //! Which boards there are, which keyboard is in use, and what happens as they come and go.
 
 use engine::drives::Drives;
-use engine::usb::{Found, Link, Usb};
+use engine::usb::{Console, Found, Link, NoConsole, Usb};
 use sim::{Fate, Power};
+use wire::console::Printed;
 
 use crate::*;
 
@@ -86,6 +87,10 @@ impl<T: Usb> Usb for Slow<T> {
     fn open(&mut self, board: &Found) -> Result<Arc<dyn Link>, String> {
         sleep(Duration::from_millis(30));
         self.0.open(board)
+    }
+
+    fn console(&mut self, board: &Found) -> Result<Option<Box<dyn Console>>, NoConsole> {
+        self.0.console(board)
     }
 
     fn drives(&self) -> Arc<dyn Drives> {
@@ -249,4 +254,105 @@ fn only_the_named_board_is_opened() {
     sleep(Duration::from_millis(50));
     let boards = machine.engine.boards();
     assert_eq!(boards.iter().map(|board| board.id.clone()).collect::<Vec<_>>(), [Some(id)]);
+}
+
+/// A computer that doesn't let anybody read what a keyboard prints for the first looks, and then doesn't have that yet for
+/// some more.
+struct Mute<T> {
+    usb: T,
+    fails: usize,
+    later: usize,
+}
+
+impl<T: Usb> Usb for Mute<T> {
+    fn boards(&mut self) -> Result<Vec<Found>, String> {
+        self.usb.boards()
+    }
+
+    fn open(&mut self, board: &Found) -> Result<Arc<dyn Link>, String> {
+        self.usb.open(board)
+    }
+
+    fn console(&mut self, board: &Found) -> Result<Option<Box<dyn Console>>, NoConsole> {
+        if self.fails > 0 {
+            self.fails -= 1;
+            return Err(NoConsole::Failed("not allowed".into()));
+        }
+        if self.later > 0 {
+            self.later -= 1;
+            return Ok(None);
+        }
+        self.usb.console(board)
+    }
+
+    fn drives(&self) -> Arc<dyn Drives> {
+        self.usb.drives()
+    }
+}
+
+/// Nothing but the log needs it.
+#[test]
+fn a_keyboard_works_without_the_text_that_it_prints() {
+    let bench = Bench::default();
+    let place = bench.add_keyboard(made_up::keyboard(1, times()));
+    let id = bench.keyboard(place, |keyboard| keyboard.id());
+    let is_ready = |engine: &Engine| engine.boards().iter().any(|board| board.stage == Stage::Ready);
+    for fails in [usize::MAX, 3] {
+        let machine = Machine::new(&bench);
+        let (computer, host) = (bench.add_computer(), Arc::new(Ears::default()));
+        bench.plug(place, computer.number());
+        let usb = Mute { usb: computer, fails, later: 3 };
+        let engine =
+            Engine::start(usb, host.clone(), Timing::faster(FAST), machine.folder.join("other"), Limits::default());
+        wait_until("it's ready all the same", || is_ready(&engine));
+        let count = |is_it: &dyn Fn(&Event) -> bool| host.0.lock().unwrap().iter().filter(|event| is_it(event)).count();
+        let is_failure = |event: &Event| matches!(event, Event::Log { board: Some(_), text, .. } if text == "couldn't read what it prints, so that's not in the log: not allowed");
+        let is_test = |event: &Event| matches!(event, Event::Printed { board, printed: Printed::SelfTest { .. }, .. } if *board == id);
+        wait_until("it's said", || count(&is_failure) == 1);
+        if fails == 3 {
+            wait_until("it's read once it can be", || count(&is_test) == 2);
+        }
+        engine.stop();
+        assert_eq!((count(&is_failure), count(&is_test)), (1, if fails == 3 { 2 } else { 0 }));
+        bench.unplug(place, Power::Goes);
+    }
+}
+
+#[test]
+fn qmk_console_can_have_the_text_for_a_while() {
+    const STARTED: &str = "someone started qmk console";
+    const CLOSED: &str = "qmk console closed, resuming logging";
+    let bench = Bench::default();
+    let [one, two] = [1, 2].map(|number| bench.add_keyboard(made_up::keyboard(number, times())));
+    let machine = Machine::new(&bench);
+    let news = || machine.logged().into_iter().filter(|text| text.contains("qmk console")).collect::<Vec<_>>();
+    let has_printed =
+        |line: &str| machine.events().iter().any(|event| matches!(event, Event::Printed { text, .. } if text == line));
+    let print = |place, line: &str| bench.keyboard(place, |keyboard| keyboard.print(line));
+    machine.plug(&bench, one);
+    print(one, "before");
+    wait_until("it's read", || has_printed("before"));
+
+    bench.qmk_console(true);
+    wait_until("that's noticed", || news() == [STARTED]);
+    print(one, "meanwhile");
+    // one that comes meanwhile is no news
+    machine.plug(&bench, two);
+    sleep(8 * Timing::faster(FAST).console_taken);
+    assert_eq!(news(), [STARTED], "it's said once");
+    bench.qmk_console(false);
+    wait_until("so is its end", || news() == [STARTED, CLOSED]);
+    for (place, line) in [(one, "after"), (two, "after too")] {
+        print(place, line);
+        wait_until("both are read again", || has_printed(line));
+    }
+    assert!(!has_printed("meanwhile"));
+
+    // it's there first
+    bench.unplug(one, Power::Goes);
+    bench.unplug(two, Power::Goes);
+    machine.wait_until_gone();
+    bench.qmk_console(true);
+    machine.plug(&bench, one);
+    wait_until("it's noticed at once", || news() == [STARTED, CLOSED, STARTED]);
 }

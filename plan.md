@@ -199,7 +199,7 @@ Decided on the way:
 - **An upgrade asks only about what the user has changed too.** For that the service keeps each version of a template that a keyboard came with.
 - **Making and releasing a template stays with the firmware folder,** so it's in phase 5's Build panel.
 - **The app reads the logs itself,** so they're there when the service isn't.
-- **Each line in the log has a level and tags** (the user, 2026-12-26), for the buttons on the Logs page. Next is the keyboard's own console text, then all that the chips can say, which needs new firmware and so waits for phase 7 (`improvements.md`).
+- **Each line in the log has a level and tags** (the user, 2026-12-26), for the buttons on the Logs page. The text that a keyboard prints is in there too (`docs/service.md`). A bench board's text came through (2026-12-26), but the service hasn't run on a real one with it yet. Last is all that the chips can say, which needs new firmware and so waits for phase 7 (`improvements.md`).
 
 **Done when** nothing needs the old app except flashing: checked against the old host's list of features. **The user** does one full pass, with the new checks in `docs/testing/`.
 
@@ -251,7 +251,6 @@ Left:
 - Every build is signed with the same certificate and renamed into place, so the permissions last.
 - Try the permission steps on macOS 27.3, with Accessibility limited to Zoom, Teams and Slack (`docs/macos-permissions.md`).
 - Once the old host is gone from both Macs, take out what's there only for it: `grep -rni "old host" crates/*/src` finds it.
-- Point `/log-triage` at the new logs (`docs/service.md`, "Files on the computer"). It only knows the old host's.
 
 **Done when** both Macs run it, the second-Mac saving test passes, and the old app is uninstalled from both. **The user** installs on both.
 

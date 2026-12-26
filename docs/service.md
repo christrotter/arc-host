@@ -17,7 +17,7 @@
 
 ### Boards
 
-- **Each board that's plugged in has its own session,** with three threads: one reads, one tells it things, one keeps its files. They end when it's unplugged, and the service waits for them before it ends.
+- **Each board that's plugged in has its own session,** with three threads: one reads, one tells it things, one keeps its files. They end when it's unplugged, and the service waits for them before it ends. A keyboard has a fourth, for the text that it prints ("Files on the computer" below); nothing else depends on that one.
 - **A keyboard is known by its left half's serial,** whichever half has the cable. The pedals are known by the serial they have on USB.
 - **"In use" is a flag on a session.** It's the keyboard that the user picked, if it's there; else the one that's in use already, the only one, or the last one. Any other is told that it isn't in use, and has no app layer.
 - **One order at the start:** who it is, its halves, its layers and keycodes, its storage, its files. Only then does it get an app layer.
@@ -87,6 +87,19 @@ A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it
 - **Levels:** `error` is something that failed, `warning` is something that isn't as it should be but goes on or may come right by itself, `info` is what normally happens, and `debug` is only for finding a fault.
 - **Tags** say what it's about: `layers`, `saving`, `boards`, `pedals`, `haptic`, `wled`, `meetings`, `firmware`, `build`, `service`, `app`. A new one is added to `Tag` in `crates/engine/src/desk.rs` and named in `crates/service/src/log.rs`. The app lists what it finds in the log.
 - **App layers going to a board are `debug`,** and always there: they're most of the lines, but a day of them is about 160 KB.
+- **What a keyboard prints is there too,** with `isPrinted`: the text that `qmk console` shows, from every keyboard that's plugged in. `crates/wire/src/console.rs` knows the lines, and `log_printed` in `crates/service/src/hub.rs` gives them their levels:
+
+  | The line | Level | Tags |
+  |---|---|---|
+  | `selftest: …` with a failure / all ok | `error` / `info` | `boards`, `haptic` |
+  | `inputtest: …`: a possible short / started, ended, a half is done / one more key | `warning` / `info` / `debug` | `boards` |
+  | `Raw-hid: received unexpected type …`, and the bytes after it | `warning` | `boards` |
+  | `Layer changed to: …`, only with `debug` on `keyboard` or `all` | `debug` | `layers` |
+  | `matrix scan frequency: …`, each second, only then too. `telemetry.csv` has it anyway for the keyboard in use | `debug` | `boards` |
+  | any other | `debug` | `boards` |
+
+  - **Lines that say which keys are pressed are never logged.** QMK prints those only when its own debugging is on.
+  - **`qmk console` takes the text for itself alone.** The log says "someone started qmk console", and has none of the text until "qmk console closed, resuming logging". Each is there once, not for each keyboard. macOS tells the service nothing about it, only that no text comes. So after 2.5 s without any, though a keyboard prints every second, the service tries to open the text once more, and is refused if somebody has it. Then it only looks every 3 s whether that has ended. Another program that does the same, such as QMK Toolbox, is called `qmk console` too, as macOS doesn't say which one it is.
 - **The setting `debug`** adds what would be too much for every day: `service` for each request to the API (its name, not what's in it), `keyboard` for what the keyboard in use says, when it changes, or `all`.
 
 ## The API

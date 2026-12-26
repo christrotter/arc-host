@@ -2,17 +2,19 @@
 //!
 //! A board has three threads: one reads what it says, one tells it what it needs to know all the time
 //! ([`crate::talker`]), and one keeps its files or its keys right ([`crate::keyboard`], [`crate::pedals`]). They end
-//! when the board goes away, and the engine waits for them to end before it stops.
+//! when the board goes away, and the engine waits for them to end before it stops. A keyboard has a fourth, for the text
+//! that it prints. Nothing else needs that one, so the keyboard works the same without it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use flash::{Record, Remark};
 use model::{Front, HapticEffect, Pedals};
+use wire::console::{Lines, Printed};
 use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
 use wire::ident::Product;
@@ -29,7 +31,7 @@ use crate::other_half::NotWritten;
 use crate::pedals;
 use crate::store::{Backup, Store};
 use crate::talker::Talker;
-use crate::usb::{Found, Link, Usb};
+use crate::usb::{Console, Found, Gone, Link, NoConsole, Usb};
 
 /// How long a thread that reads waits before it looks whether it should end.
 const READ: Duration = Duration::from_millis(500);
@@ -51,6 +53,17 @@ struct Running {
     /// it ends last, as the others wait for answers
     reader: JoinHandle<()>,
     others: [JoinHandle<()>; 2],
+    /// what it prints, for a keyboard
+    text: Option<Text>,
+}
+
+/// The text that a keyboard prints.
+struct Text {
+    board: Found,
+    /// when the last of it came, or when it was last seen that nobody else has it
+    heard: Arc<Mutex<Instant>>,
+    /// once it's open
+    thread: Option<JoinHandle<()>>,
 }
 
 /// The thread that looks for boards.
@@ -61,6 +74,8 @@ struct Looker<U> {
     next: u64,
     /// what went wrong already, and with which board
     failed: BTreeSet<(Option<String>, String)>,
+    /// when it was last seen that another program has what the keyboards print, while one does
+    console_taken: Option<Instant>,
 }
 
 /// What the thread that reads does with a packet that nobody asked for.
@@ -85,9 +100,33 @@ fn hear(shared: &Shared, key: u64, line: &Line, packet: &Packet) {
         let mut desk = shared.desk();
         let is_active = desk.is_active(key);
         let Some(seat) = desk.seat(key) else { return };
-        let board = seat.id().unwrap_or(&seat.found.serial).to_string();
+        let board = seat.name().to_string();
         drop(desk);
         shared.host.hear(Event::Said { board, is_active, signal });
+    }
+}
+
+fn lock(moment: &Mutex<Instant>) -> MutexGuard<'_, Instant> {
+    moment.lock().expect("nothing panics with it")
+}
+
+/// Reads what a keyboard prints until it goes away.
+fn read_console(shared: &Shared, key: u64, line: &Line, console: &dyn Console, heard: &Mutex<Instant>) {
+    let mut lines = Lines::default();
+    while !line.is_closed() {
+        let new = match console.read(READ.min(shared.timing.look)) {
+            Ok(Some(piece)) => {
+                *lock(heard) = Instant::now();
+                lines.add(&piece)
+            }
+            Ok(None) => lines.rest().into_iter().collect(),
+            Err(Gone) => return,
+        };
+        for text in new {
+            let Some(printed) = Printed::read(&text) else { continue };
+            let Some(board) = shared.desk().seat(key).map(|seat| seat.name().to_string()) else { return };
+            shared.host.hear(Event::Printed { board, printed, text });
+        }
     }
 }
 
@@ -104,10 +143,12 @@ impl<U: Usb> Looker<U> {
                 break;
             }
         }
-        for (_, Running { line, reader, others }) in self.running {
+        for (_, Running { line, reader, others, text }) in self.running {
             others.into_iter().for_each(|thread| thread.join().expect("a board's thread failed"));
             line.close();
-            reader.join().expect("a board's thread failed");
+            for thread in text.and_then(|text| text.thread).into_iter().chain([reader]) {
+                thread.join().expect("a board's thread failed");
+            }
         }
     }
 
@@ -146,11 +187,14 @@ impl<U: Usb> Looker<U> {
             }
             self.shared.change(|desk| desk.is_opening = false);
         }
+        self.open_consoles();
         let has_ended = |running: &Running| {
-            running.reader.is_finished() && running.others.iter().all(|thread| thread.is_finished())
+            let console = running.text.iter().filter_map(|text| text.thread.as_ref());
+            running.others.iter().chain([&running.reader]).chain(console).all(|thread| thread.is_finished())
         };
         for (_, ended) in self.running.extract_if(.., |_, running| has_ended(running)) {
-            for thread in ended.others.into_iter().chain([ended.reader]) {
+            let console = ended.text.and_then(|text| text.thread);
+            for thread in ended.others.into_iter().chain([ended.reader]).chain(console) {
                 thread.join().expect("a board's thread failed");
             }
         }
@@ -163,6 +207,59 @@ impl<U: Usb> Looker<U> {
                 self.start(board, link);
             }
             Err(why) => self.failed(Some(board.serial), format!("couldn't open it: {why}")),
+        }
+    }
+
+    /// A keyboard's text can come a moment after the rest of it, so it's looked for each time until it's there. While another
+    /// program has it, nothing's tried but to see whether that has ended.
+    fn open_consoles(&mut self) {
+        let timing = &self.shared.timing;
+        if self.console_taken.is_some_and(|looked| looked.elapsed() < timing.console_taken) {
+            return;
+        }
+        let (mut is_taken, mut answers, mut failed) = (false, 0, Vec::new());
+        for (key, running) in &mut self.running {
+            let Some(text) = &mut running.text else { continue };
+            let is_read = text.thread.as_ref().is_some_and(|thread| !thread.is_finished());
+            let is_quiet = lock(&text.heard).elapsed() >= timing.console_quiet;
+            if running.line.is_closed() || is_read && !is_quiet && self.console_taken.is_none() {
+                continue;
+            }
+            match self.usb.console(&text.board) {
+                Ok(console) => {
+                    answers += 1;
+                    *lock(&text.heard) = Instant::now();
+                    let Some(console) = console.filter(|_| !is_read) else { continue };
+                    if let Some(ended) = text.thread.take() {
+                        ended.join().expect("a board's thread failed");
+                    }
+                    let (shared, line, heard, key) =
+                        (self.shared.clone(), running.line.clone(), text.heard.clone(), *key);
+                    let work = move || read_console(&shared, key, &line, &*console, &heard);
+                    let new = thread::Builder::new().name(format!("console {key}")).spawn(work);
+                    text.thread = Some(new.expect("the OS has room for a thread"));
+                }
+                Err(NoConsole::Taken) => is_taken = true,
+                Err(NoConsole::Failed(why)) => failed.push((text.board.serial.clone(), why)),
+            }
+        }
+        let was_taken = self.console_taken.is_some();
+        if is_taken {
+            self.console_taken = Some(Instant::now());
+        } else if answers > 0 {
+            // with no keyboard there, nobody knows
+            self.console_taken = None;
+        }
+        let news = match (was_taken, self.console_taken.is_some()) {
+            (false, true) => Some("someone started qmk console"),
+            (true, false) => Some("qmk console closed, resuming logging"),
+            _ => None,
+        };
+        if let Some(news) = news {
+            self.shared.log(None, Level::Info, &[Tag::Boards], news);
+        }
+        for (serial, why) in failed {
+            self.failed(Some(serial), format!("couldn't read what it prints, so that's not in the log: {why}"));
         }
     }
 
@@ -228,7 +325,9 @@ impl<U: Usb> Looker<U> {
                 Product::Pedals => pedals::Keeper { shared, key, line: &line }.run(),
             }),
         );
-        self.running.insert(key, Running { line, reader, others: [talker, keeper] });
+        let heard = Arc::new(Mutex::new(Instant::now()));
+        let text = (product == Product::Keyboard).then_some(Text { board: found, heard, thread: None });
+        self.running.insert(key, Running { line, reader, others: [talker, keeper], text });
     }
 }
 
@@ -244,7 +343,14 @@ impl Engine {
         let mut desk = Desk::default();
         desk.limits = limits;
         let shared = Arc::new(Shared::new(timing, host, Store::open(folder), usb.drives(), desk));
-        let looker = Looker { shared: shared.clone(), usb, running: BTreeMap::new(), next: 0, failed: BTreeSet::new() };
+        let looker = Looker {
+            shared: shared.clone(),
+            usb,
+            running: BTreeMap::new(),
+            next: 0,
+            failed: BTreeSet::new(),
+            console_taken: None,
+        };
         let thread = thread::Builder::new().name("look".into());
         let looker = thread.spawn(move || looker.run()).expect("the OS has room for a thread");
         Engine { shared, looker: Mutex::new(Some(looker)) }

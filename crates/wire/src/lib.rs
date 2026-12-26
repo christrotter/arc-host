@@ -1,5 +1,6 @@
 //! The keyboard's files and packets: made from a [`model::Setup`], and read back. No I/O.
 
+pub mod console;
 pub mod files;
 pub mod firmware;
 pub mod gaps;

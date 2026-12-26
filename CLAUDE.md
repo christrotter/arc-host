@@ -16,7 +16,7 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 
 - `~/git/qmk-hid-host` is frozen (the user, 2026-12-24): read it for reference, change nothing.
 - The old app is still the user's daily one, running at login, until phase 6. Ask before stopping, replacing or uninstalling it: the user types through it.
-- The firmware, `~/git/qmk_firmware/keyboards/handwired/arcboard_mk22` and `../arcpedals_mk2`, is a fixed contract until phase 7. Read it, don't change it. The one exception is its `improvements.md` (see "Issues and ideas").
+- The firmware, `~/git/qmk_firmware/keyboards/handwired/arcboard_mk22` and `../arcpedals_mk2`, is a fixed contract until phase 7. Read it, don't change it. The one exception is their `improvements.md` (see "Issues and ideas").
 
 ## Rules for the code
 
@@ -28,12 +28,12 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 
 ## Issues and ideas
 
-The same workflow as the other mk22 repos, with the same skills (`/idea`, `/ok-whats-next`, `/log-triage`, `/commit-improvements`, in `~/.claude/skills/`).
+This repo has the one inbox and the one list of ideas for all the mk22 repos (the user, 2026-12-26). The workflow is the same in each, with the same skills (`/idea`, `/ok-whats-next`, `/log-triage`, `/commit-improvements`, in `~/.claude/skills/`).
 
-- `issues.md`: open issues, P1 first. Mention any open P1 when starting work here, and check it before changing a subsystem. **Read its header before adding, fixing or closing one.**
+- `issues.md`: this repo's open issues, P1 first. The firmware's, the pedals' and wled-pipeline's are in their own. Mention any open P1 when starting work here, and check it before changing a subsystem. **Read its header before adding, fixing or closing one.**
 - `issues-fixed.md`: fixed ones. A behaviour or protocol fix moves there only after the user confirms it on the keyboard.
 - `wont-do.md`: changes decided against, and why. Read it, and the old host's, before proposing or starting a fix.
-- **Ideas and features** go in the firmware's `improvements.md`, shared by all the mk22 repos; there's no list of them here. Add an idea the user mentions, or one you suggest that they don't reject, to its Ideas right away, and update it in the same change when a feature is added, changed or removed. After editing it, end the reply by offering `/commit-improvements`. An idea that changes only wled-pipeline goes in that repo's `improvements.md`.
+- `improvements.md`: the **Inbox** `/idea` adds to, the **Ideas** for every mk22 repo, and arc-host's own features. Its header says how to sort the Inbox and what to do with a finished idea. Add an idea the user mentions, or one you suggest that they don't reject, to its Ideas right away, and update it in the same change when a feature is added, changed or removed. A finished feature of another repo goes in that repo's `improvements.md`. After editing one, end the reply by offering `/commit-improvements`.
 - Keep diffs to what was asked. Log other problems in `issues.md` and mention them instead of fixing them. Don't work through that list unless asked.
 
 ## Working here

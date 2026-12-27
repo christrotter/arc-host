@@ -99,6 +99,9 @@ export const FIRST_COLOURS = ['#001eff', '#90bdff', '#ffffff'];
 const [names, rules] = [new CSSStyleSheet(), new CSSStyleSheet()];
 
 /** Puts a theme on the page, in a palette's colours. */
+/** What the window hears once the page has another look, for what a style sheet doesn't reach. */
+export const WORN = 'worn';
+
 export function wear(theme: Theme, palette: Palette, mode: Mode, keyboards: string[] = FIRST_COLOURS) {
   document.adoptedStyleSheets = [names, rules];
   // on both, as in a scope a rule is only for what's in it
@@ -115,6 +118,7 @@ export function wear(theme: Theme, palette: Palette, mode: Mode, keyboards: stri
   for (const name of ['accent', 'selection']) {
     if (!(`on-${name}` in all)) root.setProperty(`--on-${name}`, inkOn(resolved(`var(--${name})`), 0.36));
   }
+  window.dispatchEvent(new Event(WORN));
 }
 
 /** A colour that the style sheet works out, as red, green and blue from 0 to 1. */

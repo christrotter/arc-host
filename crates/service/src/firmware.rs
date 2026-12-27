@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use wire::firmware::Build;
 use wire::ident::Product;
 
+use crate::log::INSTALLS;
 use crate::worker::lock;
 use crate::{Parts, as_json};
 
@@ -324,7 +325,7 @@ impl Parts {
             now.installs.retain(|asked| asked.board != board);
             now.installs.push(Asked { board: board.into(), product, firmware: id.into() });
         }
-        self.log.write(Level::Info, &[Tag::Firmware], Some(board), &format!("the user installs {}", listed.name), &[]);
+        self.log.write(Level::Info, &[Tag::Firmware], Some(board), &format!("{INSTALLS}{}", listed.name), &[]);
         self.installs.tell(Order { board: board.into(), firmware, accepted });
         Ok(())
     }

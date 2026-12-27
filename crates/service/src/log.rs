@@ -15,6 +15,11 @@ use wire::signals::Telemetry;
 use crate::settings::Logs;
 use crate::worker::lock;
 
+/// How the log says that an install begins, before what's installed.
+pub const INSTALLS: &str = "the user installs ";
+/// The same for an app layer that has got to a keyboard.
+pub const HAS: &str = "has ";
+pub const SAVED: &str = "saved";
 /// The names of all logs, up to the first dot. `arc savetest` writes one too, and `build.log` is an earlier version's.
 const NAMES: [&str; 4] = ["service", "build", "telemetry", "savetest"];
 /// The old host's columns, so what reads its file can read this one.
@@ -53,6 +58,12 @@ impl File {
         self.path.with_extension(format!("{number}.{kind}"))
     }
 
+    /// Those that there are, the newest first.
+    fn all(&self) -> Vec<PathBuf> {
+        let older = (1..self.most).map(|number| self.numbered(number));
+        [self.path.clone()].into_iter().chain(older).filter(|path| path.is_file()).collect()
+    }
+
     /// Opens it each time, so nothing's lost if somebody moves it away.
     fn add(&self, line: &str) -> io::Result<()> {
         let size = fs::metadata(&self.path).map_or(0, |meta| meta.len());
@@ -84,6 +95,26 @@ fn written(since_1970: Duration) -> String {
     let year = era * 400 + year + u64::from(month <= 2);
     let (hour, minute, second) = (second / 3600, second / 60 % 60, second % 60);
     format!("{year}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{:03}Z", since_1970.subsec_millis())
+}
+
+/// The same for a whole second since 1970.
+pub fn written_at_second(second: u64) -> String {
+    written(Duration::from_secs(second))
+}
+
+/// The second since 1970 that a written moment is in.
+pub fn seconds_of(written: &str) -> Option<u64> {
+    let part = |from: usize, to: usize| written.get(from..to)?.parse::<u64>().ok();
+    let (year, month, day) = (part(0, 4)?, part(5, 7)?, part(8, 10)?);
+    let (hour, minute, second) = (part(11, 13)?, part(14, 16)?, part(17, 19)?);
+    if year < 1970 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // the way back from the one in `written`
+    let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    let (era, year) = (year / 400, year % 400);
+    let days = era * 146_097 + year * 365 + year / 4 - year / 100 + (153 * month + 2) / 5 + day - 1;
+    Some((days - 719_468) * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
 fn now() -> String {
@@ -145,6 +176,31 @@ fn tag_name(tag: Tag) -> &'static str {
     }
 }
 
+/// A line of the log as a mark on a graph, if it's one for that and about this board or none.
+fn mark(line: &str, board: &str) -> Option<Value> {
+    // most lines aren't, and reading them takes the longest
+    if !["\"error\"", "\"saving\"", "\"layers\"", INSTALLS].iter().any(|some| line.contains(some)) {
+        return None;
+    }
+    let line: Value = serde_json::from_str(line).ok()?;
+    let (level, text) = (line["level"].as_str()?, line["text"].as_str()?);
+    let has = |tag: Tag| line["tags"].as_array().is_some_and(|tags| tags.iter().any(|one| one == tag_name(tag)));
+    let is_its = line["board"] == board;
+    let what = if is_its && has(Tag::Saving) && text == SAVED {
+        "save"
+    } else if is_its && has(Tag::Layers) && line["isPrinted"] != true && text.starts_with(HAS) {
+        "layer"
+    } else if is_its && text.starts_with(INSTALLS) {
+        "install"
+    } else if level == "error" && !has(Tag::App) && (is_its || line["board"].is_null()) {
+        "error"
+    } else {
+        return None;
+    };
+    let words = text.strip_prefix(HAS).filter(|_| what == "layer").or(text.strip_prefix(INSTALLS)).unwrap_or(text);
+    Some(json!({"at": seconds_of(line["time"].as_str()?)?, "what": what, "words": words, "ms": line["ms"]}))
+}
+
 fn line(level: Level, tags: Tags, board: Option<&str>, text: &str, more: &[(&str, Value)]) -> String {
     let tags: Vec<_> = tags.iter().map(|tag| tag_name(*tag)).collect();
     let mut fields = vec![("time", json!(now())), ("level", json!(level_name(level))), ("tags", json!(tags))];
@@ -199,6 +255,23 @@ impl Log {
         self.keep(lock(&self.telemetry).add(&telemetry_line(&now(), board, second)));
     }
 
+    /// The files with the seconds, the newest first.
+    pub fn telemetry_files(&self) -> Vec<PathBuf> {
+        lock(&self.telemetry).all()
+    }
+
+    /// What happened that a keyboard's scans can show, the first first.
+    pub fn marks(&self, board: &str) -> Vec<Value> {
+        let files = lock(&self.lines).all();
+        // one can have got another number since
+        let texts = files.iter().rev().filter_map(|path| fs::read(path).ok());
+        texts
+            .flat_map(|text| {
+                String::from_utf8_lossy(&text).lines().filter_map(|line| mark(line, board)).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// There's nowhere else to say it.
     fn keep(&self, written: io::Result<()>) {
         if let Err(why) = written {
@@ -219,6 +292,10 @@ mod tests {
         assert_eq!(at(951_782_400, 0), "2000-02-29T00:00:00.000Z");
         assert_eq!(at(1_798_183_026, 416), "2026-12-25T07:17:06.416Z");
         assert_eq!(at(4_107_542_400, 5), "2100-03-01T00:00:00.005Z");
+        for second in [0, 951_782_399, 951_782_400, 1_798_183_026, 4_107_542_400] {
+            assert_eq!(seconds_of(&written_at_second(second)), Some(second));
+        }
+        assert_eq!([seconds_of("time"), seconds_of("2026-13-01T00:00:00Z"), seconds_of("")], [None; 3]);
     }
 
     #[test]
@@ -256,6 +333,25 @@ mod tests {
         log.clear().unwrap();
         assert_eq!(names(), ["mine.txt"]);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn marks_are_what_scans_can_show() {
+        let of = |level, tags, board, text: &str| {
+            mark(&line(level, tags, board, text, &[("ms", json!(12.5))]), "ONE").map(|mark| {
+                assert_eq!((mark["at"].is_u64(), &mark["ms"]), (true, &json!(12.5)));
+                format!("{} {}", mark["what"].as_str().unwrap(), mark["words"].as_str().unwrap())
+            })
+        };
+        let one = Some("ONE");
+        assert_eq!(of(Level::Info, &[Tag::Saving], one, SAVED).unwrap(), "save saved");
+        assert_eq!(of(Level::Debug, &[Tag::Layers], one, "has Mail").unwrap(), "layer Mail");
+        assert_eq!(of(Level::Info, &[Tag::Firmware], one, "the user installs 6.0").unwrap(), "install 6.0");
+        assert_eq!(of(Level::Error, &[Tag::Wled], None, "it's gone").unwrap(), "error it's gone");
+        assert_eq!(of(Level::Info, &[Tag::Saving], Some("TWO"), SAVED), None);
+        assert_eq!(of(Level::Error, &[Tag::App], None, "the app: hm"), None);
+        assert_eq!(of(Level::Warning, &[Tag::Saving], one, "it's slow"), None);
+        assert_eq!(mark("not JSON, \"error\"", "ONE"), None);
     }
 
     #[test]

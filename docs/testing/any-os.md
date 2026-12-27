@@ -164,6 +164,16 @@ On the Trackball page. These need no special firmware.
 - [ ] **A103. One measure.** After A102. Next to "Slowing down", click "Open": there's a dot for each day, and "A typical flick" as a curve that goes up and down again. Click "All measures": the first graph is back.
 - [ ] **A104. Export the history.** On the Trackball page, next to "Copies", click "Export history…", then "With the recordings, …" and pick your Desktop. A window with your files shows the new folder, "Trackball history" with today's date. In it are `days.jsonl` and a folder `recordings`. Delete it when you've looked.
 
+## Insights
+
+On the Insights page. These need no special firmware.
+
+- [ ] **A105. The graphs.** Use the keyboard with Arc Host running for at least ten minutes, then open the page. There are three graphs under each other: "Scans in a second", "Longest scan" and "Storage, in each second". Click "Hour": the lines go up to now. Point at one of them: a line is at the same moment in all three, with that time above them and each graph's number at its right.
+- [ ] **A106. Closer, and back.** After A105. Drag over a part of a graph: all three show only that part. Scroll over them: they zoom in and out around the pointer. Hold Shift and drag: they move in time. Double-click: all there is comes back.
+- [ ] **A107. A save is on them.** Change a key and save, then click "Hour" on this page. There's a small triangle in the colour of "Saves" near the right end of each graph. Point at it: the line above the graphs has "saved" and how many seconds it took. Click "Saves" below the graphs: its triangles go. Click it again: they're back.
+- [ ] **A108. In another look.** On the Settings page, under "Look", set "Light or dark" to "Light" and to "Dark", and pick another "Theme". Each time, look at this page: the lines and all the words on the graphs can be read. Put your own look back.
+- [ ] **A109. Export the scans.** Next to "Copies", click "Export history…" and pick your Desktop. A window with your files shows the new folder, "Scan history" with today's date. In it is a file for each month, and a spreadsheet opens it. Delete the folder when you've looked.
+
 ## Logs and settings
 
 - [ ] **A43. The logs.** On the Logs page, under "What happened", click "Info" and "Debug" so that all four levels are on. Switch between two apps that have a layer: new lines come in by themselves. Search for `layer`: it's marked, and Return goes from one to the next. Click a line: all of it is shown below.

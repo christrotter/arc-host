@@ -118,13 +118,14 @@ for (const mode of ['light', 'dark']) {
   await until('.popover');
   await seen('editor');
   await press('Escape');
-  for (const page of ['Keycodes', 'Devices', 'Trackball', 'Logs', 'Settings']) {
+  for (const page of ['Keycodes', 'Devices', 'Trackball', 'Insights', 'Logs', 'Settings']) {
     await click(page);
     if (page === 'Logs') await click('Info');
+    if (page === 'Insights') await until('.timeline canvas');
     await seen(page.toLowerCase());
     if (page === 'Trackball') {
       await click('Experiments');
-      await until('.wear .series');
+      await until('.graph .series');
       await seen('experiments');
       await click(() => byText('Open'));
       await seen('measure');

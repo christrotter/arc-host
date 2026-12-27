@@ -40,7 +40,7 @@ Now do A1 and A2 on [the other page](any-os.md), so there's a copy of your setup
 - [ ] **M6. It shows how the keyboard is.** Unplug the keyboard: the icon changes. Plug it in: it changes back. Pointing at it says the same in words.
 - [ ] **M7. The keyboard doesn't need the window.** Quit Arc Host from the icon. Layers for apps still come and go on the keyboard.
 - [ ] **M8. The shortcuts.** In the window, ⌘S saves, ⌘Z undoes, ⇧⌘Z redoes, ⌘W closes the window and ⌘Q quits.
-- [ ] **M21. The pages' shortcuts.** ⌘1 to ⌘5 show the five pages, and ⌘, shows Settings. ⌥⌘← and ⌥⌘→ go to the page before and after. ⌘F goes to the search on Keycodes and on Logs.
+- [ ] **M21. The pages' shortcuts.** ⌘1 to ⌘7 show the seven pages, and ⌘, shows Settings. ⌥⌘← and ⌥⌘→ go to the page before and after. ⌘F goes to the search on Keycodes and on Logs.
 - [ ] **M22. Show the file.** On the Logs page, click "Show the file": Finder opens with that file picked.
 - [ ] **M9. Point at an app.** Click "Add an app", then "Point at it", then a window of another app. That app is picked, and its window doesn't react to the click. Do it again and press Esc: nothing is picked.
 

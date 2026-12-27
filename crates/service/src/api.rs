@@ -231,6 +231,17 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
         }
         "trackball" => parts.trackball(board()?).map_err(error),
         "wear" => parts.trackballs.wear(board()?).map_err(error),
+        "scans" => {
+            let at = |name: &str| request[name].as_u64();
+            let logs = parts.log.telemetry_files();
+            parts.scans.json(board()?, at("from"), at("to"), &logs).map_err(error)
+        }
+        "marks" => Ok(json!({"marks": parts.log.marks(board()?)})),
+        "exportScans" => {
+            let today = trackball::date(parts.computer.time());
+            let made = parts.scans.export(board()?, Path::new(text(request, "folder")?), &today).map_err(error)?;
+            Ok(json!({"folder": made}))
+        }
         "exportTrackball" => {
             let today = trackball::date(parts.computer.time());
             let has_recordings = request["recordings"] == true;

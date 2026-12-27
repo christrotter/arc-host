@@ -411,6 +411,10 @@ ol {
   margin: 0 auto;
 }
 
+.whole .narrow.wide {
+  max-width: 1100px;
+}
+
 .whole .narrow > header {
   padding-bottom: 12px;
 }
@@ -647,8 +651,8 @@ ol {
   text-align: right;
 }
 
-/* how the trackballs change. The colours are picked to be told apart by everybody, so no theme or palette changes them */
-.wear {
+/* a graph, and the buttons for its lines. The colours are picked to be told apart by everybody, so no theme or palette changes them */
+.graph {
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
@@ -657,7 +661,7 @@ ol {
   position: relative;
 }
 
-[data-mode='dark'] .wear {
+[data-mode='dark'] .graph {
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
@@ -665,52 +669,52 @@ ol {
   --series-5: #e24d8b;
 }
 
-.wear-picks {
+.graph-picks {
   display: flex;
   flex-wrap: wrap;
   gap: var(--gap);
   margin-bottom: 12px;
 }
 
-.wear svg {
+.graph svg {
   display: block;
   width: 100%;
   overflow: visible;
 }
 
-.wear text {
+.graph text {
   fill: var(--secondary);
   font-size: var(--small-size);
   font-variant-numeric: tabular-nums;
 }
 
-.wear :is(.grid, .event) {
+.graph :is(.grid, .event) {
   stroke: var(--line);
 }
 
-.wear .event.known {
+.graph .event.known {
   stroke: var(--secondary);
 }
 
-.wear .clean {
+.graph .level {
   stroke: var(--secondary);
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
 }
 
-.wear .series {
+.graph .series {
   fill: none;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.wear .dot {
+.graph .dot {
   stroke: var(--window);
   stroke-width: 2;
 }
 
-.wear .cross {
+.graph .cross {
   stroke: var(--text);
 }
 
@@ -732,11 +736,48 @@ ol {
   opacity: 0.3;
 }
 
-.wear-title {
+.timeline {
+  border-radius: var(--radius);
+}
+
+.timeline > section {
+  margin-top: 8px;
+}
+
+.timeline > section > header {
+  display: flex;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline > .over {
+  min-height: calc(var(--text-size) * var(--leading));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline > .over b {
+  color: var(--text);
+}
+
+.timeline .uplot {
+  font-family: inherit;
+}
+
+.timeline .u-select {
+  background: color-mix(in srgb, var(--selection) 22%, transparent);
+}
+
+.timeline .u-hz .u-cursor-x {
+  border-right: 1px solid var(--text);
+}
+
+.graph-title {
   margin: 20px 0 4px;
 }
 
-.wear-tip {
+.graph-tip {
   position: absolute;
   top: 0;
   padding: 6px 10px;
@@ -747,12 +788,12 @@ ol {
   pointer-events: none;
 }
 
-.wear-tip div {
+.graph-tip div {
   margin-top: 2px;
   color: var(--secondary);
 }
 
-.wear-tip b {
+.graph-tip b {
   color: var(--text);
 }
 

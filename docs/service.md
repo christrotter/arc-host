@@ -97,13 +97,14 @@ Both come from the firmware, and the old host has them too. The second is only t
 | `firmware/` | the firmware files that the user has opened |
 | `flashes/` | what a half was set to, from before its firmware is written until it's back and set the same, and which new half was begun |
 | `trackball/<board>/` | how the keyboard's trackballs moved, by day, what came of each day, and the cleanings (`trackball-care.md`) |
+| `scans/<board>/2026-12.csv` | how the keyboard was in each minute, a file for each month: the least, middle and most scans in a second, how many seconds were under 1,000, the longest scan, and what its storage did. About 90 KB for a whole day, and nothing deletes it, "Clear logs…" neither |
 | `wled-awake.json` | what the strip showed before it went to sleep, while it sleeps |
 | `service.sock`, `service.lock` | the API, and that there's only one service |
 
 | In `~/Library/Logs/arc-host` | |
 |---|---|
 | `service.jsonl` | what happened, one JSON object on each line. Never a site's name |
-| `telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns |
+| `telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns. When the service starts, it reads from it what `scans/` doesn't have yet |
 | `savetest.jsonl` | each `arc savetest` |
 | `build.jsonl` | all that each build said, as lines like those of `service.jsonl` |
 
@@ -150,6 +151,9 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `mark` | `board`, `what` (`cleaned` or `needed`), `balls` (`right`, `left`), and maybe a `date`, today without one | the same as `trackball` |
 | `unmark` | `board`, `mark` as it's among the `marks` | the same |
 | `wear` | `board` | for each of the `balls` how much worse it rolls than when it was clean: its `measures`, with a point for each day, what else changed, and a typical `flick` |
+| `scans` | `board`, and maybe `from` and `to`, in seconds since 1970 | how the keyboard was in that time, or in all of it: at most 1,000 `points`, each with the least, middle and most scans, the seconds `under` the `floor`, and more. `every` is how many seconds a point is, and `first` when the first ever was. For an hour or less each second is a point, if `telemetry.csv` still has them |
+| `marks` | `board` | what happened that its scans can show, from the log as far back as that goes: `at`, `what` (`save`, `install`, `error` or `layer`, an app layer that got to it), `words`, and how many `ms` it took |
+| `exportScans` | `board`, `folder` | the new `folder` in there that has the minutes, a file for each month |
 | `exportTrackball` | `board`, `folder`, and maybe `recordings: true` | the new `folder` in there that has the days and the cleanings, and the recordings if asked |
 | `deleteRecordings` | `board` | the same. The days and marks stay |
 | `clearLogs` | | nothing. All logs are deleted, those of `arc savetest` too |

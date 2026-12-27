@@ -18,10 +18,11 @@
 | Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
 | Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Trackball | when each ball was cleaned, how far it has rolled since and when it's due, and under "Experiments" how much worse each rolls than when it was clean, on a graph, and what's recorded of each day (`trackball-care.md`). It's about the keyboard on show |
+| Insights | the scans of the keyboard on show, over an hour up to all there is: how many in a second, the longest one and what its storage took, with saves, firmware installs, errors and app layers marked. Zooming in goes down to single seconds, for as long as the log has them. uPlot draws it (`Timeline.tsx`), with colours read from the theme |
 | Logs | the service's logs, which go on as they're written |
 | Settings | the service (start, stop, restart, and whether it starts at login) and updating the app, then what's set for this computer: the look, permissions, meeting keys, copies in a folder, the firmware folder, and how much of the logs is kept |
 
-⌘1 to ⌘6 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
+⌘1 to ⌘7 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
 
 ## How it works
 

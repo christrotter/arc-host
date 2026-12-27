@@ -14,10 +14,12 @@ interface PageProps {
   more?: ReactNode;
   /** there's no list at its left */
   isWhole?: boolean;
+  /** it has graphs, which show more the wider they are */
+  isWide?: boolean;
   children: ReactNode;
 }
 
-export function Page({ title, state, more, isWhole, children }: PageProps) {
+export function Page({ title, state, more, isWhole, isWide, children }: PageProps) {
   const header = (
     <header>
       <h1>{title}</h1>
@@ -29,7 +31,7 @@ export function Page({ title, state, more, isWhole, children }: PageProps) {
   return (
     <main className={names({ main: true, whole: isWhole })}>
       {!isWhole && header}
-      <div className="scrolled"><div className="narrow">{isWhole && header}{children}</div></div>
+      <div className="scrolled"><div className={names({ narrow: true, wide: isWide })}>{isWhole && header}{children}</div></div>
     </main>
   );
 }

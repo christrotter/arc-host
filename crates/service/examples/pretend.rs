@@ -9,7 +9,7 @@
 //! that), `bootloader pedals` for its button, `start console` and `stop console` as if somebody ran `qmk console`,
 //! `selftest keyboard` for a self-test in which a haptic chip doesn't answer, and `swap keyboard` to unplug it and plug its
 //! other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend firmware folder, to install from and to
-//! build in. With `ARC_PRETEND_WEEKS` set its trackballs have a made-up history: the right ball got 40% harder to roll in 42
+//! build in. With `ARC_PRETEND_WEEKS` set its trackballs and its scans have a made-up history: the right ball got 40% harder to roll in 42
 //! days, then was cleaned, and the left one stays as it is.
 
 use std::path::{Path, PathBuf};
@@ -54,6 +54,7 @@ fn main() {
     firmware_folder::write(&firmware, &factory).expect("the folder can be written");
     if env::var_os("ARC_PRETEND_WEEKS").is_some() {
         let id = bench.keyboard(keyboard, |keyboard| keyboard.id());
+        make_scans(&folder.join("logs"), &id).expect("the folder can be written");
         make_weeks(&folder.join("data/trackball").join(id)).expect("the folder can be written");
     }
     let config = Config {
@@ -174,4 +175,23 @@ fn make_weeks(folder: &Path) -> io::Result<()> {
     }
     let mark = format!(r#"{{"ball":"right","date":"{}","mm":0.0,"what":"cleaned"}}"#, name(42));
     fs::write(folder.join("marks.jsonl"), mark + "\n")
+}
+
+/// Two days of a keyboard's seconds until now, as the log has them: a check of its files every 79 s, slower while it's
+/// typed on, and a night without it.
+fn make_scans(logs: &Path, id: &str) -> io::Result<()> {
+    const DAYS: u64 = 2;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let mut lines =
+        String::from("time,device,second,scans,longest_us,storage_ms,idle_ms,other_ms,pages,erases,host_packets\n");
+    for ago in (1..DAYS * 86_400).rev().filter(|ago| !(50_000..75_000).contains(ago)) {
+        let (at, noise) = (now - ago, ago * 7_919 % 97);
+        let typing = if at / 1_800 % 3 == 0 { 110 } else { 0 };
+        let (scans, longest, storage) =
+            if at % 79 < 7 { (1_350 + noise, 3_600, 364) } else { (3_130 - noise / 3 - typing, 1_100 + noise * 9, 0) };
+        let time = service::written_at_second(at);
+        lines += &format!("{time},{id},{},{scans},{longest},{storage}.0,300.0,0.0,0,0,0\n", at % 65_536);
+    }
+    fs::create_dir_all(logs)?;
+    fs::write(logs.join("telemetry.csv"), lines)
 }

@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::time::{Duration, Instant};
-use std::{mem, thread};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{io, mem, thread};
 
 use engine::{Event, Level, Tag, Tags};
 use model::Front;
@@ -15,6 +15,7 @@ use wire::signals::{Meeting, Signal};
 
 use crate::http::Address;
 use crate::lights::Health;
+use crate::log::{HAS, SAVED};
 use crate::old_host::HAS_THE_BOARDS;
 use crate::worker::lock;
 use crate::{Parts, as_json, lights, trackball};
@@ -38,6 +39,8 @@ pub enum Heard {
 }
 
 pub fn run(parts: &Arc<Parts>, heard: Receiver<Heard>) {
+    // before anything new comes after it. The first time that's a few days of a keyboard
+    parts.note_scans(parts.scans.catch_up(&parts.log.telemetry_files()));
     let look = LOOK / parts.faster;
     let mut next_look = Instant::now() + look;
     loop {
@@ -92,6 +95,15 @@ impl Parts {
         let Some(why) = &trouble else { return };
         if mem::replace(&mut lock(&self.now).trackball_trouble, trouble.clone()) != trouble {
             self.log.write(Level::Error, &[Tag::Trackball], None, why, &[]);
+        }
+    }
+
+    /// Says once why a keyboard's minutes couldn't be kept.
+    fn note_scans(&self, result: io::Result<()>) {
+        let trouble = result.err().map(|why| format!("couldn't keep how the keyboard's scans were: {why}"));
+        let before = mem::replace(&mut lock(&self.now).scans_trouble, trouble.clone());
+        if let Some(why) = trouble.as_ref().filter(|_| before != trouble) {
+            self.log.write(Level::Error, &[Tag::Service], None, why, &[]);
         }
     }
 
@@ -191,7 +203,7 @@ impl Parts {
                 self.tell_install();
             }
             Event::Pushed { board, layer, ms } => {
-                let text = layer.as_ref().map_or("has no app layer".into(), |layer| format!("has {layer}"));
+                let text = layer.as_ref().map_or(format!("{HAS}no app layer"), |layer| format!("{HAS}{layer}"));
                 let ms = as_json::ms(ms);
                 self.log.write(Level::Debug, &[Tag::Layers], Some(&board), &text, &[("ms", ms.clone())]);
                 self.tell("pushed", json!({"board": board, "layer": layer, "ms": ms}));
@@ -202,7 +214,7 @@ impl Parts {
                     Level::Info,
                     &[Tag::Saving],
                     Some(&board),
-                    "saved",
+                    SAVED,
                     &[("shownMs", shown.clone()), ("ms", ms.clone())],
                 );
                 self.tell("saved", json!({"board": board, "shownMs": shown, "ms": ms}));
@@ -243,6 +255,8 @@ impl Parts {
         match signal {
             Signal::Telemetry(second) => {
                 self.log.telemetry(board, &second);
+                let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+                self.note_scans(self.scans.hear(board, at, (&second).into()));
                 let mut event = as_json::telemetry(&second);
                 event["board"] = json!(board);
                 self.tell("telemetry", event);

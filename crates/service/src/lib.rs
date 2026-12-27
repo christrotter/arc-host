@@ -17,6 +17,7 @@ mod meetings;
 mod motion;
 pub mod old_host;
 mod page;
+mod scans;
 mod settings;
 mod trackball;
 mod wear;
@@ -34,6 +35,7 @@ use std::time::{Duration, Instant};
 pub use computer::{Allowed, App, Computer, May, ThisComputer};
 use engine::usb::Usb;
 use engine::{Engine, Event, Host, Level, Limits, Order, Status, Tag, Timing};
+pub use log::written_at_second;
 use model::{Front, Os};
 use serde_json::{Value, json};
 use wire::ident::Product;
@@ -48,6 +50,7 @@ use crate::hub::Heard;
 use crate::lights::{Health, Lights};
 use crate::log::Log;
 use crate::meetings::Meetings;
+use crate::scans::Scans;
 use crate::settings::Settings;
 use crate::trackball::Trackballs;
 use crate::worker::{Worker, lock};
@@ -92,6 +95,7 @@ struct Parts {
     dfu_util: Option<PathBuf>,
     settings: Settings,
     trackballs: Trackballs,
+    scans: Scans,
     data: PathBuf,
     log: Log,
     logs: PathBuf,
@@ -123,6 +127,8 @@ struct Now {
     copies_trouble: Option<String>,
     /// why the last thing about the trackballs couldn't be kept, if it couldn't
     trackball_trouble: Option<String>,
+    /// why the last minute of a keyboard couldn't be kept, if it couldn't
+    scans_trouble: Option<String>,
     /// today's date when it was last looked at
     today: String,
     install_ended: Option<Ended>,
@@ -289,6 +295,7 @@ impl Service {
             bare: Mutex::default(),
             dfu_util,
             trackballs: Trackballs::new(data.join("trackball"), faster),
+            scans: Scans::new(data.join("scans")),
             data: data.clone(),
             log: Log::new(logs.clone(), settings.logs()),
             settings,

@@ -154,6 +154,43 @@ export interface Wear {
   flick: { from: number; to: number; clean: number[] | null; now: number[] | null };
 }
 
+/** How a keyboard was in some seconds. */
+export interface ScansPoint {
+  /** when they start, in seconds since 1970 */
+  at: number;
+  seconds: number;
+  /** scans in a second */
+  least: number;
+  middle: number;
+  most: number;
+  /** how many seconds were under the floor */
+  under: number;
+  longestUs: number;
+  /** in all of them */
+  storageMs: number;
+  pages: number;
+  erases: number;
+  hostPackets: number;
+}
+
+export interface Scans {
+  /** scans in a second that nothing should take it under */
+  floor: number;
+  /** when the first second ever was. Null if there's none */
+  first: number | null;
+  /** how many seconds a point is about */
+  every: number;
+  points: ScansPoint[];
+}
+
+/** Something that happened, which the scans can show. */
+export interface ScanMark {
+  at: number;
+  what: 'save' | 'install' | 'error' | 'layer';
+  words: string;
+  ms: number | null;
+}
+
 /** Firmware that can be installed on a board. */
 export interface Build {
   id: string;

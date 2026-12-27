@@ -12,6 +12,7 @@ export const TABS: { value: TabName; title: string }[] = [
   { value: 'keycodes', title: 'Keycodes' },
   { value: 'devices', title: 'Devices' },
   { value: 'trackball', title: 'Trackball' },
+  { value: 'insights', title: 'Insights' },
   { value: 'logs', title: 'Logs' },
   { value: 'settings', title: 'Settings' },
 ];

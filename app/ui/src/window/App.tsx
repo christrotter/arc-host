@@ -7,6 +7,7 @@ import type { State, TabName } from '../store.ts';
 import { stateOf } from './conditions.ts';
 import { DeviceList, DevicePage } from './Devices.tsx';
 import { Foot } from './Foot.tsx';
+import { InsightsPage } from './Insights.tsx';
 import { Keyboard } from './Keyboard.tsx';
 import { KeycodeList, KeycodePage } from './Keycodes.tsx';
 import { Layers } from './Layers.tsx';
@@ -52,6 +53,8 @@ function Shown({ tab, state }: { tab: TabName; state: State }) {
       return <><DeviceList /><DevicePage /></>;
     case 'trackball':
       return state.board?.id ? <TrackballPage key={state.board.id} board={state.board} /> : <main className="main whole"><Empty state={state} /></main>;
+    case 'insights':
+      return state.board?.id ? <InsightsPage key={state.board.id} board={state.board} /> : <main className="main whole"><Empty state={state} /></main>;
     case 'logs':
       return <Logs />;
     case 'settings':

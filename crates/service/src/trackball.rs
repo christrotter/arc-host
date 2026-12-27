@@ -72,6 +72,14 @@ fn days_since(date: &str, today: &str) -> Option<i64> {
     Some(day_number(today)? - day_number(date)?)
 }
 
+/// Makes a folder with this name in another one, or with a number after it: one from before isn't touched.
+pub fn new_folder(to: &Path, name: &str) -> io::Result<PathBuf> {
+    let names = (1..).map(|n| if n == 1 { name.into() } else { format!("{name} {n}") });
+    let folder = names.map(|name| to.join(name)).find(|folder| !folder.exists()).expect("there's no end of them");
+    fs::create_dir(&folder)?;
+    Ok(folder)
+}
+
 /// Rounded: the rest is noise.
 fn tenths(number: f64) -> f64 {
     (number * 10.0).round() / 10.0
@@ -683,11 +691,7 @@ impl Trackballs {
         // there may be none yet, and it can't be known of the others without the board
         files.retain(|file| file.is_file());
         let why = |why: io::Error| format!("couldn't write to {}: {why}", to.display());
-        let names = (1..).map(|n| if n == 1 { String::new() } else { format!(" {n}") });
-        let mut names = names.map(|n| to.join(format!("Trackball history {today}{n}")));
-        // one from before isn't touched
-        let folder = names.find(|folder| !folder.exists()).expect("there's no end of them");
-        fs::create_dir(&folder).map_err(why)?;
+        let folder = new_folder(to, &format!("Trackball history {today}")).map_err(why)?;
         if has_recordings {
             fs::create_dir(folder.join(RECORDINGS)).map_err(why)?;
         }

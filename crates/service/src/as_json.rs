@@ -84,8 +84,8 @@ pub fn ms(ms: Option<f32>) -> Value {
     json!(ms.map(|ms| (f64::from(ms) * 10.0).round() / 10.0))
 }
 
-pub fn front(Front { bundle_id, name, site }: &Front) -> Value {
-    json!({"bundleId": bundle_id, "name": name, "site": site})
+pub fn front(Front { bundle_id, exe, name, site }: &Front) -> Value {
+    json!({"bundleId": bundle_id, "exe": exe, "name": name, "site": site})
 }
 
 /// The keyboard's own colours, as its screens have them.
@@ -137,6 +137,7 @@ pub fn allowed(allowed: Allowed) -> &'static str {
         Allowed::No => "no",
         Allowed::NotAsked => "not asked",
         Allowed::NotRunning => "not running",
+        Allowed::NotHere => "not here",
     }
 }
 

@@ -116,7 +116,7 @@ fn entry(look: &Lookup, name: &str, does: &Does, problems: &mut Vec<Problem>) ->
 fn hold_modes(look: &Lookup, problems: &mut Vec<Problem>) -> Vec<(u16, u8)> {
     let mut out = Vec::new();
     for (name, named) in &look.setup.keycodes {
-        let Some(mode) = named.does_on(look.os).tap_hold_mode() else { continue };
+        let Some(mode) = named.does_on(name, look.os).tap_hold_mode() else { continue };
         let number = match look.keycode(&Keycode(name.clone()), Device::Keyboard) {
             Ok(_) if out.len() == MAX_HOLD_MODES => {
                 Err(format!("the keyboard has room for {MAX_HOLD_MODES} mod-taps and layer-taps with a hold mode"))

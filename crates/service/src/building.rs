@@ -227,10 +227,10 @@ impl Parts {
             let found = fs::read_dir(folder.join("keymaps")).into_iter().flatten().flatten();
             let script = found.map(|entry| entry.path().join("gen-layers.py")).find(|script| script.is_file());
             let script = script.ok_or("the firmware folder has no gen-layers.py")?;
-            finish(Command::new("python3").arg(script).arg(argument), b"")
+            finish(os::python().arg(script).arg(argument), b"")
         };
         let write = || {
-            finish(Command::new("python3").args(["-I", "-c", NEW_VERSION]).arg(&path).arg(&new), &setup.as_template())?;
+            finish(os::python().args(["-I", "-c", NEW_VERSION]).arg(&path).arg(&new), &setup.as_template())?;
             check("--format")?;
             let is_out_of_date = |why: &String| why.lines().all(|line| line.contains("is out of date"));
             // the build brings those up to date

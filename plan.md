@@ -24,7 +24,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 5. Flashing | done 2026-12-26: the user has flashed both halves of a keyboard and both pedals from the app |
 | 6. Package, move both Macs, retire the old app | begun 2026-12-25: the package, updates and the icon at login are built. Moving the Macs is next |
 | 7. Firmware cleanup | being built, on `phase-7` branches |
-| Windows | on hold, see its section |
+| Windows | begun 2026-12-27 on the branch `windows`: built, and not tried with a real keyboard yet. See its section |
 
 ## Decided (the user, 2026-12-24)
 
@@ -32,7 +32,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 |---|---|
 | New repo, same keyboard protocol | the firmware, its HID packets and the files on the keyboard are a fixed contract until phase 7. No phase before that needs a firmware change |
 | Old app work has stopped completely | no features and no fixes in qmk-hid-host. It stays installed as the daily app, and the way back, until phase 6. Faults in it are only a list of things not to rebuild (below) |
-| Windows waits | it's for a friend, not the user. No Windows code now, only the few rules that keep it cheap later |
+| Windows waits | it's for a friend, not the user. The friend began it on 2026-12-27, on a branch of its own |
 | Home base goes, the need behind it stays | one of the user's computers runs the app but can't keep or commit changes. Changes made there must be saved to the keyboard |
 | "When" has a fourth kind, "the trackball moves" | it's what turns the mouse layer on. A base layer's "when" is shown in the app but not edited, because it follows from the keys and the automouse |
 | Node is fine for the UI | it builds the TypeScript and React app and is never part of the installed one. On this Mac since 2026-12-25 (Homebrew) |
@@ -84,7 +84,7 @@ crates/   model     layers, parts, keycodes, templates            (no I/O)
           wire      packets, layer files, app layers             (no I/O)
           view      what the app shows, and what its edits mean   (no I/O)
           engine    board sessions, app layers, saving, later flashing
-          os        the same functions on each OS; macos/, later windows/ and linux/
+          os        the same functions on each OS; macos/ and windows/, later linux/
           service   the background program: the rest, and the API
           client    the way to the API, for the app and arc
           cli       the command line, arc
@@ -294,29 +294,29 @@ What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".
 - App layers kept on the keyboard, with the computer only saying which app is in front. Any computer with a tiny helper would then have them. It needs a spike for speed and memory: about 57 KB of heap was free on 2026-12-18.
 - Flashing the half on USB with no bootloader drive, by staging the image on its own flash chip. That would remove the macOS permission prompt (old issue 31). Unproven and riskier than today's way.
 
-## Windows (on hold)
+## Windows
 
-Starts when the friend is ready, any time after phase 4. Nothing before it waits for it.
+Begun 2026-12-27 by the friend it's for, on the branch `windows`. It's built and passes the tests on pretend boards. **Nobody has tried it with a real keyboard yet:** `docs/testing/windows.md` has what to check.
 
-**What keeps it cheap, from phase 1 on:**
-- OS calls live only in `crates/os` and the Tauri shell. A test fails if OS-specific code appears anywhere else.
-- The API's transport is behind an interface (`os::Listener`, `os::Connection`): a Unix socket now, a named pipe on Windows.
-- An app layer's match has a kind (bundle id, name, site). An unknown kind is kept and skipped quietly, so an `exe` kind can be added. Don't write `exe` into `profiles.json` while the old host still reads it.
-- A named keycode can hold a value per OS in the model. Only macOS is filled in.
+**What keeps it cheap:**
+- OS calls live only in `crates/os` (`macos/`, `windows/`) and the Tauri shell. A test fails if OS-specific code appears anywhere else.
+- The API's transport is behind an interface (`os::Listener`, `os::Connection`): a Unix socket on both, as Windows has those too.
+- An app layer's match has a kind (bundle id, exe, name, site). An unknown kind is kept and skipped quietly, so a layer for a Mac's app stays as it is on Windows, and the other way round.
+- A named keycode can hold a value per OS in the model.
 
-**The work, when it starts:**
-
-| Item | Notes |
+| Item | How it is |
 |---|---|
-| Spikes first | does raw HID open and answer `_IDENT`; do app switches come through, Store apps included; does the board view work in WebView2; can the bootloader drive be found by USB serial |
-| The keys themselves | 33 of the template's 81 named keycodes use Cmd. Each needs a Windows value ("Back" is Cmd+[ on macOS, Alt+Left on Windows) |
+| Raw HID | the same `hidapi` as on macOS. Whether it answers `_IDENT` is the first thing to check |
+| App in front | `SetWinEventHook`, then the program's file. A Store app's own window comes a moment later than the frame it's in |
+| The keys themselves | `crates/model/src/shortcuts.rs` has what the template's Mac shortcuts are on Windows. It counts only for a keycode that's as the template has it, and the setup's own value for Windows comes first |
+| Keycodes with no value there | `REC_` thirds and sixths, as Windows can't do those by itself, and `KC_CHROMEWIN`, `INPUT_CHG`, `SHEET_LEFT`, `SHEET_RIGHT`, `HOME_D` and `HOME_K`, which do what they do on macOS. The app can't set a value per OS yet |
 | `ALT_TAB`, `SFT_ALT_TAB`, `SUP_ALT_TAB` | they hold Cmd in `keymap.c`, so they need a small firmware release |
-| The service | a normal background program started at sign-in, not a "Windows Service": those run in an isolated session and can't see which app is in front |
-| App in front | `SetWinEventHook` with `EVENT_SYSTEM_FOREGROUND`, then `GetWindowThreadProcessId` and `QueryFullProcessImageNameW` (suggested, untested) |
-| Browser site | an extension using native messaging, as AppleScript doesn't exist there |
+| The service | a normal background program started at sign-in, from the user's `Run` key in the registry, not a "Windows Service": those run in an isolated session and can't see which app is in front. `arc-service --keep` starts it again if it ends by itself |
 | Folders | data in `%APPDATA%\arc-host`, logs in `%LOCALAPPDATA%\arc-host\logs` |
+| Flashing | the bootloader's drive is found by its USB serial, as on macOS. Building needs Git Bash and the firmware's own tools. Untried |
+| Browser site | later: an extension using native messaging, as AppleScript doesn't exist there. The page leaves it out |
 | Meeting keys, bare boards | later: Meet through the extension; a bare half probably needs a USB driver installed by hand |
-| Installer and signing | whether an individual in Canada can get Microsoft's signing service now is unclear, and new apps show a SmartScreen warning at first either way |
+| Updates, installer and signing | later. Whether an individual in Canada can get Microsoft's signing service now is unclear, and new apps show a SmartScreen warning at first either way |
 
 ## The contract
 

@@ -3,8 +3,8 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, CString, c_char, c_void};
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
 use std::ptr::null;
@@ -12,14 +12,12 @@ use std::ptr::null;
 use engine::drives::{Drive, Drives, Found};
 use objc2::rc::Retained;
 use objc2_foundation::{NSNumber, NSObject, NSString};
+#[cfg(test)]
 use wire::ident::Product;
 
-/// tinyuf2's has a few MB, and the RP2040's 128 MB.
-const BIGGEST: u64 = 256 << 20;
+use crate::uf2::{BIGGEST, INFO, product, put};
+
 const FILE_SYSTEM: &CStr = c"msdos";
-/// Every UF2 bootloader has it.
-const INFO: &str = "INFO_UF2.TXT";
-const PIECE: usize = 64 << 10;
 /// What the RP2040's bootloader is on USB. It's in the chip, so it's the same on every one.
 const RP2040: [(&str, u32); 2] = [("idVendor", 0x2e8a), ("idProduct", 3)];
 
@@ -123,11 +121,6 @@ fn small_drives() -> Vec<(PathBuf, CString)> {
     small.collect()
 }
 
-/// What the bootloader says of itself in a file on its drive.
-fn product(info: &str) -> Product {
-    if info.contains("RPI-RP2") { Product::Pedals } else { Product::Keyboard }
-}
-
 #[derive(Default)]
 pub struct Bootloaders;
 
@@ -152,16 +145,7 @@ impl Drives for Bootloaders {
     }
 
     fn put(&self, drive: &Drive, file: &[u8]) -> Result<(), (usize, String)> {
-        let mut done = 0;
-        let mut put = || -> io::Result<()> {
-            let mut out = File::create(drive.path.join("NEW.UF2"))?;
-            for piece in file.chunks(PIECE) {
-                out.write_all(piece)?;
-                done += piece.len();
-            }
-            out.sync_all()
-        };
-        put().map_err(|why| (done, why.to_string()))
+        put(&drive.path, file)
     }
 
     fn has_pedal(&self) -> bool {
@@ -193,11 +177,5 @@ mod tests {
         }
         assert!(Device::of_disk(c"disk0").is_some_and(|disk| disk.port().is_none()), "the computer's own isn't on USB");
         assert!(Device::of_disk(c"no-such-disk").is_none());
-    }
-
-    #[test]
-    fn which_board_it_is() {
-        assert_eq!(product("UF2 Bootloader v3.0\r\nModel: Raspberry Pi RP2\r\nBoard-ID: RPI-RP2\r\n"), Product::Pedals);
-        assert_eq!(product("TinyUF2 Bootloader 0.8.0\r\nBoard-ID: STM32F407-ArcBoard\r\n"), Product::Keyboard);
     }
 }

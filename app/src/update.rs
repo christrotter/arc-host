@@ -50,6 +50,9 @@ fn newest(releases: &Value, own: &str, processor: &str) -> Option<Newer> {
 
 /// Looks for a newer app.
 pub fn look() -> Result<Option<Newer>, String> {
+    if !os::update::HAS_UPDATES {
+        return Err("there are no updates for this computer's system yet".into());
+    }
     let repo = env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com/");
     let address = env::var(ELSEWHERE).unwrap_or(format!("https://api.github.com/repos/{repo}/releases?per_page=20"));
     let failed = |why| format!("couldn't look for updates: {why}");

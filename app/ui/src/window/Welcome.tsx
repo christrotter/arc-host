@@ -25,7 +25,7 @@ export function Welcome({ onDone }: { onDone(): void }) {
           </ul>
         </Block>
       )}
-      {isHere && (
+      {isHere && status?.allowed.site !== 'not here' && (
         <>
           <p className="note">You don’t need the rest for typing or for apps’ layers. It’s on the Settings page too.</p>
           <Allowances />

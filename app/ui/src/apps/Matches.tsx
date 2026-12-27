@@ -36,7 +36,7 @@ function Item({ match, onRemove }: { match: Match; onRemove(): void }) {
   return (
     <li>
       <Picture match={match} />
-      <span className="words" title={match.bundleId}>{title}</span>
+      <span className="words" title={match.bundleId ?? match.exe}>{title}</span>
       <Button look="plain" isSmall onClick={onRemove}>Remove</Button>
     </li>
   );

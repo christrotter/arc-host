@@ -1,34 +1,53 @@
 //! What the service and the app need from the OS. Everything that's different on another OS is in this crate and nowhere
-//! else. Each OS has a module with the same functions, and only macOS's is written.
+//! else. Each OS has a module with the same functions. macOS's and Windows's are written.
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(unix)]
 mod socket;
+mod uf2;
 mod usb;
+#[cfg(windows)]
+mod windows;
 
 use std::path::PathBuf;
 
 #[cfg(target_os = "macos")]
 use macos as this;
-pub use socket::{Connection, Listener, SOCKET};
+#[cfg(unix)]
+pub use socket::{Connection, Listener};
 pub use this::{
-    BROWSER, Bootloaders, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, computer_name,
-    end_group, folders, in_shell, installed, is_running, keep_frame, login, open_address, pick_app, pick_file,
-    pick_folder, reveal, running_apps, show_privacy, site, start_screensaver, time, update, watch_front,
+    BROWSER, Bootloaders, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, ask_to_stop,
+    computer_name, end_group, folders, in_shell, installed, is_first, is_running, keep_frame, login, open_address,
+    pick_app, pick_file, pick_folder, python, reveal, running_apps, show_privacy, site, start_screensaver, time,
+    update, watch_front, when_opened_again,
 };
 pub use usb::Hid;
+#[cfg(windows)]
+use windows as this;
+#[cfg(windows)]
+pub use windows::socket::{Connection, Listener};
+
+/// The service's socket, in its data folder.
+pub const SOCKET: &str = "service.sock";
 
 /// The app in front.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct App {
+    /// what macOS knows it by
     pub bundle_id: Option<String>,
+    /// its program's file name, which is what Windows has
+    pub exe: Option<String>,
     pub name: Option<String>,
 }
 
 /// An app on this computer, as people know it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Known {
-    pub bundle_id: String,
+    /// what macOS knows it by
+    pub bundle_id: Option<String>,
+    /// its program's file name, which is what Windows has
+    pub exe: Option<String>,
     pub name: String,
     /// a PNG
     pub picture: Option<Vec<u8>>,
@@ -51,6 +70,8 @@ pub enum Allowed {
     NotAsked,
     /// the other app isn't running, and the OS only says it while it is
     NotRunning,
+    /// this program can't do it on this OS
+    NotHere,
 }
 
 /// Where the program's own files go. Each is made when something's first written to it.
@@ -74,6 +95,7 @@ pub enum Login {
 }
 
 /// The site that an address is on: its host, without anything around it.
+#[cfg_attr(windows, allow(dead_code))]
 fn site_of(address: &str) -> Option<String> {
     let (_, rest) = address.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;

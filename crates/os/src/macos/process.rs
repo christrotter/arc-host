@@ -31,6 +31,12 @@ impl Stop {
     }
 }
 
+/// Asks one of our programs to stop. It's false if it can't be asked.
+pub fn ask_to_stop(process: u32) -> bool {
+    // SAFETY: it only sends the signal
+    unsafe { libc::kill(process as libc::pid_t, libc::SIGTERM) == 0 }
+}
+
 /// The local time.
 pub fn time() -> Time {
     let mut out = MaybeUninit::zeroed();
@@ -51,6 +57,14 @@ pub fn time() -> Time {
         second: now.tm_sec as u8,
     }
 }
+
+/// Whether this is the only one of the app that runs. macOS doesn't start a second one.
+pub fn is_first() -> bool {
+    true
+}
+
+/// Tells when the user has opened the app while it runs. macOS tells the app itself.
+pub fn when_opened_again(_: impl Fn() + Send + 'static) {}
 
 /// Whether a program with this file name runs.
 pub fn is_running(program: &str) -> bool {

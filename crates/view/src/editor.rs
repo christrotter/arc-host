@@ -793,7 +793,7 @@ impl View<'_> {
             Place::Setting(_, field) => all_said(&self.stack, &layer_shapes(*field), value),
             Place::When(_) => said(&self.stack, &Input::Matches, &value["match"]),
             Place::Layer(_) => "an app layer".into(),
-            Place::Keycode(_) => crate::keycodes::said(self.stack.look, value),
+            Place::Keycode(name) => crate::keycodes::said(self.stack.look, name, value),
             Place::Keyboard(field) => all_said(&self.stack, &settings::shapes(*field, value), value),
             Place::Template => device::template_title(&value["id"], &value["version"]),
             Place::Animation(_) | Place::File(_) => value.to_string(),

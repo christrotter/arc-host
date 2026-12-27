@@ -1,8 +1,12 @@
-//! `arc-service`, which macOS starts at login and again if it fails.
+//! `arc-service`, which the OS starts at login. macOS starts it again if it fails, and `--keep` does that elsewhere.
+
+// or a black window comes with it
+#![windows_subsystem = "windows"]
 
 use std::path::Path;
-use std::process::{ExitCode, exit};
+use std::process::{Command, ExitCode, exit};
 use std::sync::Arc;
+use std::time::Duration;
 use std::{env, fs, panic, thread};
 
 use engine::Timing;
@@ -11,9 +15,10 @@ use service::{Config, Service, ThisComputer, log_failure, old_host};
 
 const HELP: &str = "arc-service [--only SERIAL]...
 
-The background program for the arcboard keyboard and the arcpedals. macOS starts it, and `arc` talks to it.
+The background program for the arcboard keyboard and the arcpedals. The computer starts it, and `arc` talks to it.
 
   --only SERIAL  use only the board with this USB serial, even while the old app has the others
+  --keep         start it again whenever it fails, for an OS that doesn't do that
   --version      say which version this is";
 
 /// The serials of the only boards to use, if it's told any.
@@ -26,6 +31,22 @@ fn only() -> Result<Option<Vec<String>>, String> {
         }
     }
     Ok((!serials.is_empty()).then_some(serials))
+}
+
+/// Runs the service, and runs it again for as long as it ends with a failure.
+fn keep() -> ExitCode {
+    /// Between two starts, so one that always fails doesn't keep the computer busy.
+    const PAUSE: Duration = Duration::from_secs(5);
+    let rest: Vec<_> = env::args_os().skip(1).filter(|argument| argument != "--keep").collect();
+    loop {
+        let ended = env::current_exe().and_then(|own| Command::new(own).args(&rest).status());
+        match ended {
+            Ok(how) if how.success() => return ExitCode::SUCCESS,
+            // it isn't used rightly, and won't be the next time
+            Ok(how) if how.code() == Some(2) => return ExitCode::from(2),
+            _ => thread::sleep(PAUSE),
+        }
+    }
 }
 
 /// Whether the old app leaves these boards to us.
@@ -44,6 +65,9 @@ fn are_free(serials: &[String], old_host: &Path) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    if env::args().any(|argument| argument == "--keep") {
+        return keep();
+    }
     // before there's any other thread
     let stop = os::Stop::catch();
     if let Some(argument) =
@@ -60,7 +84,7 @@ fn main() -> ExitCode {
         }
     };
     let Folders { data, logs, old_host } = os::folders();
-    // a part that fails takes all of it down, and macOS starts it again
+    // a part that fails takes all of it down, and it's started again
     let for_failures = logs.clone();
     panic::set_hook(Box::new(move |failure| {
         eprintln!("{failure}");

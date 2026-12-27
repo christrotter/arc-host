@@ -33,7 +33,7 @@ impl<'a> Lookup<'a> {
         let (behaviours, mut problems) = behaviours(&setup.keycodes, os);
         let mut text: HashMap<&str, String> = names.defines.iter().map(|(n, e)| (n.as_str(), e.clone())).collect();
         for (name, named) in &setup.keycodes {
-            match named.does_on(os).expression() {
+            match named.does_on(name, os).expression() {
                 Ok(Some(expression)) => _ = text.insert(name, expression),
                 Ok(None) => {}
                 Err(why) => problems.push(Problem::new(Place::Keycode(name.clone()), why)),

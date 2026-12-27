@@ -172,13 +172,14 @@ mod tests {
             settings.json(),
             json!({"folder": null, "firmware": null, "meetingKeys": true, "logFiles": 10, "logMegabytes": 5, "debug": "off", "app": {}})
         );
+        let some = std::env::temp_dir().join("some/where");
         let change = |changes: Value| settings.change(changes.as_object().unwrap());
-        change(json!({"folder": "/some/where", "meetingKeys": false, "app": {"theme": "8-bit"}})).unwrap();
+        change(json!({"folder": some, "meetingKeys": false, "app": {"theme": "8-bit"}})).unwrap();
         change(json!({"logFiles": 2, "logMegabytes": 8, "debug": "keyboard"})).unwrap();
         for wrong in [
             json!({"folder": "some/where"}),
             json!({"meetingKeys": 1}),
-            json!({"firmware": "/some/where"}),
+            json!({"firmware": some}),
             json!({"app": 1}),
             json!({"logFiles": 1}),
             json!({"logMegabytes": 9}),
@@ -188,7 +189,7 @@ mod tests {
             change(wrong).unwrap_err();
         }
         let again = Settings::open(path.clone());
-        let kept = json!({"folder": "/some/where", "firmware": null, "meetingKeys": false, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard", "app": {"theme": "8-bit"}});
+        let kept = json!({"folder": some, "firmware": null, "meetingKeys": false, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard", "app": {"theme": "8-bit"}});
         assert_eq!(again.json(), kept);
         assert_eq!(lock(&again.all)["later"], json!([1]));
         fs::remove_file(path).unwrap();

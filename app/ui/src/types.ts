@@ -43,11 +43,11 @@ export interface Health {
   why: string | null;
 }
 
-/** Whether macOS lets the service do something. */
 /** Whose every step is logged too. */
 export type Debug = 'off' | 'service' | 'keyboard' | 'all';
 
-export type Allowed = 'yes' | 'no' | 'not asked' | 'not running';
+/** Whether the computer lets the service do something. `not here` if Arc Host can't do it on this OS. */
+export type Allowed = 'yes' | 'no' | 'not asked' | 'not running' | 'not here';
 
 /** A setup from before. */
 export interface Backup {
@@ -59,6 +59,7 @@ export interface Backup {
 
 export interface Front {
   bundleId: string | null;
+  exe: string | null;
   name: string | null;
   site: string | null;
 }
@@ -155,6 +156,8 @@ export interface Status {
 /** What an app layer is for, as the setup has it. */
 export interface Match {
   bundleId?: string;
+  /** its program's file, on Windows */
+  exe?: string;
   name?: string;
   /** a site */
   domain?: string;
@@ -371,7 +374,10 @@ export type Edit = { do: string } & Record<string, Value>;
 
 /** An app on this computer. */
 export interface App {
-  bundleId: string;
+  /** on macOS */
+  bundleId: string | null;
+  /** its program's file, on Windows */
+  exe: string | null;
   name: string;
   /** a picture as an address, if it has one */
   icon: string | null;

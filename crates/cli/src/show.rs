@@ -101,7 +101,8 @@ pub fn boards(status: &Value) -> String {
 
 pub fn status(status: &Value) -> String {
     let front = &status["front"];
-    let app = [&front["name"], &front["bundleId"]].into_iter().find_map(Value::as_str).unwrap_or("nothing");
+    let app =
+        [&front["name"], &front["bundleId"], &front["exe"]].into_iter().find_map(Value::as_str).unwrap_or("nothing");
     let site = front["site"].as_str().map_or(String::new(), |site| format!(", {site}"));
     let meeting = &status["meeting"];
     let in_meeting = |app: &str| format!("{app}, mic {}, camera {}", text(&meeting["mic"]), text(&meeting["camera"]));

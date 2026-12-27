@@ -2,6 +2,7 @@
 
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { isCommand } from '../computer.ts';
 import { useHere, useStore } from '../context.ts';
 import { Button, Text, names } from '../controls.tsx';
 import type { Log } from '../shell.ts';
@@ -174,7 +175,7 @@ function LogPage({ name, filter, onFilter }: LogPageProps) {
   }, [typed]);
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'g' || !event.metaKey || found.length === 0) return;
+      if (event.key.toLowerCase() !== 'g' || !isCommand(event) || found.length === 0) return;
       step(event.shiftKey ? 1 : -1);
       event.preventDefault();
     };

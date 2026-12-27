@@ -354,7 +354,7 @@ fn what_the_app_notes_is_in_the_log() {
 fn the_apps_that_were_in_front() {
     let (bench, _) = bench();
     let machine = Machine::new(&bench);
-    let app = |name: &str| App { bundle_id: Some(format!("com.example.{name}")), name: Some(name.into()) };
+    let app = |name: &str| App { bundle_id: Some(format!("com.example.{name}")), exe: None, name: Some(name.into()) };
     let front = |name: &str| {
         machine.service.as_ref().unwrap().front(app(name), Instant::now());
         wait_until("it's in front", || machine.status()["front"]["name"] == name);

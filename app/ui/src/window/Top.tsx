@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 
+import { isMac } from '../computer.ts';
 import { useHere, useStore } from '../context.ts';
 import { Button, Segments, names } from '../controls.tsx';
 import { type TabName, hasSeveral, keyOf } from '../store.ts';
 import { stateOf, useOf } from './conditions.ts';
 
-/** The window's pages: ⌘1 is the first. */
+/** The window's pages: ⌘1 or Ctrl+1 is the first. */
 export const TABS: { value: TabName; title: string }[] = [
   { value: 'keyboard', title: 'Keyboard' },
   { value: 'keycodes', title: 'Keycodes' },
@@ -28,7 +29,7 @@ export function Top() {
   const tray = inUse ? stateOf(inUse, state) : now;
   useEffect(() => void shell.state(tray.words, tray.kind), [shell, tray.words, tray.kind]);
   return (
-    <header className="top" data-tauri-drag-region>
+    <header className={names({ top: true, inset: isMac })} data-tauri-drag-region>
       <span className="grow" data-tauri-drag-region>
         <span className="name" data-tauri-drag-region>Arc Host</span>
         <Button look="plain" className={names({ state: true, [kind]: kind })} title={`${words}. A click shows its page`} onClick={() => store.showDevice(null)}>

@@ -172,7 +172,7 @@ impl Machine {
             data: folder.join("data"),
             logs: folder.join("logs"),
             meeting_helper: folder.join("no-helper"),
-            dfu_util: Some(folder.join("firmware/dfu-util")),
+            dfu_util: Some(sim::firmware_folder::dfu_util(&folder.join("firmware"))),
             only: None,
             timing: Timing::faster(FAST),
             faster: FAST,
@@ -223,7 +223,7 @@ impl Machine {
 
     /// Something else comes to be in front.
     fn front(&self, bundle_id: &str) {
-        let app = App { bundle_id: Some(bundle_id.into()), name: None };
+        let app = App { bundle_id: Some(bundle_id.into()), exe: None, name: None };
         self.service.as_ref().unwrap().front(app, Instant::now());
     }
 

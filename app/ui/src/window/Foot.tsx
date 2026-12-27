@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
+import { shortcut } from '../computer.ts';
 import { useHere, useStore } from '../context.ts';
 import { Button, Popover, names } from '../controls.tsx';
 import { hasSeveral, keyOf } from '../store.ts';
@@ -45,14 +46,14 @@ export function Foot() {
         {isSaving ? <progress value={progress} aria-label="Saving" /> : (notice?.text ?? (page && trouble))}
         {!isSaving && notice && <Button look="plain" isSmall onClick={store.dismiss}>Dismiss</Button>}
       </span>
-      <Button look="plain" disabled={!canUndo} title="⌘Z" onClick={store.undo}>Undo</Button>
-      <Button look="plain" disabled={!canRedo} title="⇧⌘Z" onClick={store.redo}>Redo</Button>
+      <Button look="plain" disabled={!canUndo} title={shortcut('Z')} onClick={store.undo}>Undo</Button>
+      <Button look="plain" disabled={!canRedo} title={shortcut('Z', true)} onClick={store.redo}>Redo</Button>
       <Button disabled={edits.length === 0} title="Takes back all that isn’t saved. Undo brings it back" onClick={store.discard}>
         Discard
       </Button>
       <Button
         look="main-one" disabled={edits.length === 0 || isSaving || !!why} onClick={store.save}
-        title={why ?? (restarts ? '⌘S. The keyboard can’t type for a few seconds then' : '⌘S')}
+        title={why ?? (restarts ? `${shortcut('S')}. The keyboard can’t type for a few seconds then` : shortcut('S'))}
       >
         {isSaving ? 'Saving…' : restarts ? `Save and restart ${which ?? 'it'}` : `Save to ${which ?? 'the keyboard'}`}
       </Button>

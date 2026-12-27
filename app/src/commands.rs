@@ -22,15 +22,16 @@ use crate::{TITLE, end, is_ready, logs, menu_bar, service, update, window};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shown {
-    bundle_id: String,
+    bundle_id: Option<String>,
+    exe: Option<String>,
     name: String,
     /// its picture, as an address with all of it inside
     icon: Option<String>,
 }
 
-fn shown(Known { bundle_id, name, picture }: Known) -> Shown {
+fn shown(Known { bundle_id, exe, name, picture }: Known) -> Shown {
     let icon = picture.map(|png| format!("data:image/png;base64,{}", BASE64_STANDARD.encode(png)));
-    Shown { bundle_id, name, icon }
+    Shown { bundle_id, exe, name, icon }
 }
 
 /// Does something that can take a while, away from the threads that the window needs.
@@ -54,8 +55,12 @@ pub async fn apps() -> Result<Vec<Shown>, String> {
 }
 
 #[tauri::command]
-pub async fn app(bundle_id: Option<String>, name: Option<String>) -> Result<Option<Shown>, String> {
-    let find = move || match (bundle_id, name) {
+pub async fn app(
+    bundle_id: Option<String>,
+    exe: Option<String>,
+    name: Option<String>,
+) -> Result<Option<Shown>, String> {
+    let find = move || match (bundle_id.or(exe), name) {
         (Some(id), _) => os::app_with_id(&id),
         (_, Some(name)) => os::app_with_name(&name),
         _ => None,

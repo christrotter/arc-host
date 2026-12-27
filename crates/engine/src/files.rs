@@ -80,7 +80,11 @@ impl<'a> Files<'a> {
         let until = Instant::now() + self.timing.file_answer;
         while Instant::now() < until {
             self.line.works();
-            sleep(self.next.get().saturating_duration_since(Instant::now()));
+            // even a sleep of nothing gives other programs a turn, and on a busy Windows that's 16 ms
+            if let Some(early) = self.next.get().checked_duration_since(Instant::now()).filter(|early| !early.is_zero())
+            {
+                sleep(early);
+            }
             self.next.set(Instant::now() + self.timing.file_pace);
             let is_answer = move |reply: &Packet| (reply[2..5] == packet[2..5]).then_some(*reply);
             match self.line.ask(&[packet], self.timing.answer, is_answer)? {

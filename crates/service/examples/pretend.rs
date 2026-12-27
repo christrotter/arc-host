@@ -53,7 +53,7 @@ fn main() {
         data: folder.join("data"),
         logs: folder.join("logs"),
         meeting_helper: folder.join("arc-meeting"),
-        dfu_util: Some(folder.join("firmware/dfu-util")),
+        dfu_util: Some(firmware_folder::dfu_util(&firmware)),
         // it isn't about the boards that the old host has
         only: Some(Vec::from([
             bench.keyboard(keyboard, |keyboard| keyboard.serial()),

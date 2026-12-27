@@ -1,6 +1,6 @@
 // The page's way to the window that it's in, and through that to the service and the computer.
 
-import type { App } from './types.ts';
+import type { App, Match } from './types.ts';
 
 interface Tauri {
   core: { invoke(command: string, more?: Record<string, unknown>): Promise<unknown> };
@@ -49,8 +49,8 @@ export interface Shell {
   listen(heard: (heard: Heard) => void): Promise<void>;
   /** The apps that run and have windows. */
   apps(): Promise<App[]>;
-  /** An app that's on this computer, by its bundle id or its name. */
-  app(of: { bundleId?: string; name?: string }): Promise<App | null>;
+  /** An app that's on this computer, by its bundle id, its program's file or its name. */
+  app(of: Match): Promise<App | null>;
   /** Lets the user click on an app's window. Null if they don't. */
   point(): Promise<App | null>;
   /** Lets the user pick a folder. Null if they don't. `what` says what it's for. */
@@ -107,7 +107,7 @@ export function tauriShell(): Shell {
       await call('listen');
     },
     apps: () => call('apps'),
-    app: (of) => call('app', of),
+    app: (of) => call('app', { ...of }),
     point: () => call('point'),
     folder: (what) => call('folder', { what }),
     openFirmware: () => call<{ id: string } | null>('open_firmware').catch(failed),

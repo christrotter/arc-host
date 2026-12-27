@@ -12,11 +12,11 @@ use std::time::Duration;
 use std::{panic, thread};
 
 use serde_json::json;
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{
-    ActivationPolicy, App, AppHandle, Emitter, LogicalPosition, Manager, RunEvent, TitleBarStyle, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
-};
+#[cfg(target_os = "macos")]
+use tauri::{ActivationPolicy, LogicalPosition, RunEvent, TitleBarStyle};
+use tauri::{App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 
 /// The window's name, here and in `capabilities/`.
 const MAIN: &str = "main";
@@ -52,7 +52,11 @@ pub fn show(app: &AppHandle) {
         // it can still tell what's in front, as this isn't yet
         _ = app.emit("heard", json!({"event": "opened"}));
     }
-    _ = app.show();
+    #[cfg(target_os = "macos")]
+    {
+        _ = app.show();
+    }
+    _ = window.unminimize();
     _ = window.show();
     _ = window.set_focus();
     // its keys go to the page
@@ -62,7 +66,10 @@ pub fn show(app: &AppHandle) {
 /// Hides the window. What was in front before it is there again.
 fn hide(app: &AppHandle) {
     _ = window(app).map(|window| window.hide());
-    _ = app.hide();
+    #[cfg(target_os = "macos")]
+    {
+        _ = app.hide();
+    }
 }
 
 /// Ends the app. The window is gone at once.
@@ -93,6 +100,7 @@ fn is_ready(app: &AppHandle) {
 }
 
 /// No menu is seen, as the app has only an icon in the menu bar. It's what ⌘C, ⌘Z, ⌘W and the like go by.
+#[cfg(target_os = "macos")]
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let quit = MenuItemBuilder::with_id("quit", "Quit").accelerator("Cmd+Q").build(app)?;
     let own = SubmenuBuilder::new(app, TITLE).hide().separator().item(&quit).build()?;
@@ -103,6 +111,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
 fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
     let handle = app.handle().clone();
+    // a window on Windows would have it at its top, and the page has those keys there anyway
+    #[cfg(target_os = "macos")]
     app.set_menu(menu(&handle)?)?;
     // the icon's menu too
     app.on_menu_event(|app, event| match event.id().as_ref() {
@@ -123,17 +133,13 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
         }
     }));
     menu_bar::add(&handle)?;
-    let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+    let window = WebviewWindowBuilder::new(&handle, MAIN, WebviewUrl::default())
         .title(TITLE)
         .inner_size(1080.0, 760.0)
         .min_inner_size(860.0, 520.0)
-        // the page draws the bar, and leaves room for the window's own buttons
-        .title_bar_style(TitleBarStyle::Overlay)
-        .hidden_title(true)
-        .traffic_light_position(LogicalPosition::new(16.0, 24.0))
         .visible(false)
-        .focused(is_shown)
-        .build()?;
+        .focused(is_shown);
+    let window = with_bar(window).build()?;
     window.on_window_event({
         let app = handle.clone();
         move |event| {
@@ -162,6 +168,20 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The bar that the page draws is the window's own on macOS, and leaves room for its buttons. Windows has its own above it.
+#[cfg(target_os = "macos")]
+fn with_bar<'a>(window: WebviewWindowBuilder<'a, Wry, AppHandle>) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    window
+        .title_bar_style(TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(LogicalPosition::new(16.0, 24.0))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn with_bar<'a>(window: WebviewWindowBuilder<'a, Wry, AppHandle>) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    window
+}
+
 /// The app, with its window shown once there's something in it, or only the icon.
 pub fn build(is_shown: bool) -> tauri::Result<App> {
     let before = panic::take_hook();
@@ -169,9 +189,11 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
         before(failure);
         service::note(failure.to_string());
     }));
-    let mut app = tauri::Builder::default()
-        // with only the icon, what the user is doing stays in front
-        .activate_ignoring_other_apps(is_shown)
+    let builder = tauri::Builder::default();
+    // with only the icon, what the user is doing stays in front
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(is_shown);
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             commands::ask,
             commands::listen,
@@ -202,11 +224,19 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
         .setup(move |app| Ok(set_up(app, is_shown)?))
         .build(tauri::generate_context!())?;
     // before it runs, or it's in the Dock for a moment
-    app.set_activation_policy(ActivationPolicy::Accessory);
+    #[cfg(target_os = "macos")]
+    let app = {
+        let mut app = app;
+        app.set_activation_policy(ActivationPolicy::Accessory);
+        app
+    };
     Ok(app)
 }
 
 pub fn run(is_shown: bool) {
+    if !os::is_first() {
+        return;
+    }
     let app = match build(is_shown) {
         Ok(app) => app,
         Err(why) => {
@@ -219,10 +249,15 @@ pub fn run(is_shown: bool) {
         os::update::build();
         os::login::keep_icon();
     });
-    app.run(|app, event| {
-        // it was opened again, while it runs already
-        if let RunEvent::Reopen { .. } = event {
-            show(app);
+    // it was opened again, while it runs already
+    os::when_opened_again({
+        let app = app.handle().clone();
+        move || show(&app)
+    });
+    app.run(|_app, _event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = _event {
+            show(_app);
         }
     });
 }

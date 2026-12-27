@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::shortcuts::on_windows;
 use crate::{Keycode, Led, Place, Problem};
 
 /// A keycode under a name of its own, for any key on any layer to use.
@@ -200,8 +201,11 @@ fn mask(mods: &[Mod]) -> Result<String, String> {
 }
 
 impl NamedKeycode {
-    pub fn does_on(&self, os: Os) -> &Does {
-        self.on.get(&os).unwrap_or(&self.does)
+    /// What it does on an OS: what the setup has for that one, or else what a shortcut of the template's is there. `name`
+    /// is its own.
+    pub fn does_on(&self, name: &str, os: Os) -> &Does {
+        let templates = || (os == Os::Windows).then(|| on_windows(name, &self.does)).flatten();
+        self.on.get(&os).or_else(templates).unwrap_or(&self.does)
     }
 
     /// Every keycode that's in it, on any OS.
@@ -270,7 +274,7 @@ impl Does {
 
     /// The bytes a behaviour's steps take on the keyboard, or what's wrong with it. A tap / hold can't be inside another
     /// or in a macro, as the keyboard runs one at a time.
-    fn check(&self, is_tap_hold: impl Fn(&Keycode) -> bool) -> Result<usize, String> {
+    pub(crate) fn check(&self, is_tap_hold: impl Fn(&Keycode) -> bool) -> Result<usize, String> {
         let no_nesting = |what: &str, keycode: &Keycode| match is_tap_hold(keycode) {
             true => {
                 Err(format!("its {what} is {}, and a tap / hold can't be inside another keycode", keycode.0.trim()))
@@ -320,10 +324,11 @@ fn text_bytes(text: &str) -> Result<usize, String> {
 /// The keycodes the keyboard runs, in the order it numbers them: by name, without the ones that are wrong or don't fit.
 pub fn behaviours(keycodes: &BTreeMap<String, NamedKeycode>, os: Os) -> (Vec<(&str, &Does)>, Vec<Problem>) {
     let (mut good, mut problems, mut bytes) = (Vec::new(), Vec::new(), 0);
-    let is_tap_hold =
-        |k: &Keycode| keycodes.get(k.0.trim()).is_some_and(|named| matches!(named.does_on(os), Does::TapHold(_)));
+    let is_tap_hold = |k: &Keycode| {
+        keycodes.get(k.0.trim()).is_some_and(|named| matches!(named.does_on(k.0.trim(), os), Does::TapHold(_)))
+    };
     for (name, named) in keycodes {
-        let does = named.does_on(os);
+        let does = named.does_on(name, os);
         if !does.is_behaviour() {
             continue;
         }
@@ -423,7 +428,7 @@ mod tests {
         let mut all = named([("BACK", Does::Combo { mods: vec![Mod::Cmd], key: kc("KC_LBRC") })]);
         let back = all.get_mut("BACK").unwrap();
         back.on.insert(Os::Windows, Does::Combo { mods: vec![Mod::Option], key: kc("KC_LEFT") });
-        let on = |os| all["BACK"].does_on(os).expression().unwrap().unwrap();
+        let on = |os| all["BACK"].does_on("BACK", os).expression().unwrap().unwrap();
         assert_eq!([Os::MacOs, Os::Windows, Os::Linux].map(on), ["LGUI(KC_LBRC)", "LALT(KC_LEFT)", "LGUI(KC_LBRC)"]);
     }
 }

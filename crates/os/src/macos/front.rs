@@ -20,7 +20,7 @@ unsafe extern "C" {
 
 fn app(app: &NSRunningApplication) -> App {
     let text = |text: Option<objc2::rc::Retained<objc2_foundation::NSString>>| text.map(|text| text.to_string());
-    App { bundle_id: text(app.bundleIdentifier()), name: text(app.localizedName()) }
+    App { bundle_id: text(app.bundleIdentifier()), exe: None, name: text(app.localizedName()) }
 }
 
 /// Says which app is in front, then each one that comes there, and when. It has to run on the main thread and never ends.

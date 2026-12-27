@@ -57,7 +57,8 @@ impl Timing {
             first_clock: real.first_clock / by,
             answer: real.answer / for_answers,
             file_answer: real.file_answer / by.div_ceil(20),
-            file_pace: real.file_pace / by,
+            // it would be 40 µs, and a busy Windows makes that 16 ms, for each of a file's hundreds of pieces
+            file_pace: Duration::ZERO,
             push_answer: real.push_answer / for_answers,
             first_push_answer: real.first_push_answer / for_answers,
             check: real.check / by,

@@ -165,7 +165,9 @@ impl Parts {
     /// They're what the user has set just now, or before.
     fn use_settings(&self) {
         self.log.limit(self.settings.logs());
-        self.meetings.set(self.settings.has_meeting_keys());
+        // there's no helper on an OS where it couldn't do anything
+        let may_be = self.computer.allows(May::Control) != Allowed::NotHere;
+        self.meetings.set(may_be && self.settings.has_meeting_keys());
         self.engine.boards().into_iter().filter_map(|board| board.id).for_each(|board| self.copies.tell(board));
         self.tell("settings", json!({"settings": self.settings.json()}));
     }

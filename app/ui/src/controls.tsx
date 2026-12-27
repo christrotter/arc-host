@@ -4,6 +4,8 @@ import {
   type ComponentProps, type InputHTMLAttributes, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState,
 } from 'react';
 
+import { isMac } from './computer.ts';
+
 export const names = (all: Record<string, unknown>) => Object.keys(all).filter((name) => all[name]).join(' ');
 
 interface ButtonProps extends ComponentProps<'button'> {
@@ -110,7 +112,7 @@ interface LinesProps extends Omit<ComponentProps<'textarea'>, 'value' | 'onChang
   onType(text: string): void;
 }
 
-/** The same for a text with lines. Tab goes on to what's after it, and ⌥Tab is a tab. */
+/** The same for a text with lines. Tab goes on to what's after it, and ⌥Tab is a tab, or Ctrl+Tab where Alt+Tab is the computer's. */
 export function Lines({ value, onType, ...more }: LinesProps) {
   const [typed, setTyped] = useState<string | null>(null);
   const text = typed ?? value;
@@ -121,10 +123,10 @@ export function Lines({ value, onType, ...more }: LinesProps) {
   return (
     <textarea
       {...more} className="field-text" value={text} rows={Math.max(3, Math.min(10, text.split('\n').length + 1))}
-      spellCheck={false} autoComplete="off" title="⌥⇥ types a tab" onChange={({ target }) => type(target.value)}
+      spellCheck={false} autoComplete="off" title={isMac ? '⌥⇥ types a tab' : 'Ctrl+Tab types a tab'} onChange={({ target }) => type(target.value)}
       onBlur={() => setTyped(null)}
       onKeyDown={(event) => {
-        if (event.key !== 'Tab' || !event.altKey) return;
+        if (event.key !== 'Tab' || !(isMac ? event.altKey : event.ctrlKey)) return;
         event.preventDefault();
         const { selectionStart: start, selectionEnd: end } = event.currentTarget;
         event.currentTarget.setRangeText('\t', start, end, 'end');

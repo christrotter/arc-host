@@ -24,6 +24,7 @@ mod names;
 mod part;
 mod problem;
 mod setup;
+mod shortcuts;
 mod trackball;
 
 pub use animation::*;

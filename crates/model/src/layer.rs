@@ -36,7 +36,10 @@ pub struct App {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Match {
+    /// what macOS knows an app by
     BundleId(String),
+    /// the file name of an app's program on Windows, such as `Code.exe`
+    Exe(String),
     /// the app's name
     Name(String),
     /// the host of the page in front in a browser
@@ -49,6 +52,7 @@ pub enum Match {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Front {
     pub bundle_id: Option<String>,
+    pub exe: Option<String>,
     pub name: Option<String>,
     pub site: Option<String>,
 }
@@ -96,6 +100,7 @@ impl Match {
     fn is_app(&self, front: &Front) -> bool {
         match self {
             Match::BundleId(id) => front.bundle_id.as_ref() == Some(id),
+            Match::Exe(exe) => front.exe.as_ref().is_some_and(|front| front.to_lowercase() == exe.to_lowercase()),
             Match::Name(name) => front.name.as_ref() == Some(name),
             Match::Site(_) | Match::Other(_) => false,
         }

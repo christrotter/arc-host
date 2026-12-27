@@ -231,8 +231,8 @@ pub fn list(view: &View) -> Keycodes {
     let qmks = of_kind(None).filter(|name| !look.board.keycodes.contains_key(*name));
     groups.push(Group { title: QMKS, all: qmks.map(here).collect() });
     let gone = theirs.iter().filter(|(name, theirs)| !ours.contains_key(*name) && theirs.does.kind().is_some());
-    let gone =
-        gone.map(|(name, theirs)| named(name, Words { cap: String::new(), title: words::said_named(look, theirs) }));
+    let gone = gone
+        .map(|(name, theirs)| named(name, Words { cap: String::new(), title: words::said_named(look, name, theirs) }));
     groups.push(Group { title: GONE, all: gone.collect() });
     groups.retain(|group| !group.all.is_empty());
     let new = |(name, kind): &(&'static str, Kind)| New { kind: name, title: about(*kind)[0], words: about(*kind)[2] };
@@ -283,7 +283,7 @@ pub fn editor(view: &View, name: &str) -> Option<Editor> {
     let reset = json!({"do": "reset", "at": place_json(&at)});
     if ours.is_none() && !look.board.keycodes.contains_key(name) && !number.is_some_and(|n| is_qmks(name, n)) {
         // the template's own, that somebody took out
-        let words = Some(words::said_named(look, theirs?));
+        let words = Some(words::said_named(look, name, theirs?));
         return Some(Editor {
             title: name.into(),
             words,
@@ -374,14 +374,14 @@ fn is_qmks(name: &str, number: u16) -> bool {
 }
 
 /// Everything about a keycode in a line, for a change.
-pub fn said(look: &Lookup, value: &Value) -> String {
+pub fn said(look: &Lookup, name: &str, value: &Value) -> String {
     let Ok(named) = read_named_keycode(value) else { return value.to_string() };
     let led = named.led.as_ref().map(|led| match led {
         Led::Colour(colour) => format!("led {}", words::colour(look, colour)),
         Led::Off => format!("led {}", words::OFF),
         Led::Base => format!("led {}", words::BASE),
     });
-    let mut all = vec![words::said_named(look, &NamedKeycode { detail: None, ..named.clone() })];
+    let mut all = vec![words::said_named(look, name, &NamedKeycode { detail: None, ..named.clone() })];
     all.extend(led);
     all.extend(named.detail.map(|detail| format!("called “{detail}”")));
     all.retain(|one| !one.is_empty());

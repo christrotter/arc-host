@@ -6,7 +6,7 @@ import { useHere, useStore } from '../context.ts';
 import { Button, Text, names } from '../controls.tsx';
 import type { App, Front, Match } from '../types.ts';
 import { Picture } from './Picture.tsx';
-import { remember } from './useApps.ts';
+import { matchOf, remember } from './useApps.ts';
 
 export interface Picked {
   match: Match;
@@ -44,11 +44,11 @@ export function AppPicker({ onPick, onCancel }: Props) {
   }, [shell]);
 
   const pick = (app: App) => {
-    if (app.bundleId === status?.browser) {
+    if (app.bundleId && app.bundleId === status?.browser) {
       setBrowser(app);
       setTyped('');
     } else {
-      onPick({ match: { bundleId: app.bundleId }, name: app.name });
+      onPick({ match: matchOf(app), name: app.name });
     }
   };
   const point = async () => {
@@ -66,12 +66,14 @@ export function AppPicker({ onPick, onCancel }: Props) {
   };
 
   const wanted = typed.trim().toLowerCase();
-  const site = siteOf(typed);
+  // nothing would ever turn on a layer for a site there
+  const hasSites = status?.allowed.site !== 'not here';
+  const site = hasSites ? siteOf(typed) : null;
   const sites = [...new Set(recent.flatMap((one) => one.site ?? []))].filter((one) => one.includes(wanted));
   const pickSite = (one: string) => onPick({ match: { domain: one }, name: one });
   // the ones in front lately first, then the rest by name
   const rank = (app: App) => {
-    const at = recent.findIndex((one) => one.bundleId === app.bundleId);
+    const at = recent.findIndex((one) => (app.bundleId ? one.bundleId === app.bundleId : one.exe?.toLowerCase() === app.exe?.toLowerCase()));
     return at < 0 ? recent.length : at;
   };
   const listed = apps
@@ -83,7 +85,7 @@ export function AppPicker({ onPick, onCancel }: Props) {
       <div className="line-up">
         <Text
           value={typed} autoFocus onType={setTyped} aria-label="Search"
-          placeholder={browser ? 'Search, or type a site' : 'Search the apps that run, or type a site'}
+          placeholder={browser ? 'Search, or type a site' : hasSites ? 'Search the apps that run, or type a site' : 'Search the apps that run'}
           onKeyDown={(event) => {
             if (event.key === 'Escape') onCancel();
             else if (event.key === 'Enter' && site) pickSite(site);
@@ -96,15 +98,15 @@ export function AppPicker({ onPick, onCancel }: Props) {
       </div>
       <div className="choices">
         {browser && (
-          <button type="button" className="choice" onClick={() => onPick({ match: { bundleId: browser.bundleId }, name: browser.name })}>
-            <Picture match={{ bundleId: browser.bundleId }} />
+          <button type="button" className="choice" onClick={() => onPick({ match: matchOf(browser), name: browser.name })}>
+            <Picture match={matchOf(browser)} />
             <span className="words">All of {browser.name}, whatever the site</span>
           </button>
         )}
         {site && !sites.includes(site) && <SiteChoice site={site} onPick={pickSite} />}
         {!browser && listed.map((app) => (
-          <button key={app.bundleId} type="button" className="choice" onClick={() => pick(app)}>
-            <Picture match={{ bundleId: app.bundleId }} />
+          <button key={app.bundleId ?? app.exe} type="button" className="choice" onClick={() => pick(app)}>
+            <Picture match={matchOf(app)} />
             <span className="words">{app.name}</span>
           </button>
         ))}

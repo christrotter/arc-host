@@ -123,7 +123,7 @@ impl Machine {
 
     /// Something else comes to be in front.
     fn front(&self, bundle_id: &str, site: Option<&str>) {
-        let front = Front { bundle_id: Some(bundle_id.into()), name: None, site: site.map(String::from) };
+        let front = Front { bundle_id: Some(bundle_id.into()), exe: None, name: None, site: site.map(String::from) };
         self.engine.set_front(front, Instant::now());
     }
 

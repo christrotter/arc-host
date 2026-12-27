@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use flash::Chip;
 use serde_json::{Value, json};
@@ -94,6 +94,11 @@ pub fn plug_bare_half(within: &Path, serial: &str) -> io::Result<()> {
     fs::write(within.join("chip.bin"), vec![0xFF; 1 << 20])
 }
 
+/// The one that this OS can start.
+pub fn dfu_util(within: &Path) -> PathBuf {
+    within.join(if std::env::consts::OS == "windows" { "dfu-util.cmd" } else { "dfu-util" })
+}
+
 /// The firmware's folder in `within`, with a `build.sh` that "builds" 5.49.1 and builds from before. `template` is what the
 /// keyboard's factory layers are.
 pub fn write(within: &Path, template: &[u8]) -> io::Result<()> {
@@ -128,15 +133,20 @@ pub fn write(within: &Path, template: &[u8]) -> io::Result<()> {
     fs::write(tools.join("tinyuf2-build.py"), format!("print('it is current')\nprint('''{built}''')\n"))?;
     let dfu_util = within.join("dfu-util");
     fs::write(&dfu_util, DFU_UTIL)?;
+    fs::write(within.join("dfu-util.cmd"), "@python \"%~dp0dfu-util\" %*\r\n")?;
     let script = format!(
         "#!/bin/bash\nUSERSPACE_DIR={}\n[ -e broken ] && {{ echo 'ERROR: it is broken'; exit 1; }}\n\
          for part in main keys leds; do echo \"Compiling: $part.c\"; sleep 0.02; done\n\
          for end in uf2 json; do cp next.$end \"$USERSPACE_DIR/firmware-history/20261225-120000_v5.49.1_abc.$end\"; done\n",
-        within.join("userspace").display()
+        // the shell on Windows takes them this way too
+        within.join("userspace").display().to_string().replace('\\', "/")
     );
     fs::write(keyboard.join("build.sh"), script)?;
-    let status = std::process::Command::new("chmod").arg("+x").arg(keyboard.join("build.sh")).arg(dfu_util).status()?;
-    assert!(status.success());
+    // Windows has no such thing, and needs none
+    match std::process::Command::new("chmod").arg("+x").arg(keyboard.join("build.sh")).arg(dfu_util).status() {
+        Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+        status => assert!(status?.success()),
+    }
     // a real one's checks take the firmware's source. This one only wants to be able to read it
     let checks = "import json, pathlib, sys\n\
          for path in (pathlib.Path(__file__).parents[2] / 'board-templates').glob('*/template.json'):\n    \

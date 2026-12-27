@@ -441,6 +441,7 @@ fn read_match(value: &Value) -> Match {
     let only = value.as_object().filter(|o| o.len() == 1).and_then(|o| o.iter().next());
     match only.and_then(|(kind, v)| Some((kind.as_str(), v.as_str()?))) {
         Some(("bundleId", id)) => Match::BundleId(id.into()),
+        Some(("exe", exe)) => Match::Exe(exe.into()),
         Some(("name", name)) => Match::Name(name.into()),
         Some(("domain", site)) => Match::Site(site.into()),
         _ => Match::Other(value.clone()),
@@ -450,6 +451,7 @@ fn read_match(value: &Value) -> Match {
 pub fn write_matches(matches: &[Match]) -> Value {
     let write = |m: &Match| match m {
         Match::BundleId(id) => json!({"bundleId": id}),
+        Match::Exe(exe) => json!({"exe": exe}),
         Match::Name(name) => json!({"name": name}),
         Match::Site(site) => json!({"domain": site}),
         Match::Other(value) => value.clone(),

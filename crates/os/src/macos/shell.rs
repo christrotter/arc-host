@@ -27,6 +27,11 @@ pub fn installed(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// Python 3, ready for its arguments.
+pub fn python() -> Command {
+    Command::new("python3")
+}
+
 /// Ends the group that this process leads.
 pub fn end_group(leader: u32) {
     if let Ok(leader) = i32::try_from(leader).map_err(|_| ()).and_then(|id| if id > 1 { Ok(id) } else { Err(()) }) {

@@ -29,7 +29,8 @@ classDiagram
     }
     class Match {
         <<one of>>
-        bundleId
+        bundleId, on macOS
+        exe, on Windows
         name
         domain
         unknown kind, kept

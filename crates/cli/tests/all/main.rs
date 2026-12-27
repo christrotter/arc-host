@@ -187,7 +187,9 @@ fn what_it_shows() {
     assert_eq!(machine.arc(&["settings", "folder", "/nobody/here"]).code, 0);
     assert_eq!(machine.arc(&["settings", "logFiles", "20"]).code, 0);
     assert_eq!(machine.arc(&["settings", "debug", "off"]).code, 0);
-    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "logFiles": 20, "logMegabytes": 5, "debug": "off", "app": {}});
+    // with its drive on Windows
+    let folder = std::path::absolute("/nobody/here").unwrap();
+    let settings = json!({"firmware": null, "folder": folder, "meetingKeys": false, "logFiles": 20, "logMegabytes": 5, "debug": "off", "app": {}});
     assert_eq!(machine.json(&["settings"]), settings);
     assert_eq!(machine.json(&["allow", "site"]), json!("no"));
     assert!(machine.arc(&["allow", "site"]).out.starts_with("it isn't allowed"));
@@ -314,7 +316,7 @@ fn a_save_test_that_is_stopped_puts_the_led_back() {
     let test: Child = machine.command(&["savetest", &machine.board]).spawn().unwrap();
     wait_until("the test's first save", || machine.layers() != before);
     // not Ctrl-C's signal: a shell that runs the tests in the background has it ignored
-    assert!(Command::new("kill").args(["-TERM", &test.id().to_string()]).status().unwrap().success());
+    assert!(os::ask_to_stop(test.id()));
     let test = Ran::from(test.wait_with_output().unwrap());
     assert_eq!((test.code, test.err.lines().last()), (1, Some("stopped")), "{test:?}");
     assert_eq!(machine.layers(), before);

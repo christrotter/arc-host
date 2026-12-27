@@ -119,7 +119,8 @@ mod tests {
     #[test]
     fn why_nothing_came() {
         let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let ask = |address: &str| Address::read(address).unwrap().get("/info", Duration::from_millis(200)).unwrap_err();
+        // Windows tries for two seconds before it says that nobody listens
+        let ask = |address: &str| Address::read(address).unwrap().get("/info", Duration::from_secs(5)).unwrap_err();
         assert_eq!(ask(&nobody.to_string()), "there's a computer, but no WLED on it");
         assert_eq!(ask("no-such-computer.invalid"), "there's no such computer");
     }

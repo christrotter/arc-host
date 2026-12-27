@@ -54,7 +54,8 @@ fn picture(image: &NSImage) -> Option<Vec<u8>> {
 
 fn known(app: &NSRunningApplication) -> Option<Known> {
     Some(Known {
-        bundle_id: app.bundleIdentifier()?.to_string(),
+        bundle_id: Some(app.bundleIdentifier()?.to_string()),
+        exe: None,
         name: app.localizedName()?.to_string(),
         picture: app.icon().and_then(|icon| picture(&icon)),
     })
@@ -82,7 +83,8 @@ pub fn app_with_id(bundle_id: &str) -> Option<Known> {
         let file = path.to_string();
         let name = file.trim_end_matches('/').rsplit('/').next()?;
         Some(Known {
-            bundle_id: bundle_id.into(),
+            bundle_id: Some(bundle_id.into()),
+            exe: None,
             name: name.strip_suffix(".app").unwrap_or(name).into(),
             picture: picture(&workspace.iconForFile(&path)),
         })

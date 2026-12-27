@@ -13,6 +13,8 @@ use objc2_foundation::NSString;
 const ID: &str = "local.arc-host";
 /// Its folder in an update's file. The installed one can have another name.
 const NAME: &str = "Arc Host.app";
+/// Whether there are updates for this OS, and this can install them.
+pub const HAS_UPDATES: bool = true;
 /// Given to the app when it's to have only its icon, and no window yet.
 pub const QUIET: &str = "--quiet";
 

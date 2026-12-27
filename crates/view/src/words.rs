@@ -158,7 +158,7 @@ fn does(look: &Lookup, does: &Does, on: Device) -> Option<String> {
     const NOTHING: &str = "Does nothing yet";
     // one of these inside another is only named, or two that have each other would never end
     let title = |k: &Keycode| match look.setup.keycodes.get(k.0.trim()) {
-        Some(inner) if inner.does_on(look.os).is_behaviour() => cap_of(k.0.trim()),
+        Some(inner) if inner.does_on(k.0.trim(), look.os).is_behaviour() => cap_of(k.0.trim()),
         _ => keycode(look, k, on).title,
     };
     match does {
@@ -190,9 +190,9 @@ fn does(look: &Lookup, does: &Does, on: Device) -> Option<String> {
     }
 }
 
-/// What a named keycode does, whatever it's called and whatever the setup has by its name.
-pub fn said_named(look: &Lookup, named: &NamedKeycode) -> String {
-    let what = named.does_on(look.os);
+/// What a named keycode does, whatever the setup has by its name.
+pub fn said_named(look: &Lookup, name: &str, named: &NamedKeycode) -> String {
+    let what = named.does_on(name, look.os);
     does(look, what, Device::Keyboard).unwrap_or_else(|| match what.expression() {
         Ok(Some(expression)) => keycode(look, &Keycode(expression), Device::Keyboard).title,
         Ok(None) => String::new(),
@@ -224,11 +224,11 @@ fn named_as(look: &Lookup, name: &str, setups: Option<&NamedKeycode>, on: Device
     };
     let boards = look.names.keycodes.iter().find(|(own, _)| own == name).map(|(_, detail)| detail.clone());
     let title = (setups.and_then(|named| named.detail.clone()))
-        .or_else(|| does(look, setups?.does_on(look.os), on))
+        .or_else(|| does(look, setups?.does_on(name, look.os), on))
         .or(boards.filter(is_said))
         .or_else(|| stands_for.as_ref().map(|words| words.title.clone()));
     // a setup can have something to say about one of QMK's too, such as a led for it
-    let is_qmks = setups.is_some_and(|named| *named.does_on(look.os) == Does::Qmk);
+    let is_qmks = setups.is_some_and(|named| *named.does_on(name, look.os) == Does::Qmk);
     let cap = stands_for.filter(|_| is_qmks).map_or_else(|| cap_of(name), |words| words.cap);
     Words::new(cap, title.unwrap_or_else(|| cap_of(name)))
 }
@@ -320,7 +320,7 @@ pub fn family(effect: &str) -> &'static str {
 /// What an app layer is for, without the names that only the computer knows.
 pub fn matched(one: &Match) -> String {
     match one {
-        Match::BundleId(id) | Match::Name(id) => id.clone(),
+        Match::BundleId(id) | Match::Exe(id) | Match::Name(id) => id.clone(),
         Match::Site(site) => site.clone(),
         Match::Other(value) => format!("{value}, which this version doesn't know"),
     }
@@ -429,7 +429,9 @@ fn ways_to(look: &Lookup, name: &str) -> Vec<String> {
 
 /// How a keycode turns a layer on, if it does.
 fn way_to(look: &Lookup, keycode: &Keycode, on: Device, to: u16) -> Option<&'static str> {
-    if let Some(Does::TapHold(ways)) = look.setup.keycodes.get(keycode.0.trim()).map(|named| named.does_on(look.os)) {
+    if let Some(Does::TapHold(ways)) =
+        look.setup.keycodes.get(keycode.0.trim()).map(|named| named.does_on(keycode.0.trim(), look.os))
+    {
         let TapHold { tap, hold, double_tap, tap_then_hold, .. } = ways;
         let all =
             [(hold, " held"), (tap, " tapped"), (double_tap, " tapped twice"), (tap_then_hold, " tapped, then held")];

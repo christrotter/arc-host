@@ -4,6 +4,7 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 
 ## Next
 
+- Arc Host can be built for Windows, to try. Layers for apps work there, and shortcuts such as Back are the ones of Windows. Sites, the meeting keys and updates aren't there yet.
 - The Settings page starts with "Service", which has "Start", "Stop" and "Restart", and whether it starts at login. "This app", with the updates, is right below it.
 - A keyboard with ERM haptic motors can be set to them: Devices, the keyboard, "Haptics", "Motors". It needs firmware 5.50 on both halves.
 - With two keyboards plugged in, the one that's not in use can be changed too: click it on the Devices page. The top of the window and the save button say which one it is.

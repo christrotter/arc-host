@@ -1,9 +1,9 @@
 //! What happens on the computer: the app in front, the old host, meetings, and the screensaver.
 
-use std::os::unix::fs::PermissionsExt;
-
 use sim::Power;
-use wire::signals::{Meeting, MeetingKey, OnOff, Signal};
+use wire::signals::Signal;
+#[cfg(unix)]
+use wire::signals::{Meeting, MeetingKey, OnOff};
 
 use crate::*;
 
@@ -23,7 +23,10 @@ fn the_app_in_front_has_its_layer() {
     let mut watcher = machine.client();
     watcher.ask(json!({"do": "watch"}));
     machine.front("com.example.other");
-    assert_eq!(watcher.hear("front")["front"], json!({"bundleId": "com.example.other", "name": null, "site": null}));
+    assert_eq!(
+        watcher.hear("front")["front"],
+        json!({"bundleId": "com.example.other", "exe": null, "name": null, "site": null})
+    );
     let pushed = watcher.hear("pushed");
     assert_eq!((&pushed["board"], &pushed["layer"]), (&json!(id), &Value::Null));
     assert!(pushed["ms"].as_f64().unwrap() < 1000.0, "{pushed}");
@@ -100,10 +103,12 @@ fn only_a_named_board_is_used_beside_the_old_app() {
     assert_eq!((status["boards"].as_array().unwrap().len(), &status["boards"][0]["serial"]), (1, &json!(serial)));
 }
 
+#[cfg(unix)]
 const HELPERS_FOLDER: &str = "ARC_TEST_HELPERS_FOLDER";
 
 /// Not a test, but a pretend helper, which [`helper`] starts. It says what a test puts in a file, and writes down what it
 /// hears.
+#[cfg(unix)]
 #[test]
 #[ignore = "it's a program for the tests"]
 fn pretend_helper() {
@@ -131,25 +136,43 @@ fn pretend_helper() {
     }
 }
 
+#[cfg(unix)]
 fn helper(folder: &Path) -> PathBuf {
     let this = std::env::current_exe().unwrap();
     let run = format!("exec '{}' --exact computer::pretend_helper --ignored --nocapture", this.display());
     script(folder, &format!("{HELPERS_FOLDER}='{}' {run}", folder.display()))
 }
 
+#[cfg(unix)]
+fn ends_at_once(folder: &Path) -> PathBuf {
+    script(folder, &format!("echo x >> '{}/starts'", folder.display()))
+}
+
+#[cfg(unix)]
 fn script(folder: &Path, text: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
     let path = folder.join("helper.sh");
     std::fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
     path
 }
 
+#[cfg(windows)]
+fn ends_at_once(folder: &Path) -> PathBuf {
+    let path = folder.join("helper.cmd");
+    std::fs::write(&path, "@echo x>>\"%~dp0starts\"\r\n").unwrap();
+    path
+}
+
 /// The pretend helper says this.
+#[cfg(unix)]
 fn says(folder: &Path, line: &str) {
     std::fs::write(folder.join("new"), format!("{line}\n")).unwrap();
     std::fs::rename(folder.join("new"), folder.join("say")).unwrap();
 }
 
+/// The helper is only there on macOS, and this one is started by a script.
+#[cfg(unix)]
 #[test]
 fn the_meeting_keys_work() {
     let (bench, keyboard, wled) = bench_with_wled();
@@ -202,7 +225,7 @@ fn a_helper_that_ends_is_started_again() {
     let (bench, _) = bench();
     let folder = new_folder();
     std::fs::create_dir_all(&folder).unwrap();
-    let path = script(&folder, &format!("echo x >> '{}/starts'", folder.display()));
+    let path = ends_at_once(&folder);
     let machine = Machine::with(&bench, Pretend::default(), |config| config.meeting_helper = path);
     let starts = || std::fs::read_to_string(folder.join("starts")).unwrap_or_default().lines().count();
     wait_until("it's started a few times", || starts() > 3);

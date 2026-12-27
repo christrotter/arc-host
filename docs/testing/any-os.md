@@ -3,7 +3,8 @@
 For people who try Arc Host on their own computer, with their own keyboard. Start with the page for your system, as it has the installing, then come back here:
 
 - [macOS](macos.md)
-- Windows and Linux: there's no version to test yet
+- [Windows](windows.md)
+- Linux: there's no version to test yet
 
 You need an arcboard mk22 with firmware 5.48 or later. The pedals (firmware 1.7 or later), a second keyboard, a second computer and a WLED strip are optional: skip the checks that need what you don't have.
 

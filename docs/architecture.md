@@ -19,7 +19,7 @@ flowchart TB
             wire["<b>wire</b><br/>packets, layer files,<br/>app layers"]
             view["<b>view</b><br/>what the app shows,<br/>and what its edits mean"]
         end
-        os["<b>OS layer</b> · os<br/>the same functions on each OS:<br/>macos now, windows and linux later"]
+        os["<b>OS layer</b> · os<br/>the same functions on each OS:<br/>macos and windows, linux later"]
     end
 
     subgraph boards["Boards: firmware is a fixed contract until phase 7"]

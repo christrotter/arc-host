@@ -70,6 +70,7 @@ const ALLOWED: Record<Allowed, Condition> = {
   no: { words: 'Not allowed', kind: '' },
   'not asked': { words: 'Not asked yet', kind: '' },
   'not running': { words: 'Open Chrome to see', kind: '' },
+  'not here': { words: 'Not on this computer', kind: '' },
 };
 
 /** What needs the user's permission is asked for only here, by a click. */
@@ -98,6 +99,8 @@ export function Allowances() {
       </li>
     );
   };
+  // neither can be done here, so there's nothing to allow
+  if (now.allowed.site === 'not here' && now.allowed.control === 'not here') return null;
   const hasKeys = status!.settings.meetingKeys;
   return (
     <>
@@ -260,7 +263,7 @@ export function Service() {
 
   const runs = service === 'here';
   const isKnown = login !== null && login !== 'not found';
-  // one that macOS didn't start, as while Arc Host is worked on, can't be stopped from here
+  // one that the computer didn't start, as while Arc Host is worked on, can't be stopped from here
   const isOurs = runs && login === 'on';
   const words = busy ?? (runs ? 'Running'
     : login === null || service === 'unknown' ? 'Looking…'

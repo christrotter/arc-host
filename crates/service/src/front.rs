@@ -28,7 +28,7 @@ pub fn run(parts: &Parts, apps: &Receiver<(App, Instant)>) {
         }
         // the site comes first, so its layer is the only one that's pushed
         let site = if is_browser && may_read { computer.site() } else { None };
-        let front = Front { bundle_id: app.bundle_id.clone(), name: app.name.clone(), site };
+        let front = Front { bundle_id: app.bundle_id.clone(), exe: app.exe.clone(), name: app.name.clone(), site };
         if front != last {
             parts.engine.set_front(front.clone(), since);
             parts.hub.tell(Heard::Front(front.clone()));

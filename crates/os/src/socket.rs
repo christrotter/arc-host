@@ -8,9 +8,6 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::{fs, thread};
 
-/// The service's socket, in its data folder.
-pub const SOCKET: &str = "service.sock";
-
 pub struct Listener(UnixListener);
 
 /// A connection's end. A copy of it is the same connection, so one thread can read while another writes.

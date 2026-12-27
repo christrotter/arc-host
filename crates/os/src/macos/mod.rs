@@ -20,8 +20,8 @@ pub use crosshair::pick_app;
 pub use drives::Bootloaders;
 pub use events::{BROWSER, allow_control, allow_site, show_privacy, site};
 pub use front::watch_front;
-pub use process::{Stop, is_running, time};
-pub use shell::{end_group, in_shell, installed};
+pub use process::{Stop, ask_to_stop, is_first, is_running, time, when_opened_again};
+pub use shell::{end_group, in_shell, installed, python};
 pub use window::{keep_frame, pick_file, pick_folder};
 
 use crate::{Folders, short_name};

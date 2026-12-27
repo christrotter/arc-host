@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { isCommand } from '../computer.ts';
 import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
 import { Logs } from '../logs/Logs.tsx';
@@ -91,7 +92,7 @@ function useKeys() {
   const { store } = useHere();
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.ctrlKey || event.defaultPrevented) return;
+      if (!isCommand(event) || event.defaultPrevented) return;
       const { target, key, shiftKey, altKey } = event;
       if (altKey) {
         // the tab before or after, round and round, as browsers have it

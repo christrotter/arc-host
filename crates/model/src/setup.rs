@@ -98,13 +98,14 @@ mod tests {
                 app("Chrome", vec![Match::BundleId("com.example.chrome".into())]),
                 app(
                     "Browser",
-                    vec![Match::Name("Chrome".into()), Match::Other(serde_json::json!({"exe": "chrome.exe"}))],
+                    vec![Match::Name("Chrome".into()), Match::Other(serde_json::json!({"wmClass": "chrome"}))],
                 ),
             ],
             ..Default::default()
         };
         let at = |id: &str, name: &str, site: Option<&str>| {
-            let front = Front { bundle_id: Some(id.into()), name: Some(name.into()), site: site.map(Into::into) };
+            let front =
+                Front { bundle_id: Some(id.into()), exe: None, name: Some(name.into()), site: site.map(Into::into) };
             setup.app_layer(&front).map(|l| l.name.as_str())
         };
         assert_eq!(at("com.example.chrome", "Other", None), Some("Chrome"));

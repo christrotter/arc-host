@@ -37,6 +37,8 @@ pub struct Timing {
     pub flash_news: Duration,
     /// for the other half to come back with it
     pub flash_back: Duration,
+    /// for halves whose link has changed to hear each other all the same, before the cable has to be moved
+    pub flash_meet: Duration,
     /// for a bootloader's drive, before the user is asked to start the bootloader
     pub flash_drive: Duration,
     /// for a half to come back with the firmware that was copied to it, and be ready
@@ -69,6 +71,7 @@ impl Timing {
             restart: real.restart / for_answers,
             flash_news: real.flash_news / for_answers,
             flash_back: real.flash_back / for_answers,
+            flash_meet: real.flash_meet / for_answers,
             flash_drive: real.flash_drive / for_answers,
             flash_return: real.flash_return / for_answers,
             flash_by_hand: real.flash_by_hand / for_answers,
@@ -98,6 +101,7 @@ impl Default for Timing {
             restart: ms(15_000),
             flash_news: ms(30_000),
             flash_back: ms(30_000),
+            flash_meet: ms(5000),
             flash_drive: ms(12_000),
             flash_return: ms(90_000),
             flash_by_hand: ms(600_000),

@@ -34,6 +34,7 @@ The engine does it (`crates/engine/src/install.rs`), on one board that's named b
 - **It doesn't wait for the keyboard's files.** Those take about 10 s after a flash. The half that the install waits for (`Desk::awaited`) does the install's work first (`Keeper::do_installs`), and the install ends once the files are read too.
 - **A small program does the writing.** The first half puts it in the other one's memory, and it takes 1,000,000 baud, where the chip's own bootloader has 115,200. How it works, and what happens when the line is bad, is in the firmware's `build-and-flash.md`, "The fast loader".
 - **If that program doesn't start** (status 19), nothing was erased. The user is told to unplug the cable and try again, and the next try goes the slow way (`Desk::slow_links`), until the service restarts.
+- **The halves need a moment to meet** after the first one's start, as they swap versions once a second. The install waits up to 30 s for that, or 5 s if the build's link is another one (`Timing::flash_meet`): the fingerprint also changes when the halves can still talk. Only then is the USB cable asked for.
 - **A try after a failure** doesn't wait 30 s for a half that has no firmware (`Seat::unfinished`).
 
 **What to look for in the log** after an install (`service.jsonl`, or the Logs page with "Info" and "firmware"). Each is a line of its own, and a `warning` if it isn't as it should be:

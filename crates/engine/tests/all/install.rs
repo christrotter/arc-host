@@ -295,6 +295,33 @@ fn the_other_half_doesnt_wait_for_the_files() {
     set.machine.save(&set.id, &[set.machine.change(&set.id, "_NAV", "R_R1_C4", "KC_F9")]).unwrap();
 }
 
+/// A build with another link, for a keyboard whose halves are asked about each other this often before they've met.
+fn with_another_link(meets_after: usize) -> Set {
+    let mut set = set();
+    set.record.link = 9;
+    set.bench.keyboard(set.keyboard, |keyboard| (keyboard.sends_itself, keyboard.meets_after) = (true, meets_after));
+    assert_eq!(set.order().accepted, [Remark::CutsLink]);
+    set
+}
+
+/// A link that counts as another one often still works, and the halves need a moment after a start.
+#[test]
+fn halves_that_meet_late_are_waited_for() {
+    let set = with_another_link(8);
+    set.install().unwrap();
+    assert_eq!(set.versions(), [Some(NEW); 2]);
+    assert!(!set.steps().contains(&Step::MoveCable));
+    assert_eq!(set.bench.keyboard(set.keyboard, |keyboard| keyboard.other_writes), 1);
+}
+
+#[test]
+fn halves_that_never_meet_need_the_cable() {
+    let set = with_another_link(usize::MAX);
+    assert_eq!(set.install(), Err(Stopped::WhichOther));
+    assert_eq!(set.versions(), [Some(NEW), Some(OLD)]);
+    assert_eq!(set.bench.keyboard(set.keyboard, |keyboard| keyboard.other_writes), 0);
+}
+
 /// A build for each foot, with the version in front.
 fn pedals_build() -> PedalsBuild {
     let file = |is_left| sim::firmware_folder::pedal_build([1, 9, 0], is_left);

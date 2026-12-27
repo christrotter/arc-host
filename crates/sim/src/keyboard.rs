@@ -95,6 +95,8 @@ pub struct Keyboard {
     pub scans_while_copying: u16,
     /// the version on the half without the cable. `None` while that hasn't said
     pub other_version: Option<[u8; 3]>,
+    /// how often it's asked about the other half after its next starts before they've met
+    pub meets_after: usize,
     /// the other half's switch says the same side as this one's
     pub has_wrong_side: bool,
     /// zlib's crc of the other half's firmware, if it was written through the cable between them
@@ -137,6 +139,8 @@ struct Half {
 /// What a keyboard has only while it has power.
 struct Running {
     since: Instant,
+    /// of `meets_after`, those that are left
+    unmet: usize,
     is_mounted: bool,
     files: Desk,
     /// the last file request and its reply
@@ -175,6 +179,15 @@ struct Running {
     printed: VecDeque<u8>,
     /// the number of its next packet about a trackball or a mouse button
     motion: u8,
+}
+
+impl Running {
+    /// Whether the other half has been heard, for one more question about it.
+    fn has_met(&mut self) -> bool {
+        let has_met = self.unmet == 0;
+        self.unmet = self.unmet.saturating_sub(1);
+        has_met
+    }
 }
 
 /// The first version with a file for each layer.
@@ -223,6 +236,7 @@ impl Keyboard {
             firmware,
             scans_while_copying: 1500,
             other_version,
+            meets_after: 0,
             has_wrong_side: false,
             other_crc: None,
             other_fails: vec![],
@@ -424,6 +438,7 @@ impl Keyboard {
             .then(|| WholeLayers::new(Product::Keyboard, [shows_volume, has_volume_rest], template()));
         self.on = Some(Running {
             since: now,
+            unmet: self.meets_after,
             is_mounted: false,
             files: Desk::default(),
             answered: None,
@@ -740,9 +755,12 @@ impl Keyboard {
                 return vec![reply];
             }
             _ if kind(Kind::Firmware) && packet[3] == 0x0B => {
-                put(6, &[1 | u8::from(self.cable == 0) << 1]);
+                let has_met = running.has_met();
+                put(6, &[u8::from(has_met) | u8::from(self.cable == 0) << 1]);
                 put(7, &self.halves[self.cable].chip);
-                put(19, &self.halves[1 - self.cable].chip);
+                if has_met {
+                    put(19, &self.halves[1 - self.cable].chip);
+                }
                 return vec![reply];
             }
             _ if kind(Kind::Firmware) => return self.firmware_packet(packet, reply, now),
@@ -810,7 +828,9 @@ impl Keyboard {
         match packet[3] {
             1 => {
                 let is_other = packet[6] != 0;
+                let has_met = !is_other || self.on.as_mut().is_some_and(Running::has_met);
                 let version = if is_other { self.other_version } else { Some(self.firmware.version) };
+                let version = version.filter(|_| has_met);
                 let is_left = (self.cable == 0) != (is_other && !self.has_wrong_side);
                 let (master, left) = (if is_other { 0 } else { 4 }, if is_left { 8 } else { 0 });
                 put(6, &[u8::from(is_other), master | left]);

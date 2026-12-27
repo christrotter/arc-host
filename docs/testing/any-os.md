@@ -173,6 +173,7 @@ On the Insights page. These need no special firmware.
 - [ ] **A107. A save is on them.** Change a key and save, then click "Hour" on this page. There's a small triangle in the colour of "Saves" near the right end of each graph. Point at it: the line above the graphs has "saved" and how many seconds it took. Click "Saves" below the graphs: its triangles go. Click it again: they're back.
 - [ ] **A108. In another look.** On the Settings page, under "Look", set "Light or dark" to "Light" and to "Dark", and pick another "Theme". Each time, look at this page: the lines and all the words on the graphs can be read. Put your own look back.
 - [ ] **A109. Export the scans.** Next to "Copies", click "Export history…" and pick your Desktop. A window with your files shows the new folder, "Scan history" with today's date. In it is a file for each month, and a spreadsheet opens it. Delete the folder when you've looked.
+- [ ] **A110. No dips each minute.** Only with keyboard firmware 6.10 or newer on both halves (the Devices page says which one each has, under "Firmware"). Leave Arc Host running for an hour after that firmware went on, and save nothing in the last ten minutes. Open this page and click "Hour", then drag over the last ten minutes: "Storage, in each second" has no tall spikes that come back every minute or so, and "Scans in a second" has no deep dips at the same moments.
 
 ## Logs and settings
 

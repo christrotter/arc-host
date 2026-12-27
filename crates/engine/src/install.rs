@@ -488,19 +488,24 @@ impl Run<'_> {
         loop {
             self.this_half(&serial, file, record)?;
             self.done.push(serial.clone());
-            // it takes a moment until they've met. With another link they never do
-            let can_meet = other_had.as_ref().is_none_or(|other| other.link == record.link);
-            // nor does one that a try has left without firmware
+            // it takes a moment until they've met. With another link they may never do, but it also counts as another one
+            // after changes that they can still talk with
+            let is_same_link = other_had.as_ref().is_none_or(|other| other.link == record.link);
+            // one that a try has left without firmware never does
             let is_there = |seat: &&Seat| seat.found.serial == serial;
             let is_without = self.shared.desk().seats.iter().find(is_there).is_some_and(|seat| {
                 seat.unfinished.as_ref().is_some_and(|(crc, _)| *crc == record.crc) && seat.builds[1].is_none()
             });
-            let has_met =
-                self.wait(if can_meet && !is_without { timing.flash_back } else { Duration::ZERO }, |desk| {
-                    let seat = desk.seats.iter().find(is_there)?;
-                    let knows_other = seat.halves.as_ref().is_some_and(|halves| halves.other.is_some());
-                    seat.builds[1].as_ref()?.crc.filter(|_| knows_other || !seat.is_for_install)
-                })?;
+            let until_met = match (is_without, is_same_link) {
+                (true, _) => Duration::ZERO,
+                (false, true) => timing.flash_back,
+                (false, false) => timing.flash_meet,
+            };
+            let has_met = self.wait(until_met, |desk| {
+                let seat = desk.seats.iter().find(is_there)?;
+                let knows_other = seat.halves.as_ref().is_some_and(|halves| halves.other.is_some());
+                seat.builds[1].as_ref()?.crc.filter(|_| knows_other || !seat.is_for_install)
+            })?;
             let half = self.half(&serial, None, timing.flash_return)?;
             let Half { other, is_left, .. } = half.ok_or(Stopped::NotBack(None))?;
             if has_met == Some(record.crc) || other.as_ref().is_some_and(|other| self.done.contains(other)) {

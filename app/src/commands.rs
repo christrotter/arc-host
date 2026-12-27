@@ -186,12 +186,43 @@ pub async fn login() -> Result<&'static str, String> {
 
 #[tauri::command]
 pub async fn start() -> Result<(), String> {
-    aside(os::login::start).await?
+    aside(|| {
+        os::login::start()?;
+        service::wait_until(true)
+    })
+    .await?
+}
+
+/// Stops the service until it's started again, or until the next login.
+#[tauri::command]
+pub async fn stop() -> Result<(), String> {
+    aside(|| {
+        update::refuse_while_busy("Stop it")?;
+        os::login::end()?;
+        service::wait_until(false)
+    })
+    .await?
 }
 
 #[tauri::command]
-pub async fn stop() -> Result<(), String> {
-    aside(os::login::stop).await?
+pub async fn restart() -> Result<(), String> {
+    aside(|| {
+        update::refuse_while_busy("Restart it")?;
+        os::login::restart()?;
+        service::wait_until(true)
+    })
+    .await?
+}
+
+/// Stops the service, and it isn't started at login any more.
+#[tauri::command]
+pub async fn disable() -> Result<(), String> {
+    aside(|| {
+        update::refuse_while_busy("Turn it off")?;
+        os::login::stop()?;
+        service::wait_until(false)
+    })
+    .await?
 }
 
 /// Shows where the user allows `site` or `control`.

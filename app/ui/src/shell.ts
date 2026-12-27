@@ -69,12 +69,15 @@ export interface Shell {
   getUpdate(): Promise<void>;
   /** Lets the user pick a newer app. The app ends then and the new one opens. False if they don't. */
   update(): Promise<boolean>;
-  /** Whether the service runs, now and after each login. */
+  /** Whether the service is started at login. */
   login(): Promise<Login>;
-  /** Starts the service, if it doesn't run. */
+  /** Starts the service, if it doesn't run, and has it start at login. */
   start(): Promise<void>;
-  /** Ends it, also for the next login. */
+  /** Stops it until it's started again, or until the next login. */
   stop(): Promise<void>;
+  restart(): Promise<void>;
+  /** Stops it, and it isn't started at login any more. */
+  disable(): Promise<void>;
   /** Shows where in the computer's settings the user allows something. */
   privacy(what: 'site' | 'control'): Promise<void>;
   /** The service's logs. */
@@ -117,6 +120,8 @@ export function tauriShell(): Shell {
     login: () => call('login'),
     start: () => call('start'),
     stop: () => call('stop'),
+    restart: () => call('restart'),
+    disable: () => call('disable'),
     privacy: (what) => call('privacy', { what }),
     logs: () => call('logs'),
     log: (name, from) => call('log', { name, from }),

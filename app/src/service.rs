@@ -51,6 +51,19 @@ pub fn wait_for_answers(most: Duration) {
     }
 }
 
+/// Waits until the service answers, or until it no longer does. A save that it finishes first takes a few seconds.
+pub fn wait_until(is_running: bool) -> Result<(), String> {
+    const MOST: Duration = Duration::from_secs(20);
+    let end = Instant::now() + MOST;
+    while Client::connect().is_ok() != is_running {
+        if Instant::now() > end {
+            return Err(if is_running { "the service didn't start" } else { "the service hasn't stopped yet" }.into());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 /// Puts something that went wrong in the service's log, once it's there.
 pub fn note(text: String) {
     send_note(json!({"do": "note", "level": "error", "text": text}));

@@ -189,6 +189,8 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::login,
             commands::start,
             commands::stop,
+            commands::restart,
+            commands::disable,
             commands::privacy,
             commands::logs,
             commands::log,

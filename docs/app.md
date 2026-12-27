@@ -18,7 +18,7 @@
 | Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
 | Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Logs | the service's logs, which go on as they're written |
-| Settings | what's set for this computer: the look, permissions, meeting keys, copies in a folder, how much of the logs is kept, whether the service runs, and updating the app |
+| Settings | the service (start, stop, restart, and whether it starts at login) and updating the app, then what's set for this computer: the look, permissions, meeting keys, copies in a folder, the firmware folder, and how much of the logs is kept |
 
 ⌘1 to ⌘5 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
 
@@ -102,6 +102,8 @@ A release on GitHub has the app for it (`releases.md`), and `tools/bundle-macos.
 - **The app that `install` replaces is kept as `target/bundle/replaced.zip`,** which "Update from a file…" takes too.
 - **The app's folder itself is never moved,** only what's in it. macOS follows that folder. On 2026-12-26 it was moved to `target/bundle`, and macOS started the old service from there, then none once it was deleted. The script and the app turn the service off and on if it doesn't come up, and the script checks which build runs.
 - **The certificate's name is in the app,** and for an "Apple Development" one that's the owner's email address. So think before giving the file to somebody else.
+
+**Stopping it** on the Settings page only ends the service (`launchctl kill SIGTERM`, after a save that's under way), and it's back at the next login or with "Start". "Start at login" set to "Off" also takes it out of macOS's login items, as `arc service off` does, and macOS ends it with that. Neither "Stop", "Restart" nor "Off" does anything while firmware is installed or built.
 
 **At login** macOS starts the service, and `arc-host --at-login`, which opens the app with only its icon and ends. Both are on or off together. The icon's isn't the app itself, as turning that off would end the app that the user has just clicked in.
 

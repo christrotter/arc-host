@@ -194,7 +194,7 @@ For firmware, which `firmware.md` is about:
 
 ### In place of the old app
 
-1. `tools/bundle-macos.sh install`, then `arc service on`, or "Start it" in the app. Either also starts a service that has ended. `arc` is in `~/Applications/Arc Host.app/Contents/MacOS`; a link to it works too.
+1. `tools/bundle-macos.sh install`, then `arc service on`, or "Start" on the app's Settings page. Either also starts a service that has ended. `arc` is in `~/Applications/Arc Host.app/Contents/MacOS`; a link to it works too.
 2. See that the old app has nothing left to save or to bring in: from now on only what's on the keyboard counts. Then quit it from its menu. Within seconds `arc status` shows the keyboard.
 3. With Chrome open, `arc allow site`. macOS asks once. For the meeting keys in Zoom, Teams and Slack, `arc allow control`.
 4. macOS asks about the local network when WLED is first told something.

@@ -65,7 +65,7 @@ pub fn look() -> Result<Option<Newer>, String> {
 pub fn install_found() -> Result<(), String> {
     let found = FOUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let Newer { version, address, .. } = found.ok_or("there's no update")?;
-    refuse_while_busy()?;
+    refuse_while_busy("Update")?;
     let file = env::temp_dir().join(format!("arc-host-{version}-{}.zip", process::id()));
     let done = os::update::fetch(&address, 600, Some(&file))
         .map_err(|why| format!("couldn't download it: {why}"))
@@ -74,20 +74,21 @@ pub fn install_found() -> Result<(), String> {
     done
 }
 
-fn refuse_while_busy() -> Result<(), String> {
+/// `what` is what the user can do later.
+pub fn refuse_while_busy(what: &str) -> Result<(), String> {
     // one that doesn't answer isn't doing anything either
     let is_free = !service::ask(json!({"do": "status"})).is_ok_and(|status| is_busy(&status));
-    is_free.then_some(()).ok_or("Firmware is being installed or built. Update once that's done".into())
+    is_free.then_some(()).ok_or_else(|| format!("Firmware is being installed or built. {what} once that's done"))
 }
 
-/// Why the service can't be started again now, by its status.
+/// Whether the service can't be stopped or started again now, by its status.
 fn is_busy(status: &Value) -> bool {
     !status["install"]["now"].is_null() || status["building"]["isRunning"] == true || status["bare"]["isOver"] == false
 }
 
 /// Puts the app in this file in this one's place. With a version, it has to be that one.
 pub fn install(file: &Path, version: Option<&str>) -> Result<(), String> {
-    refuse_while_busy()?;
+    refuse_while_busy("Update")?;
     let build = os::update::install(file, version)?;
     service::note_info(format!("updated to the build of {build}"));
     Ok(())

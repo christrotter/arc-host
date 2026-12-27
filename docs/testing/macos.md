@@ -8,8 +8,8 @@ You need macOS 13 or later.
 
 Get it from [the releases](https://github.com/christrotter/arc-host/releases) with M24, if there's one and your Mac has Apple silicon. Then do M3. Otherwise build it: this needs [Homebrew](https://brew.sh), and Xcode for the certificate.
 
-- [ ] **M24. From a release.** Download the newest `.dmg` and open it. Drag Arc Host to Applications, and open it from there. If macOS says that it wasn't opened, go to System Settings > Privacy & Security, scroll down and click "Open Anyway". It says "Welcome to Arc Host". Under "In the background" click "Turn it on": within a few seconds it says "It runs, and starts when you log in". Skip M1, M2 and M4.
-- [ ] **M29. Not from the disk image.** Only with M24, before you drag it. Open Arc Host right in the disk image's window and click "Turn it on". The bottom of the window says to move it to the Applications folder first. Quit it, and go on with M24.
+- [ ] **M24. From a release.** Download the newest `.dmg` and open it. Drag Arc Host to Applications, and open it from there. If macOS says that it wasn't opened, go to System Settings > Privacy & Security, scroll down and click "Open Anyway". It says "Welcome to Arc Host". Under "Service" click "Start": within a few seconds it says "Running", and "Start at login" is "On". Skip M1, M2 and M4.
+- [ ] **M29. Not from the disk image.** Only with M24, before you drag it. Open Arc Host right in the disk image's window and click "Start". The bottom of the window says to move it to the Applications folder first. Quit it, and go on with M24.
 - [ ] **M1. Get a certificate, once.** macOS ties what you allow to it. In Xcode's settings, add your Apple account, then under its certificates add "Apple Development". A free account will do. `security find-identity -v -p codesigning` then lists it.
 - [ ] **M2. Build it.** In Terminal:
 
@@ -61,7 +61,8 @@ macOS should ask for something only right after you do the step here.
 - [ ] **M17. Restart the Mac.** If you have the old app, quit it after you log in, as it starts again by itself. Without opening Arc Host, layers for apps come and go. M10 and M13 still work, and macOS doesn't ask again.
 - [ ] **M18. Update it.** In the arc-host folder, run `git pull`, then `tools/bundle-macos.sh install`. Quit and open Arc Host. It works as before, and macOS doesn't ask for anything again.
 
-- [ ] **M23. Off and on.** On the Settings page, under "In the background", click "Turn it off". It says "It's off", and layers for apps no longer come. Click "Turn it on": within a few seconds it says "It runs, and starts when you log in".
+- [ ] **M23. Off and on.** On the Settings page, under "Service", set "Start at login" to "Off". It says "Stopped", and layers for apps no longer come. Set it to "On": within a few seconds it says "Running".
+- [ ] **M32. Stop, start and restart the service.** At the top of the Settings page, under "Service", click "Stop". Within a few seconds it says "Stopped", layers for apps no longer come, and "Start at login" is still "On". Wait a minute: it's still stopped. Click "Start": it says "Running", and layers for apps come again. Click "Restart": it says "Restarting…", then "Running", and the keyboard is connected again within a few seconds.
 
 - [ ] **M25. Update it from a file.** Only if you have a newer `.zip` of it. Change a key and don't save. On the Settings page, under "This app", click "Update from a file…" and pick the new file. Arc Host closes and opens again by itself, the time next to "This app" is newer, and your change is still there, unsaved. macOS doesn't ask for anything again.
 - [ ] **M26. The wrong file.** Click "Update from a file…" and pick any other file. It says that it isn't an Arc Host update, and nothing changes.

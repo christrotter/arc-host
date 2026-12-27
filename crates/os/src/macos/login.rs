@@ -63,11 +63,21 @@ pub fn restart() -> Result<(), String> {
 }
 
 fn kickstart(how: &[&str]) -> Result<(), String> {
+    launchctl("kickstart", how)
+}
+
+fn launchctl(what: &str, how: &[&str]) -> Result<(), String> {
     // SAFETY: it can't fail
     let service = format!("gui/{}/{NAME}", unsafe { libc::getuid() });
-    let started = Command::new("/bin/launchctl").arg("kickstart").args(how).arg(service).output();
-    let started = started.map_err(|why| why.to_string())?;
-    if started.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&started.stderr).trim().into()) }
+    let done = Command::new("/bin/launchctl").arg(what).args(how).arg(service).output();
+    let done = done.map_err(|why| why.to_string())?;
+    if done.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&done.stderr).trim().into()) }
+}
+
+/// Asks it to end, and it's still started at the next login. It finishes a save first, so it may take a few seconds. It
+/// ends without an error then, so macOS doesn't start it again.
+pub fn end() -> Result<(), String> {
+    launchctl("kill", &["SIGTERM"])
 }
 
 /// macOS only sees which app a program is in by the path that it was started with. So if that's a link, this starts the

@@ -4,6 +4,7 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 
 ## Next
 
+- The Settings page starts with "Service", which has "Start", "Stop" and "Restart", and whether it starts at login. "This app", with the updates, is right below it.
 - A keyboard with ERM haptic motors can be set to them: Devices, the keyboard, "Haptics", "Motors". It needs firmware 5.50 on both halves.
 - With two keyboards plugged in, the one that's not in use can be changed too: click it on the Devices page. The top of the window and the save button say which one it is.
 

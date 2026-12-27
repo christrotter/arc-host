@@ -17,13 +17,13 @@ export function SettingsPage() {
   const isHere = service === 'here';
   return (
     <Page title="Settings" isWhole>
+      <Service />
+      <Version />
       {isHere && <Looks />}
       {isHere && <Allowances />}
       {isHere && <Copies />}
       {isHere && <Builds />}
       {isHere && <LogRules />}
-      <Service />
-      <Version />
     </Page>
   );
 }
@@ -243,29 +243,53 @@ function LogRules() {
   );
 }
 
+/** The background service: how it is, and starting and stopping it. */
 export function Service() {
   const { store, shell } = useHere();
   const { service } = useStore();
   const [login, setLogin] = useState<Login | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const returns = useReturns();
   const look = useCallback(() => shell.login().then(setLogin, () => {}), [shell]);
   useEffect(() => void look(), [look, service, returns]);
-  const turn = (what: Promise<void>) => what.catch((why) => store.tell(String(why))).then(look);
+  const run = (words: string, what: () => Promise<void>) => {
+    setBusy(words);
+    void what().catch((why) => store.tell(String(why))).then(look).then(() => setBusy(null));
+  };
+  const start = () => run('Starting…', shell.start);
 
   const runs = service === 'here';
-  const words = login === 'needs user' ? 'It’s turned off in the computer’s settings'
-    : login === 'on' ? (runs ? 'It runs, and starts when you log in' : 'It isn’t running')
-      : runs ? 'It runs, but doesn’t start when you log in' : 'It’s off';
+  const isKnown = login !== null && login !== 'not found';
+  // one that macOS didn't start, as while Arc Host is worked on, can't be stopped from here
+  const isOurs = runs && login === 'on';
+  const words = busy ?? (runs ? 'Running'
+    : login === null || service === 'unknown' ? 'Looking…'
+      : login === 'not found' ? 'Not installed'
+        : login === 'needs user' ? 'Disabled in the computer’s settings' : 'Stopped');
   return (
-    <Block title="In the background" words="Does the work, also while this window is closed: layers for apps, saving, WLED, the meeting keys">
+    <Block title="Service" words="Runs in the background, also while this window is closed: layers for apps, saving, WLED, the meeting keys">
       <ul className="rows">
         <li>
-          <State words={login === null ? 'Looking…' : words} kind={runs ? 'ready' : ''} />
-          {login === 'on' && runs && <Button isSmall onClick={() => void turn(shell.stop())}>Turn it off</Button>}
-          {login !== null && login !== 'not found' && !(login === 'on' && runs) && (
-            <Button isSmall onClick={() => void turn(shell.start())}>{login === 'on' ? 'Start it' : 'Turn it on'}</Button>
-          )}
+          <span className="what">Status</span>
+          <State words={words} kind={runs && !busy ? 'ready' : ''} />
+          <Button isSmall disabled={!!busy || !isKnown || runs} onClick={start}>Start</Button>
+          <Button isSmall disabled={!!busy || !isOurs} onClick={() => run('Stopping…', shell.stop)}>Stop</Button>
+          <Button isSmall disabled={!!busy || !isOurs} onClick={() => run('Restarting…', shell.restart)}>Restart</Button>
         </li>
+        {isKnown && (
+          <li>
+            <span className="what">Start at login</span>
+            <Segments
+              label="Start at login" options={ON_OFF} on={login === 'on'}
+              onPick={(isOn) => {
+                if (busy || isOn === (login === 'on')) return;
+                if (isOn) start();
+                else run('Stopping…', shell.disable);
+              }}
+            />
+            <span className="note">Off also stops it now, and On starts it</span>
+          </li>
+        )}
       </ul>
     </Block>
   );

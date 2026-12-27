@@ -76,7 +76,7 @@ Save after each one with "Save to the keyboard". It's done when the bottom left 
 Only if the line that starts with `keyboard` in `arc status` has 6.0.0 or later. Do these first, right after the keyboard got it.
 
 - [ ] **A60. Everything looks and works as before.** Go through your layers on the keyboard, and hold each layer key in turn. The colours on both halves, and what the keys do, are as they were before the new firmware. Only this may differ: a led that has an animation, but gets its colour from the layer below, now moves.
-- [ ] **A61. Without Arc Host.** Quit Arc Host, unplug the keyboard and plug it in. After about 5 seconds your own keys and colours are there. Open Arc Host again.
+- [ ] **A61. Without Arc Host.** Quitting the app isn't enough, as its service keeps running. Run `arc service off`: after about 10 seconds "APPSENSE" on the keyboard's screen is red. Unplug the keyboard and plug it in. After about 5 seconds your own keys and colours are there. Then run `arc service on`: "APPSENSE" is green again.
 - [ ] **A62. Pull the cable right after a save.** Change a key and a led on each half and save. As soon as the bottom left says "Everything is on the keyboard", pull the cable out, and plug it in again. All the changes are there.
 - [ ] **A63. A key that's held during a switch.** You need an app with a layer of its own, where one key does something else (A20). Hold that key, switch to the app with the mouse and let the key go. It did only what it did when you pressed it, and nothing keeps repeating. Press it again: now it does the app's.
 - [ ] **A64. White.** Give a key the colour white and save. The led is white, on the keyboard as in the window.

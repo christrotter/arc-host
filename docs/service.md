@@ -73,7 +73,9 @@ What a person notices:
 - **It sleeps with the keyboard, over the same time.** From firmware 6.4 the keyboard says how long falling asleep and waking take. The sparkle then replaces the strip's look led by led (WLED's blending style 1, from its version 16; an older one fades). With older firmware both take 2 s.
 - **How WLED is** comes from what it answered last: fine, a warning if it was slow or has just started again, or trouble with the reason.
 - **For WLED the newest wins.** One thread keeps what the strip should show and what it hasn't been told. What fails is tried again every second. Each second it also looks whether WLED has started again, or lost the meeting keys' colours.
+- **The keyboard is told the computer's volume** on each change and every 2 s, for encoders that show it (from firmware 6.7). It isn't logged. How it's read: `docs/other-os.md`, "The volume".
 - **The meeting keys** are worked by the old host's helper, `arc-meeting`. It's started again if it ends. Without Accessibility it only finds a Google Meet.
+- **How the trackballs move is recorded** while the keyboard's setting for that is on (from firmware 6.6, `trackball-care.md`). It isn't in the log. Days are the computer's own, not UTC.
 - **If a part fails, the whole program ends,** and macOS starts it again.
 
 ## What it can't prevent
@@ -94,6 +96,7 @@ Both come from the firmware, and the old host has them too. The second is only t
 | `copies/` | files that keyboards have, by their crc |
 | `firmware/` | the firmware files that the user has opened |
 | `flashes/` | what a half was set to, from before its firmware is written until it's back and set the same, and which new half was begun |
+| `trackball/<board>/` | how the keyboard's trackballs moved, by day, what came of each day, and the cleanings (`trackball-care.md`) |
 | `wled-awake.json` | what the strip showed before it went to sleep, while it sleeps |
 | `service.sock`, `service.lock` | the API, and that there's only one service |
 
@@ -142,7 +145,11 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `pick` | `board`, or null | the boards |
 | `backups` | `board` | their `time` and `files`, and how many `changes` each would make. That's null for one that can't be read |
 | `restore` | `board`, and `time` or `folder` | as `save` |
-| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `meetingKeys`, `logFiles`, `logMegabytes`, `debug` (`off`, `service`, `keyboard` or `all`), and `app` for whatever the app keeps there |
+| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `meetingKeys`, `logFiles`, `logMegabytes`, `debug` (`off`, `service`, `keyboard` or `all`), `trackballDays` (7 to 365 until a ball is due for cleaning, or null for no reminder), and `app` for whatever the app keeps there |
+| `trackball` | `board` | whether it `records` (`on`, `off`, `cannot`, or null while it isn't there) and that in `words`, how each of its `balls` is since its cleaning, its `days` and `marks`, and how big the `recordings` are |
+| `mark` | `board`, `what` (`cleaned` or `needed`), `balls` (`right`, `left`), and maybe a `date`, today without one | the same as `trackball` |
+| `unmark` | `board`, `mark` as it's among the `marks` | the same |
+| `deleteRecordings` | `board` | the same. The days and marks stay |
 | `clearLogs` | | nothing. All logs are deleted, those of `arc savetest` too |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |
 | `look` | `board`, `layer`, `changes`, and maybe `saved`, `isSaving`, `edit` and `open` | all that the app draws of that layer, and the `changes` with the edit in them. Nothing is saved |
@@ -155,13 +162,13 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `recent` | | the last 40 apps and sites that were in front |
 | `note` | `text`, and `level` (`error` or `info`), `error` without one | nothing. It's in the log, as the app's |
 
-- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `flashing`, `writingOther`, `trouble`), `isDemo`, and `facts` to show about it.
+- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `flashing`, `writingOther`, `trouble`), `isDemo`, `trackballsDue` (what they're called, null for the pedals), and `facts` to show about it.
 - **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way, `{"keyboard": NAME}` is one of the keyboard's own settings, and `{"template": true}` is what the setup was made from. `was` is what the app showed when the edit began.
 - **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}`, `{"ball": "left"}`, `"keyboard"` for its own settings or `"wled"`. With `keycode` instead it's the page of keycodes, and that one's editor. The answer is `Look` in `app/ui/src/types.ts`.
 - **Bringing back a backup and upgrading a template are edits too,** `restore` (with `time` or `folder`) and `upgrade` (with `take`: the places where the template wins over the user). What they change is unsaved until the user saves it.
 - **An unplugged keyboard still has a `look`,** if the service has read it since it started. Saving needs the keyboard.
 - **A save that's turned down** also has `refused`: which places, why, and for one that another computer changed, what's there `now`.
-- **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `front`, `meeting`, `wled`, `copies`, `settings`, `install`, `writingOther` (how far the other half is), `building`, `buildLine`, `bare`. An app that doesn't read them is dropped after 1,000.
+- **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `trackball` (something new is recorded of that board, at most once a second), `front`, `meeting`, `wled`, `copies`, `settings`, `install`, `writingOther` (how far the other half is), `building`, `buildLine`, `bare`. An app that doesn't read them is dropped after 1,000.
 - **Only the app asks for what flashes,** after a click. `arc` has no command for it.
 
 For firmware, which `firmware.md` is about:
@@ -189,7 +196,7 @@ For firmware, which `firmware.md` is about:
 
 | | |
 |---|---|
-| without a board | `cargo run -p service --example pretend [FOLDER [CASE]]` runs the service on a pretend keyboard and pedals, and prints the `ARC_HOST_SOCKET` for `arc` and the app. `CASE` is a folder with a setup, like those in `crates/wire/tests/cases`. Typing `unplug keyboard` or `plug keyboard` does that, also with `pedals`, or `second` for another keyboard. `press keyboard` presses a key. It asks this computer for real: `allow` brings up macOS's own question |
+| without a board | `cargo run -p service --example pretend [FOLDER [CASE]]` runs the service on a pretend keyboard and pedals, and prints the `ARC_HOST_SOCKET` for `arc` and the app. `CASE` is a folder with a setup, like those in `crates/wire/tests/cases`. Typing `unplug keyboard` or `plug keyboard` does that, also with `pedals`, or `second` for another keyboard. `press keyboard` presses a key, and `roll keyboard` rolls its right ball. It asks this computer for real: `allow` brings up macOS's own question |
 | as an app | `tools/bundle-macos.sh` builds `target/bundle/Arc Host.app` with the app, the service and `arc`, signed. With `install` it goes to `~/Applications` |
 | on a bench board, beside the old app | `arc-service --only SERIAL`, from that app |
 

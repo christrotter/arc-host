@@ -3,31 +3,32 @@
 //!     cargo run --example pretend [FOLDER [CASE]]
 //!
 //! It keeps its files in FOLDER, and knows what's in front on this computer. The keyboard is made up, or it's what a folder
-//! like one of `crates/wire/tests/cases` has. With `ARC_PRETEND_NEW` set they have firmware 6.3 and 2.0. It takes commands, a line each: `plug` and `unplug`, with `keyboard`,
-//! `pedals` or `second` (another keyboard), `press keyboard` for a key on it, `bootloader pedals` for its button,
-//! `start console` and `stop console` as if somebody ran `qmk console`, `selftest keyboard` for a self-test in which a haptic chip doesn't answer, and
-//! `swap keyboard` to unplug it and plug its other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend
-//! firmware folder, to install from and to build in.
+//! like one of `crates/wire/tests/cases` has. With `ARC_PRETEND_NEW` set they have firmware 6.6 and 2.0. It takes
+//! commands, a line each: `plug` and `unplug`, with `keyboard`, `pedals` or `second` (another keyboard), `press keyboard`
+//! for a key on it, `roll keyboard` for a push of its right ball and a click (it says so only while it's set to record
+//! that), `bootloader pedals` for its button, `start console` and `stop console` as if somebody ran `qmk console`,
+//! `selftest keyboard` for a self-test in which a haptic chip doesn't answer, and `swap keyboard` to unplug it and plug its
+//! other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend firmware folder, to install from and to
+//! build in.
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{env, fs, io, process, thread};
 
 use engine::Timing;
 use service::{Config, Service, ThisComputer};
 use sim::{Bench, Power, Times, firmware_folder, made_up};
+use wire::signals::{Moved, Roll};
 
 fn main() {
+    let started = Instant::now();
     let stop = os::Stop::catch();
     let bench = Bench::default();
     let computer = bench.add_computer();
     let (keyboard, pedals) = match env::args_os().nth(2).map(PathBuf::from) {
         None if env::var_os("ARC_PRETEND_NEW").is_some() => {
-            let mut keyboard = made_up::new_keyboard(1, Times::real());
-            keyboard.firmware.version = [6, 3, 0];
-            keyboard.other_version = Some([6, 3, 0]);
-            (keyboard, made_up::new_pedals(Times::real()))
+            (made_up::newest_keyboard(1, Times::real()), made_up::new_pedals(Times::real()))
         }
         None => (made_up::keyboard(1, Times::real()), made_up::pedals(Times::real())),
         Some(folder) => {
@@ -116,6 +117,30 @@ fn main() {
                     for is_down in [true, false] {
                         let said = bench.keyboard(board, |keyboard| keyboard.hold_a_key(is_down));
                         bench.say(board, said);
+                    }
+                }
+                ("roll", true) if which != "pedals" => {
+                    // a push that dies away, then a click
+                    let time = started.elapsed().as_millis() as u32;
+                    let speeds: Vec<_> =
+                        (0..20).map(|i| [if i < 4 { 12 * i } else { 48 - 3 * i.min(16) }, i % 3]).collect();
+                    let mut said = vec![];
+                    for (i, some) in speeds.chunks(5).enumerate() {
+                        let mut roll = Roll {
+                            is_left: false,
+                            has_cable: true,
+                            is_last: i == 3,
+                            cpi: 500,
+                            count: 5,
+                            readings: [[0; 2]; 5],
+                        };
+                        roll.readings.copy_from_slice(some);
+                        said.push((time + 50 * i as u32, Moved::Ball(roll)));
+                    }
+                    said.extend([(time + 300, Moved::Buttons(1)), (time + 380, Moved::Buttons(0))]);
+                    for (time, what) in said {
+                        let packets = bench.keyboard(board, |keyboard| keyboard.moves(Instant::now(), time, what));
+                        bench.say(board, packets);
                     }
                 }
                 ("selftest", true) if which != "pedals" => {

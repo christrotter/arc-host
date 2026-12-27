@@ -14,7 +14,7 @@ pub use socket::{Connection, Listener, SOCKET};
 pub use this::{
     BROWSER, Bootloaders, OS, Stop, allow_control, allow_site, app_at, app_with_id, app_with_name, computer_name,
     end_group, folders, in_shell, installed, is_running, keep_frame, login, open_address, pick_app, pick_file,
-    pick_folder, reveal, running_apps, show_privacy, site, start_screensaver, time, update, watch_front,
+    pick_folder, reveal, running_apps, show_privacy, site, start_screensaver, time, update, watch_front, watch_volume,
 };
 pub use usb::Hid;
 

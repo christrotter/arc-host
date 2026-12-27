@@ -61,21 +61,27 @@ pub fn board() -> Board {
         layers: ["_QWERTY", "_APP", "_MOUSE", "_NAV"].map(layer).into(),
         keycodes: [("FLIP".into(), 0x7E40)].into(),
         has_layer_files: false,
+        shows_volume: false,
+        has_volume_rest: false,
         pedals: Some(Pedals { layout_id: 0x5678, keycodes: [("PD_NEXT".into(), 0x7E40)].into(), takes_layers: false }),
     }
 }
 
-/// The same with firmware 6.0.
+/// The same with the newest firmware.
 pub fn new_board() -> Board {
     let [.., newest] = boards();
     newest
 }
 
 /// The keyboard and the pedals each with old firmware and with new.
-pub fn boards() -> [Board; 4] {
-    [(false, false), (false, true), (true, false), (true, true)].map(|(has_layer_files, takes_layers)| {
+pub fn boards() -> [Board; 8] {
+    // the keyboard's before 6.0, 6.0, 6.7 and 6.8
+    let keyboards = [[false; 3], [true, false, false], [true, true, false], [true; 3]];
+    let both = keyboards.map(|keyboard| [(keyboard, false), (keyboard, true)]);
+    let [[a, b], [c, d], [e, f], [g, h]] = both;
+    [a, b, c, d, e, f, g, h].map(|([has_layer_files, shows_volume, has_volume_rest], takes_layers)| {
         let pedals = board().pedals.map(|pedals| Pedals { takes_layers, ..pedals });
-        Board { has_layer_files, pedals, ..board() }
+        Board { has_layer_files, shows_volume, has_volume_rest, pedals, ..board() }
     })
 }
 

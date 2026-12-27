@@ -23,6 +23,10 @@ pub fn step(step: Option<Step>) -> &'static str {
     }
 }
 
+pub fn version([major, minor, patch]: [u8; 3]) -> String {
+    format!("{major}.{minor}.{patch}")
+}
+
 pub fn product(product: Product) -> &'static str {
     match product {
         Product::Keyboard => "keyboard",
@@ -68,7 +72,7 @@ pub fn board(status: &Status) -> Value {
         "product": product(status.product),
         "id": status.id,
         "serial": status.serial,
-        "version": version.map(|[major, minor, patch]| format!("{major}.{minor}.{patch}")),
+        "version": version.map(self::version),
         "facts": facts,
         "isActive": status.is_active,
         "stage": stage,

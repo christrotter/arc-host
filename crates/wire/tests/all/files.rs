@@ -55,7 +55,7 @@ fn layers_json() {
             "layers.json, sounds: this version doesn't know it",
             "keycode COPY, since: this version doesn't know it",
             "keycode ODD: this version doesn't know the kind dance",
-            "animation Odd: effect: \"melt\" isn't one of breathe, pulse, blink, construction, rainbow",
+            "animation Odd: effect: \"melt\" isn't one of breathe, pulse, blink, construction, rainbow, volume",
         ]
     );
 

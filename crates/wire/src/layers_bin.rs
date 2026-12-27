@@ -240,7 +240,8 @@ fn animations(look: &Lookup, layers: &BTreeMap<u8, Layer>, problems: &mut Vec<Pr
         }
     }
     for (at, animation) in (0..).zip(&table.animations) {
-        out.extend(table_cells(at, animation, |hs| hs).map(|[kind, index, sub, a, b]| [0, kind, index, sub, a, b]));
+        let cells = table_cells(at, animation, |hs| hs).into_iter();
+        out.extend(cells.map(|[kind, index, sub, a, b]| [0, kind, index, sub, a, b]));
     }
     if table.animations.is_empty() {
         out.insert([0, TABLE, 0, 0, 0, Effect::Breathe as u8]); // so it still replaces the firmware's
@@ -249,12 +250,13 @@ fn animations(look: &Lookup, layers: &BTreeMap<u8, Layer>, problems: &mut Vec<Pr
 }
 
 /// The table's cells for an animation, without the layer.
-pub(crate) fn table_cells(at: u8, animation: &Animation, colour: impl Fn(Hs) -> Hs) -> [[u8; 5]; 6] {
+pub(crate) fn table_cells(at: u8, animation: &Animation, colour: impl Fn(Hs) -> Hs) -> Vec<[u8; 5]> {
     let colour = |c: Option<Hs>| c.map_or([0, 0], |hs| [colour(hs).0, colour(hs).1]);
-    let Animation { effect, period, depth, colour: one, colour2: other, stagger: _ } = *animation;
-    let fields =
-        [[0, effect as u8], period.to_be_bytes(), [0, depth], colour(one), colour(other), [0, animation.flags()]];
-    std::array::from_fn(|sub| [TABLE, at, sub as u8, fields[sub][0], fields[sub][1]])
+    let (period, depth, flags) = animation.numbers();
+    let rest = animation.rest_colour().map(|hs| colour(Some(hs)));
+    let [one, other] = [animation.colour, animation.colour2].map(colour);
+    let fields = [[0, animation.effect as u8], period.to_be_bytes(), [0, depth], one, other, [0, flags]];
+    (0..).zip(fields.into_iter().chain(rest)).map(|(sub, [a, b])| [TABLE, at, sub, a, b]).collect()
 }
 
 /// Where a field goes on a board, a cell for each part of its number. None if it isn't that board's.
@@ -351,7 +353,7 @@ pub fn is_known(on: Product, cell: Cell) -> bool {
     static PLACES: LazyLock<[BTreeSet<At>; 2]> =
         LazyLock::new(|| Product::ALL.map(|on| Field::all().flat_map(|field| places_on(on, field)).collect()));
     let is_place = match kind {
-        TABLE => (index as usize) < MAX_ANIMATIONS && sub < 6,
+        TABLE => (index as usize) < MAX_ANIMATIONS && sub < 7,
         _ => PLACES[on as usize].contains(&[kind, index, sub]),
     };
     // these can be left out
@@ -366,7 +368,8 @@ pub fn is_known(on: Product, cell: Cell) -> bool {
             (TABLE, _, 0) => (1..=Effect::ALL.len()).contains(&(value as usize)),
             (TABLE, _, 1) => value != 0,
             (TABLE, _, 2) => value <= 100,
-            (TABLE, _, 5) => value <= 7,
+            (TABLE, _, 6) => value != 0,
+            (TABLE, _, 5) => value <= 201, // `read_animation` knows which effect's they are
             (LAYER_LABEL, ..) => [a, b].iter().all(|c| matches!(c, 0 | b' '..=b'~')),
             (LAYER_HAPTIC, 4, _) | (KEY_HAPTIC, _, 1) => is_when,
             (LAYER_HAPTIC | KEY_HAPTIC | TURN_HAPTIC, ..) => is_effect,
@@ -418,7 +421,7 @@ pub fn read_cells(cells: &[Cell], board: &Board) -> Result<BTreeMap<u8, Given>, 
             true => {
                 let [period, [_, depth], [h, s], [h2, s2], [_, flags]] = rest.map(Option::unwrap_or_default);
                 let animation =
-                    read_animation(effect, depth, u16::from_be_bytes(period), [Hs(h, s), Hs(h2, s2)], flags);
+                    read_animation(effect, depth, u16::from_be_bytes(period), [Hs(h, s), Hs(h2, s2)], flags, None);
                 Some(animation.ok_or("it has an animation that the keyboard can't show")?)
             }
         });

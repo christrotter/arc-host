@@ -2,9 +2,9 @@
 //! nothing about what they're for.
 
 use model::{
-    Animation, BallMode, Device, HapticEffect, HapticWhen, Hs, Keycode, Layer, LayerField, LayerHaptic, LayerValue,
-    Led, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Target, Tuning, Turn, When,
-    screen_label,
+    After, Animation, BallMode, Device, HapticEffect, HapticWhen, Hs, Keycode, Layer, LayerField, LayerHaptic,
+    LayerValue, Led, Lookup, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Rest, RestColour,
+    Target, Tuning, Turn, VOLUME, When, screen_label,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -141,8 +141,12 @@ pub enum Input {
         cannot: Vec<Choice>,
     },
     Colour,
-    /// one of the setup's animations
-    Animation,
+    /// a colour or off
+    ColourOrOff,
+    /// one of these animations
+    Animation {
+        names: Vec<String>,
+    },
     Haptic {
         /// the half to play it on; both without one
         half: Option<&'static str>,
@@ -226,7 +230,7 @@ pub fn options<T>(all: &[(&'static str, T)], titles: &[&str]) -> Vec<Choice> {
     all.iter().zip(titles).map(|((name, _), title)| Choice { value: json!(name), title: (*title).into() }).collect()
 }
 
-fn yes_or_no() -> Input {
+pub fn yes_or_no() -> Input {
     let option = |value: bool, title: &str| Choice { value: json!(value), title: title.into() };
     Input::Choice { options: vec![option(true, "yes"), option(false, "no")] }
 }
@@ -235,10 +239,45 @@ fn haptic_when() -> Input {
     Input::Choice { options: options(&HapticWhen::ALL, &["when it's pressed", "both ways", "when it's let go"]) }
 }
 
+/// The name of what's after the volume.
+fn volume_rest(animation: &Animation) -> Option<&'static str> {
+    let rest = if animation.rest_colour().is_some() { Rest::Colour } else { Rest::Dim };
+    animation.volume.and(Rest::ALL.iter().find(|(_, one)| *one == rest)).map(|(name, _)| *name)
+}
+
 /// An animation's rows. All but the first change something about the preset.
-fn animation_shapes(is_layers: bool) -> Vec<Shape> {
+fn animation_shapes(look: &Lookup, own: Option<&PartAnimation>, is_layers: bool, has_volume: bool) -> Vec<Shape> {
+    let presets = look.setup.animations.keys().map(String::as_str);
+    let all = presets.chain((!look.setup.animations.contains_key(VOLUME)).then_some(VOLUME));
+    let names = all.filter(|name| has_volume || !look.is_volume(name)).map(String::from).collect();
+    let plays = shape(&[PRESET], "Plays", Input::Animation { names }, "nothing");
+    if let Some(own) = own.filter(|own| look.is_volume(&own.preset)) {
+        let is_one_colour = look.has_volume_rest(own);
+        let percent = |least| Input::Number { least, most: 100, step: 1, unit: "%" };
+        let mut all = vec![
+            plays,
+            shape(&["colour"], "Quiet", Input::Colour, ""),
+            shape(&["colour2"], "Louder", Input::Colour, ""),
+            shape(&["colour3"], "Loudest", Input::Colour, ""),
+            shape(&["brightness"], "Brightness", percent(1), ""),
+        ];
+        if look.board.has_volume_rest || is_one_colour {
+            let options = options(&Rest::ALL, &["their own colours, dimmed", "one colour"]);
+            all.push(shape(&["rest"], "After the volume", Input::Choice { options }, ""));
+        }
+        if is_one_colour {
+            all.push(shape(&["restColour"], "In", Input::ColourOrOff, ""));
+            let preset = look.setup.animations.get(&own.preset).and_then(|preset| preset.tuning.rest_colour.as_ref());
+            if own.tuning.rest_colour.as_ref().or(preset) != Some(&RestColour::Off) {
+                all.push(shape(&["restBrightness"], "Brightness after the volume", percent(0), ""));
+            }
+        } else {
+            all.push(shape(&["dim"], "Dimmed to, after the volume", percent(0), ""));
+        }
+        return all;
+    }
     let mut all = vec![
-        shape(&[PRESET], "Plays", Input::Animation, "nothing"),
+        plays,
         shape(&["period"], "One cycle", Input::Number { least: 200, most: 20_000, step: 100, unit: "ms" }, ""),
         shape(&["depth"], "Depth", Input::Number { least: 0, most: 100, step: 5, unit: "%" }, ""),
         shape(&["colour"], "In", Input::Colour, "the led's own colour"),
@@ -271,7 +310,16 @@ fn part_shapes(stack: &Stack, part: PartId, field: PartField) -> Vec<Shape> {
             };
             one(Input::Led { cannot: cannot.collect() }, otherwise)
         }
-        PartField::Animation => animation_shapes(false),
+        PartField::Animation => {
+            let own = stack.layers[0].get(part, field);
+            let own = own.as_ref().and_then(|own| match own {
+                PartValue::Animation(own) => Some(own),
+                _ => None,
+            });
+            let has_volume =
+                part.kind() == PartKind::Encoder && stack.changes_volume(part) && stack.look.board.shows_volume;
+            animation_shapes(stack.look, own, false, has_volume)
+        }
         PartField::Turn => one(
             Input::Choice { options: options(&Turn::ALL, &["on the side it turns to", "as a meter"]) },
             "on the side it turns to",
@@ -324,22 +372,26 @@ fn automouse_shapes() -> Vec<Shape> {
     ]
 }
 
-pub fn layer_shapes(field: LayerField) -> Vec<Shape> {
+pub fn haptic_shapes() -> Vec<Shape> {
     let effect = |name, title| shape(&[name], title, Input::Haptic { half: None }, SETTINGS);
+    vec![
+        effect("keys", "Keys"),
+        shape(&["when"], "Keys play", haptic_when(), SETTINGS),
+        effect("ring", "Rings"),
+        effect("upper", "Upper encoders"),
+        effect("lower", "Lower encoders"),
+    ]
+}
+
+pub fn layer_shapes(look: &Lookup, field: LayerField) -> Vec<Shape> {
     match field {
         LayerField::Label => vec![shape(&[], "", Input::Text, "")],
         LayerField::Colour => vec![shape(&[], "", Input::Colour, "white")],
-        LayerField::Animation => animation_shapes(true),
+        LayerField::Animation => animation_shapes(look, None, true, false),
         LayerField::Trackball => {
             [ball_shapes(true), ball_shapes(false), automouse_shapes()].into_iter().flatten().collect()
         }
-        LayerField::Haptic => vec![
-            effect("keys", "Keys"),
-            shape(&["when"], "Keys play", haptic_when(), SETTINGS),
-            effect("ring", "Rings"),
-            effect("upper", "Upper encoders"),
-            effect("lower", "Lower encoders"),
-        ],
+        LayerField::Haptic => haptic_shapes(),
     }
 }
 
@@ -386,9 +438,9 @@ fn said(stack: &Stack, input: &Input, value: &Value) -> String {
             let on = if *pedals { Device::Pedals } else { Device::Keyboard };
             words::keycode(look, &Keycode(text.into()), on).title
         }
-        Input::Led { .. } if text == OFF => words::OFF.into(),
+        Input::Led { .. } | Input::ColourOrOff if text == OFF => words::OFF.into(),
         Input::Led { .. } if text == BASE => words::BASE.into(),
-        Input::Led { .. } | Input::Colour => {
+        Input::Led { .. } | Input::Colour | Input::ColourOrOff => {
             colour_of(value).map_or_else(|| value.to_string(), |of| words::colour(look, &of))
         }
         Input::Haptic { .. } => words::lower_first(&words::effect(&HapticEffect(text.into()))),
@@ -404,9 +456,13 @@ fn said(stack: &Stack, input: &Input, value: &Value) -> String {
         }
         Input::Mods { .. } => said_mods(value),
         Input::Steps { .. } => String::new(),
-        Input::Animation | Input::Text | Input::Lines | Input::Address | Input::Wled | Input::Name | Input::Fixed => {
-            text.into()
-        }
+        Input::Animation { .. }
+        | Input::Text
+        | Input::Lines
+        | Input::Address
+        | Input::Wled
+        | Input::Name
+        | Input::Fixed => text.into(),
     }
 }
 
@@ -526,7 +582,7 @@ impl View<'_> {
                 row.named = Some(text.trim().to_string()).filter(|name| look.setup.keycodes.contains_key(name));
                 row.note = number.and_then(qmk::warning).map(String::from);
             }
-            (Input::Colour, now) => {
+            (Input::Colour | Input::ColourOrOff, now) => {
                 row.colour = colour_of(now).and_then(|colour| look.colour(&colour).ok()).map(words::hex);
             }
             _ => {}
@@ -600,12 +656,26 @@ impl View<'_> {
 
     /// An animation's tuning is over its preset's, and never over a lower layer's.
     fn tuned(&self, own: Vec<Source>, preset: &str) -> Vec<Source> {
-        let whole = self.stack.look.animation(preset, &Tuning::default()).ok();
-        let of = |Animation { effect: _, period, depth, colour, colour2, stagger }| {
-            let hs = |colour: Option<Hs>| colour.map(|Hs(h, s)| [h, s]);
+        let with = |rest| self.stack.look.animation(preset, &Tuning { rest, ..Default::default() }).ok();
+        // what each choice for the leds after the volume starts with
+        let after = |rest| with(Some(rest)).and_then(|whole| whole.volume).map(|volume| volume.after);
+        let dim = after(Rest::Dim).and_then(|after| if let After::Dim(percent) = after { Some(percent) } else { None });
+        let (rest_colour, rest_brightness) = match after(Rest::Colour) {
+            Some(After::Colour(hs, percent)) => (Some(hs), Some(percent)),
+            _ => (None, None),
+        };
+        let hs = |colour: Option<Hs>| colour.map(|Hs(h, s)| [h, s]);
+        let theirs = self.stack.look.setup.animations.get(preset).and_then(|preset| preset.tuning.rest_colour.as_ref());
+        let rest_colour = if theirs == Some(&RestColour::Off) { json!(OFF) } else { json!(hs(rest_colour)) };
+        let whole = with(None);
+        let of = |whole: Animation| {
+            let rest = volume_rest(&whole);
+            let Animation { effect: _, period, depth, colour, colour2, stagger, volume } = whole;
             json!({
                 "period": period, "depth": depth, "stagger": stagger, "colour": hs(colour), "colour2": hs(colour2),
-                "targets": ["leds", "fin"],
+                "targets": ["leds", "fin"], "colour3": hs(volume.map(|volume| volume.colour3)),
+                "brightness": volume.map(|volume| volume.brightness), "dim": dim, "rest": rest,
+                "restColour": rest_colour, "restBrightness": rest_brightness,
             })
         };
         let whole = whole.map(|whole| (of(whole), "the preset".into()));
@@ -635,7 +705,12 @@ impl View<'_> {
                 _ => Choice { value: json!([1, 0]), title: "White as numbers".into() },
             });
         }
-        if matches!(value, PartValue::Animation(_)) && self.stack.led(part, PartField::Led).animated_by != Some(0) {
+        let is_volume = matches!(value, PartValue::Animation(own) if look.is_volume(&own.preset));
+        if is_volume && !self.stack.changes_volume(part) {
+            row.note = Some("It doesn’t show: here the encoder does something else than the volume.".into());
+        } else if matches!(value, PartValue::Animation(_))
+            && self.stack.led(part, PartField::Led).animated_by != Some(0)
+        {
             let why = "It doesn't play: an animation needs its layer to set the led's colour too.";
             row.note = Some(if self.stack.led(part, PartField::Led).colour.is_none() {
                 "It doesn't play, as the led has no colour.".into()
@@ -649,7 +724,7 @@ impl View<'_> {
         let (look, layer) = (self.stack.look, self.layer());
         let value = layer.settings.get(field);
         let own = self.sources(|layer| layer.settings.get(field).map(|value| setting_json(look, &value)));
-        let mut shapes = layer_shapes(field);
+        let mut shapes = layer_shapes(look, field);
         let sources = match (field, &value) {
             (LayerField::Label, _) => {
                 own.into_iter().take(1).chain([(json!(screen_label(&layer.name, None)), "its name".into())]).collect()
@@ -790,7 +865,7 @@ impl View<'_> {
         };
         match at {
             Place::Part(_, part, field) => all_said(&self.stack, &part_shapes(&self.stack, *part, *field), value),
-            Place::Setting(_, field) => all_said(&self.stack, &layer_shapes(*field), value),
+            Place::Setting(_, field) => all_said(&self.stack, &layer_shapes(self.stack.look, *field), value),
             Place::When(_) => said(&self.stack, &Input::Matches, &value["match"]),
             Place::Layer(_) => "an app layer".into(),
             Place::Keycode(_) => crate::keycodes::said(self.stack.look, value),

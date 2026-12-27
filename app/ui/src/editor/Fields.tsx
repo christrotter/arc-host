@@ -214,6 +214,8 @@ export function InputView({ row, title, isWrong, onSet, onSetOne }: InputProps) 
       return <ColourInput row={row} led={input} onSet={onSet} />;
     case 'colour':
       return <ColourInput row={row} led={null} onSet={onSet} />;
+    case 'colourOrOff':
+      return <ColourInput row={row} led={null} hasOff onSet={onSet} />;
     case 'haptic':
       return <HapticInput row={row} half={input.half} onSet={onSet} />;
     case 'choice': {
@@ -234,7 +236,7 @@ export function InputView({ row, title, isWrong, onSet, onSetOne }: InputProps) 
       );
     }
     case 'animation':
-      return <AnimationInput row={row} title={title} onSet={onSet} />;
+      return <AnimationInput row={row} offers={input.names} title={title} onSet={onSet} />;
     case 'mods':
       return <ModsInput input={input} own={(own as string[] | null) ?? []} title={title} onSet={onSet} />;
     case 'steps':

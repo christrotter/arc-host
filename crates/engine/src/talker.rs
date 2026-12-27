@@ -1,4 +1,5 @@
-//! What a board is told all the time: that the computer is there, what time it is, how a meeting stands, and which app
+//! What a board is told all the time: that the computer is there, what time it is, how a meeting stands, how loud
+//! it is, and which app
 //! layer it should have. It has a thread of its own, so an app layer never waits for a file.
 
 use std::sync::Arc;
@@ -9,10 +10,10 @@ use wire::ident::{Feature, Product};
 use wire::layers::{LayerTaken, SetLayer, read_layer_answer};
 use wire::packet::Packet;
 use wire::push::{Taken, read_ack};
-use wire::signals::{Meeting, clock, heartbeat, inactive, meeting};
+use wire::signals::{Meeting, Volume, clock, heartbeat, inactive, meeting, volume};
 
 use crate::desk::{Desk, Event, Level, Shared, Tag};
-use crate::keyboard::LAYER_FILES;
+use crate::keyboard::{LAYER_FILES, VOLUME};
 use crate::line::{Line, seed};
 use crate::loaded::AppLayer;
 use crate::usb::Gone;
@@ -32,6 +33,7 @@ pub struct Talker<'a> {
     next_beat: Instant,
     next_clock: Option<Instant>,
     meeting: (Meeting, Option<Instant>),
+    volume: (Option<Volume>, Option<Instant>),
     is_stuck: bool,
     /// it shows that it's being flashed
     has_stripes: bool,
@@ -42,6 +44,7 @@ enum Next {
     Beat { is_active: bool, stuck: Option<&'static str>, stripes: bool },
     Clock,
     Meeting(Meeting),
+    Volume(Option<Volume>),
     Push(Arc<AppLayer>, Place, Option<Instant>),
 }
 
@@ -88,6 +91,7 @@ impl<'a> Talker<'a> {
             next_beat: now,
             next_clock: Some(now + shared.timing.first_clock),
             meeting: (Meeting::default(), None),
+            volume: (None, None),
             is_stuck: false,
             has_stripes: false,
         }
@@ -105,6 +109,11 @@ impl<'a> Talker<'a> {
                     // the keyboard forgets it after 5 s
                     self.meeting = (state, (state.app != 0).then(|| Instant::now() + 2 * self.shared.timing.heartbeat));
                     self.line.send(&meeting(state))
+                }
+                Next::Volume(now) => {
+                    // it forgets this after 5 s too
+                    self.volume = (now, now.map(|_| Instant::now() + 2 * self.shared.timing.heartbeat));
+                    self.line.send(&volume(now))
                 }
                 Next::Push(app_layer, place, since) => self.push(app_layer, place, since),
             };
@@ -153,6 +162,7 @@ impl<'a> Talker<'a> {
             let stripes = installing.is_some()
                 && installing.as_deref() == seat.id()
                 && seat.ident.as_ref().is_some_and(|ident| ident.feature(Feature::FlashRun) > 0);
+            let shows_volume = seat.ident.as_ref().is_some_and(|ident| ident.feature(Feature::Layers) >= VOLUME);
             let (is_keyboard, is_known) = (seat.is_keyboard(), seat.ident.is_some() && seat.id().is_some());
             let mut until = now + self.shared.timing.check;
             if is_known && !seat.is_too_old() {
@@ -184,6 +194,13 @@ impl<'a> Talker<'a> {
                     let (told, again) = self.meeting;
                     if desk.meeting != told || again.is_some_and(|again| now >= again) {
                         return Some(Next::Meeting(desk.meeting));
+                    }
+                    until = until.min(again.unwrap_or(until));
+                }
+                if is_active_keyboard && shows_volume {
+                    let (told, again) = self.volume;
+                    if desk.volume != told || again.is_some_and(|again| now >= again) {
+                        return Some(Next::Volume(desk.volume));
                     }
                     until = until.min(again.unwrap_or(until));
                 }

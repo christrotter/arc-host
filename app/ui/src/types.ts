@@ -31,6 +31,8 @@ export interface Board {
   warning: string | null;
   appLayer: string | null;
   palette: { colours: string[]; isRainbow: boolean } | null;
+  /** the trackballs that should be cleaned by now. Null for the pedals */
+  trackballsDue: string[] | null;
   /** whether its demo runs */
   isDemo: boolean;
   /** what there is to know about it */
@@ -61,6 +63,50 @@ export interface Front {
   bundleId: string | null;
   name: string | null;
   site: string | null;
+}
+
+/** One of a keyboard's trackballs, and how it is since it was cleaned. */
+export interface BallCare {
+  ball: 'right' | 'left';
+  title: string;
+  /** a date, such as 2026-12-27 */
+  cleaned: string | null;
+  days: number | null;
+  /** how far it has rolled since then, or since the first recording */
+  mm: number;
+  /** null without a reminder or a cleaning. 0 or less once it's due */
+  dueInDays: number | null;
+  /** when the user noticed that it needs cleaning */
+  neededOn: string | null;
+}
+
+/** Something about a trackball that the user has entered. */
+export interface Mark {
+  date: string;
+  what: 'cleaned' | 'needed';
+  ball: BallCare['ball'];
+}
+
+interface Rolled {
+  mm: number;
+  ms: number;
+  stretches: number;
+}
+
+/** What's known of a keyboard's trackballs. */
+export interface Trackball {
+  today: string;
+  /** null while the keyboard isn't there */
+  records: 'on' | 'off' | 'cannot' | null;
+  /** the same in words */
+  words: string;
+  /** why the last of it couldn't be kept, if it couldn't */
+  trouble: string | null;
+  balls: BallCare[];
+  days: ({ date: string; clicks: number; lost: number } & Record<BallCare['ball'], Rolled>)[];
+  marks: Mark[];
+  recordings: { bytes: number; days: number; from: string | null; to: string | null };
+  reminder: number | null;
 }
 
 /** Firmware that can be installed on a board. */
@@ -142,7 +188,7 @@ export interface Status {
   inBootloader: boolean;
   front: Front;
   browser: string;
-  settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean; logFiles: number; logMegabytes: number; debug: Debug };
+  settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean; logFiles: number; logMegabytes: number; debug: Debug; trackballDays: number | null };
   wled: Health & { address: string | null };
   allowed: { site: Allowed; control: Allowed };
   copies: { trouble: string | null };
@@ -209,7 +255,8 @@ export interface Choice<T = Value> {
 export type Input =
   | { type: 'keycode'; pedals: boolean }
   | { type: 'led'; cannot: Choice[] }
-  | { type: 'colour' | 'animation' | 'text' | 'lines' | 'matches' | 'address' | 'wled' | 'name' | 'fixed' }
+  | { type: 'animation'; names: string[] }
+  | { type: 'colour' | 'colourOrOff' | 'text' | 'lines' | 'matches' | 'address' | 'wled' | 'name' | 'fixed' }
   | { type: 'mods'; left: Choice<string>[]; right: Choice<string>[] }
   | { type: 'steps'; ways: Way[]; steps: Row[] }
   | { type: 'haptic'; half: string | null }

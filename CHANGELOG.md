@@ -4,6 +4,8 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 
 ## Next
 
+- There's a new page, "Trackball". A bearing with dirt in it makes a ball harder to move, so slowly that it's hard to notice. The page has when you cleaned each ball, how far it has rolled since, and a reminder after 45 days, or as many as you pick.
+- It can also record how the balls move, to find out later when a cleaning is really due: Devices, the keyboard, "Record trackball motion". It's off until you turn it on, stays on your computer, and has no places on the screen, apps or keys in it. It needs firmware 6.6 on both halves.
 - The 8-bit theme has new lettering that's easy to read.
 - The keyboard and the pedals look the same in every theme and palette, as in System. 8-bit doesn't draw them in big pixels any more.
 - A theme and its colours are two choices now: Settings, "Look", "Palette". Any palette goes with any theme, light and dark. "Customize…" makes one of your own, also from colours that you paste. "Keyboard palette" is one of them now, as "The keyboard’s own".
@@ -14,6 +16,7 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 - The Settings page starts with "Service", which has "Start", "Stop" and "Restart", and whether it starts at login. "This app", with the updates, is right below it.
 - A keyboard with ERM haptic motors can be set to them: Devices, the keyboard, "Haptics", "Motors". It needs firmware 5.50 on both halves.
 - When the keyboard falls asleep, a WLED strip goes over to its sparkle led by led, in the time that the keyboard takes. It needs firmware 6.4, and WLED 16 for led by led; an older one fades.
+- An encoder that changes the volume can show it: click the encoder and pick "volume" under "Animation". Its leds are a VU meter, green, yellow and red: bright up to the volume and dimmer after that. The three colours, the brightness and how dim can be changed. It needs firmware 6.7 on both halves. With 6.8, the leds after the volume can also be one colour, such as white, or off.
 - With two keyboards plugged in, the one that's not in use can be changed too: click it on the Devices page. The top of the window and the save button say which one it is.
 
 ## 0.3.0

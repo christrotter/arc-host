@@ -18,6 +18,8 @@ fields! {
     left_cpi: u32 = LeftCpi, "leftCpi";
     /// the right trackball's while it scrolls
     drag_cpi: u32 = DragCpi, "dragCpi";
+    /// whether it sends how its trackballs move, to be recorded. `None` if its firmware can't, as before 6.6
+    record_motion: bool = RecordMotion, "recordMotion";
     haptic: LayerHaptic = Haptic, "haptic";
     /// which motors the board has. `None` if its firmware has no setting for them, as before 5.50
     haptic_motor: HapticMotor = HapticMotor, "hapticMotor";
@@ -51,17 +53,21 @@ impl KeyboardField {
             KeyboardField::Term => (50, 1_000, 1),
             KeyboardField::OneShot => (250, 10_000, 1),
             KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => (100, 12_000, 100),
-            KeyboardField::HoldMode | KeyboardField::Haptic | KeyboardField::HapticMotor | KeyboardField::Wled => {
+            KeyboardField::HoldMode
+            | KeyboardField::RecordMotion
+            | KeyboardField::Haptic
+            | KeyboardField::HapticMotor
+            | KeyboardField::Wled => {
                 return None;
             }
         };
         Some(Range { least, most, step })
     }
 
-    /// Whether it says what the board is made of. Then a reset, a backup and a template leave it as it is, since with
-    /// another board's it wouldn't work.
-    pub fn is_hardware(self) -> bool {
-        self == KeyboardField::HapticMotor
+    /// Whether a reset, a backup and a template leave it as it is. One says what the board is made of, and with another
+    /// board's it wouldn't work. The other is about a recording of months, which would have a gap that nobody notices.
+    pub fn stays(self) -> bool {
+        matches!(self, KeyboardField::HapticMotor | KeyboardField::RecordMotion)
     }
 
     /// Whether the keyboard only reads it when it starts.
@@ -81,6 +87,7 @@ impl KeyboardSettings {
             right_cpi: Some(500),
             left_cpi: Some(100),
             drag_cpi: Some(100),
+            record_motion: Some(false),
             haptic: Some(LayerHaptic {
                 ring: click(),
                 upper: click(),

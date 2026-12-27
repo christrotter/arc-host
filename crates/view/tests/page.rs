@@ -40,6 +40,8 @@ impl Case {
             layers: device["keyboard"]["layers"].as_array().unwrap().iter().map(layer).collect(),
             keycodes: keycodes(&device["keyboard"]),
             has_layer_files: false,
+            shows_volume: false,
+            has_volume_rest: false,
             pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]), takes_layers: false }),
         };
         let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
@@ -153,6 +155,73 @@ fn every_field_is_in_an_editor_once_on_every_kind_of_layer() {
         let all = LayerField::ALL.iter().map(|field| json!(field.name()).to_string());
         assert_eq!(shown, all.chain(["null".into(), "\"when\"".into()]).collect());
     }
+}
+
+#[test]
+fn an_encoder_that_changes_the_volume_can_show_it() {
+    let mut case = Case::new();
+    let part = PartId::from_name("L_RING").unwrap();
+    let mut turns = |layer: &str, keycode: Option<&str>| {
+        let layer = case.setup.layer_mut(layer).unwrap();
+        [PartField::Ccw, PartField::Cw, PartField::Animation].into_iter().for_each(|field| layer.clear(part, field));
+        if let Some(keycode) = keycode {
+            layer.set(part, PartValue::Cw(Keycode(keycode.into()))).unwrap();
+        }
+    };
+    turns("_QWERTY", Some("KC_VOLU"));
+    turns("_NAV", None);
+    turns("_MOUSE", Some("KC_A"));
+    let at = |layer: &str| json!({"layer": layer, "part": "L_RING", "field": "animation"});
+    let row_of = |case: &Case, layer: &str, part: &str, changes: &[Change]| {
+        let page = case.page(layer, &json!({"part": part}), changes);
+        fields(&page["editor"]).into_iter().find(|field| field["at"]["field"] == "animation").unwrap()["rows"].take()
+    };
+    let offers = |case: &Case, layer: &str, part: &str| {
+        let names = row_of(case, layer, part, &[])[0]["input"]["names"].take();
+        names.as_array().unwrap().contains(&json!("volume"))
+    };
+    assert!(!offers(&case, "_QWERTY", "L_RING"), "firmware before 6.7 can't");
+    (case.board.has_layer_files, case.board.shows_volume) = (true, true);
+    assert!(offers(&case, "_QWERTY", "L_RING"));
+    assert!(offers(&case, "_NAV", "L_RING"), "it's what the encoder does on the layer below");
+    assert!(!offers(&case, "_MOUSE", "L_RING"), "it does something else there");
+    assert!(!offers(&case, "_QWERTY", "R_RING") && !offers(&case, "_QWERTY", "L_R1_C1"));
+
+    let set = |case: &Case, changes: Vec<Change>, layer: &str, path: &str, now: Value| {
+        case.edit(changes, json!({"do": "set", "at": at(layer), "path": [path], "now": now}))
+    };
+    let volume = set(&case, vec![], "_QWERTY", "preset", json!("volume"));
+    let rows = row_of(&case, "_QWERTY", "L_RING", &volume);
+    let said: Vec<_> = rows.as_array().unwrap().iter().map(said).collect();
+    assert_eq!(rows[0]["note"], Value::Null);
+    assert_eq!(said.len(), 6, "{said:?}");
+    assert_eq!((said[4].as_str(), said[5].as_str()), ("60 % from the preset", "70 % from the preset"));
+    let dim = set(&case, volume, "_QWERTY", "dim", json!(5));
+    let dim = set(&case, dim, "_QWERTY", "colour3", json!([213, 255]));
+    let dim = set(&case, dim, "_QWERTY", "colour2", json!([170, 255]));
+    let rows = row_of(&case, "_QWERTY", "L_RING", &dim);
+    assert_eq!((&rows[1]["now"], &rows[2]["own"]), (&json!([85, 255]), &json!([170, 255])));
+    assert_eq!((&rows[3]["own"], &rows[4]["now"], &rows[5]["own"]), (&json!([213, 255]), &json!(60), &json!(5)));
+    // 6.8 can have one colour after it
+    assert_eq!(rows.as_array().unwrap().len(), 6);
+    case.board.has_volume_rest = true;
+    let rows = row_of(&case, "_QWERTY", "L_RING", &dim);
+    assert_eq!((&rows[5]["now"], &rows[6]["own"]), (&json!("dim"), &json!(5)));
+    let one = set(&case, dim, "_QWERTY", "rest", json!("colour"));
+    let rows = row_of(&case, "_QWERTY", "L_RING", &one);
+    assert_eq!((&rows[5]["own"], &rows[6]["now"], &rows[7]["now"]), (&json!("colour"), &json!([1, 0]), &json!(60)));
+    assert_eq!(rows.as_array().unwrap().len(), 8);
+    // black is off, which has no brightness
+    let black = set(&case, one.clone(), "_QWERTY", "restColour", json!("___o___"));
+    let rows = row_of(&case, "_QWERTY", "L_RING", &black);
+    assert_eq!((&rows[6]["own"], &rows[6]["input"]["type"]), (&json!("___o___"), &json!("colourOrOff")));
+    assert_eq!(rows.as_array().unwrap().len(), 7);
+    // what was set for the other choice is kept
+    let back = row_of(&case, "_QWERTY", "L_RING", &set(&case, one, "_QWERTY", "rest", json!("dim")));
+    assert_eq!(back[6]["own"], json!(5));
+    // one that's left from before says why nothing is to be seen
+    let left = row_of(&case, "_MOUSE", "L_RING", &set(&case, vec![], "_MOUSE", "preset", json!("volume")));
+    assert!(left[0]["note"].as_str().unwrap().starts_with("It doesn’t show"), "{left}");
 }
 
 #[test]
@@ -305,6 +374,19 @@ fn the_keyboards_own_settings() {
     assert_eq!(case.edit(changes.clone(), reset), changes);
     assert_eq!(field["feel"], Value::Null, "its firmware can't try one");
 
+    // the same for recording how the trackballs move
+    let record = |case: &Case, changes: &[Change]| {
+        let page = case.page("_NAV", &json!("keyboard"), changes);
+        let is_it = |field: &&Value| field["at"] == json!({"keyboard": "recordMotion"});
+        let field = fields(&page["editor"]).iter().find(is_it).unwrap().clone();
+        (field["cannot"].clone(), field["rows"][0]["words"].clone(), page["editor"]["reset"].clone())
+    };
+    assert_eq!(record(&case, &[]).0, "Its firmware can't. It can from 6.6 on, on both halves.");
+    case.setup.keyboard.record_motion = Some(false);
+    assert_eq!(record(&case, &[]), (Value::Null, json!("no"), Value::Null));
+    let on = case.edit(vec![], json!({"do": "set", "at": {"keyboard": "recordMotion"}, "now": true}));
+    assert_eq!(record(&case, &on), (Value::Null, json!("yes"), Value::Null), "Reset leaves it");
+
     // from 6.3 on it has their values too
     case.setup.keyboard.haptic_motor = KeyboardSettings::built_in().haptic_motor;
     let set = |case: &Case, changes: Vec<Change>, path: &[&str], now: Value| {
@@ -339,7 +421,9 @@ fn the_keyboards_own_settings() {
         let rows = |field: &Value| field["rows"].as_array().unwrap().clone();
         fields(&page["editor"])
             .iter()
-            .filter(|field| field["at"] != json!({"keyboard": "hapticMotor"}))
+            .filter(|field| {
+                !["hapticMotor", "recordMotion"].iter().any(|name| field["at"] == json!({"keyboard": name}))
+            })
             .flat_map(|field| rows(field).into_iter().map(|row| (field["at"].clone(), row)))
             .collect()
     };

@@ -17,6 +17,7 @@ mod meetings;
 pub mod old_host;
 mod page;
 mod settings;
+mod trackball;
 mod worker;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -30,10 +31,11 @@ use std::time::{Duration, Instant};
 
 pub use computer::{Allowed, App, Computer, May, ThisComputer};
 use engine::usb::Usb;
-use engine::{Engine, Event, Host, Level, Limits, Order, Tag, Timing};
+use engine::{Engine, Event, Host, Level, Limits, Order, Status, Tag, Timing};
 use model::{Front, Os};
 use serde_json::{Value, json};
-use wire::signals::{Meeting, Palette, Signal, Time};
+use wire::ident::Product;
+use wire::signals::{Meeting, Palette, Signal, Time, Volume};
 
 use crate::api::Api;
 use crate::bare::Bare;
@@ -45,6 +47,7 @@ use crate::lights::{Health, Lights};
 use crate::log::Log;
 use crate::meetings::Meetings;
 use crate::settings::Settings;
+use crate::trackball::Trackballs;
 use crate::worker::{Worker, lock};
 
 /// The most events that wait for an app that doesn't read them. After that it isn't told any more.
@@ -86,6 +89,7 @@ struct Parts {
     bare: Mutex<Bare>,
     dfu_util: Option<PathBuf>,
     settings: Settings,
+    trackballs: Trackballs,
     data: PathBuf,
     log: Log,
     logs: PathBuf,
@@ -115,6 +119,10 @@ struct Now {
     wled: Option<Address>,
     wled_health: Health,
     copies_trouble: Option<String>,
+    /// why the last thing about the trackballs couldn't be kept, if it couldn't
+    trackball_trouble: Option<String>,
+    /// today's date when it was last looked at
+    today: String,
     install_ended: Option<Ended>,
     /// what was installed last on each board, which can be in its bootloader now
     installs: Vec<Asked>,
@@ -168,14 +176,19 @@ impl Parts {
         self.meetings.set(self.settings.has_meeting_keys());
         self.engine.boards().into_iter().filter_map(|board| board.id).for_each(|board| self.copies.tell(board));
         self.tell("settings", json!({"settings": self.settings.json()}));
+        // the reminder may have changed
+        self.tell("boards", self.boards());
     }
 
     fn boards(&self) -> Value {
         let statuses = self.engine.boards();
+        let (today, reminder) = (trackball::date(self.computer.time()), self.settings.trackball_days());
         let now = lock(&self.now);
-        let board = |status| {
+        let board = |status: &Status| {
             let mut board = as_json::board(status);
             board["palette"] = json!(status.id.as_ref().and_then(|id| now.palettes.get(id)).map(as_json::palette));
+            let keyboard = status.id.as_ref().filter(|_| status.product == Product::Keyboard);
+            board["trackballsDue"] = json!(keyboard.map(|id| self.trackballs.due(id, &today, reminder)));
             board["isDemo"] = json!(status.id.as_ref().is_some_and(|id| now.demos.contains(id)));
             board
         };
@@ -273,6 +286,7 @@ impl Service {
             building: Mutex::default(),
             bare: Mutex::default(),
             dfu_util,
+            trackballs: Trackballs::new(data.join("trackball"), faster),
             data: data.clone(),
             log: Log::new(logs.clone(), settings.logs()),
             settings,
@@ -303,6 +317,11 @@ impl Service {
         self.apps.tell((app, since));
     }
 
+    /// The computer is this loud now. `None` if what it plays on has no volume of its own.
+    pub fn volume(&self, volume: Option<Volume>) {
+        self.parts.engine.set_volume(volume);
+    }
+
     /// Finishes a save that's under way and leaves the boards and WLED as they are without a computer.
     pub fn stop(&self) {
         self.apps.stop();
@@ -317,5 +336,8 @@ impl Service {
         self.api.stop();
         self.parts.log.write(Level::Info, &[Tag::Service], None, "the service has stopped", &[]);
         self.parts.hub.stop();
+        // nothing more is heard now
+        let result = self.parts.trackballs.finish(&trackball::date(self.parts.computer.time()));
+        self.parts.note_trackballs(result);
     }
 }

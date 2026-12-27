@@ -23,6 +23,10 @@ const TELEMETRY: u8 = 0x15;
 const DEMO: u8 = 0x16;
 const HAPTIC: u8 = 0x17;
 const INACTIVE: u8 = 0x18;
+const VOLUME: u8 = 0x19;
+const MOTION: u8 = 0x1A;
+/// How a packet of [`Motion`] is laid out.
+const MOTION_FORMAT: u8 = 1;
 
 pub type Rgb = [u8; 3];
 
@@ -47,6 +51,51 @@ pub enum Signal {
     Palette(u8, Palette),
     /// how its last second went
     Telemetry(Telemetry),
+    /// how its trackballs and mouse buttons move, while its setting for that is on
+    Motion(Motion),
+}
+
+/// The most readings of a trackball in a packet.
+pub const READINGS: usize = 5;
+/// How many ms are from one to the next.
+pub const READING_MS: u32 = 10;
+
+/// What a trackball or the mouse buttons did, from firmware 6.6 (its `motion_packets.c`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Motion {
+    /// one more than that of the packet before, so that a lost one is noticed
+    pub number: u8,
+    /// of the first reading, or of the change, in ms by the keyboard's clock
+    pub time: u32,
+    pub what: Moved,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moved {
+    Ball(Roll),
+    /// the mouse buttons that are down from now on, a bit for each
+    Buttons(u8),
+}
+
+/// How a trackball moved, before anything is made of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Roll {
+    pub is_left: bool,
+    /// its half is the one with the USB cable
+    pub has_cable: bool,
+    /// the ball is still after this
+    pub is_last: bool,
+    pub cpi: u16,
+    /// how many of the readings there are
+    pub count: u8,
+    /// what the sensor counted since the reading before, as x and y
+    pub readings: [[i16; 2]; READINGS],
+}
+
+impl Roll {
+    pub fn readings(&self) -> &[[i16; 2]] {
+        &self.readings[..self.count as usize]
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -168,6 +217,14 @@ pub enum OnOff {
     Live,
 }
 
+/// How loud the computer is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Volume {
+    /// 255 is as loud as it goes
+    pub level: u8,
+    pub is_muted: bool,
+}
+
 impl OnOff {
     pub fn read(number: u8) -> OnOff {
         [OnOff::Unknown, OnOff::Off, OnOff::Live].get(number as usize).copied().unwrap_or_default()
@@ -213,6 +270,18 @@ pub fn clock(time: Time) -> Packet {
 /// On a change, and every 2 s in a meeting: the keyboard forgets it after 5.
 pub fn meeting(Meeting { app, mic, camera }: Meeting) -> Packet {
     from_host(MEETING, 0, &[mic as u8, camera as u8, app])
+}
+
+/// On a change, and every 2 s: the keyboard forgets it after 5. `None` if what the computer plays on has no volume of its
+/// own.
+pub fn volume(volume: Option<Volume>) -> Packet {
+    let Volume { level, is_muted } = volume.unwrap_or_default();
+    from_host(VOLUME, u8::from(volume.is_some()), &[level, u8::from(is_muted)])
+}
+
+/// The other way, for the pretend keyboard.
+pub fn read_volume(packet: &Packet) -> Option<Volume> {
+    (packet[3] == 1).then_some(Volume { level: packet[4], is_muted: packet[5] == 1 })
 }
 
 /// Where to play a haptic effect.
@@ -270,6 +339,57 @@ const HAS_COLOUR2: u8 = 4;
 const IS_DEMO: u8 = 2;
 const IS_ASLEEP: u8 = 4;
 
+// what's true of a trackball's motion, below how many readings there are
+const IS_LEFT: u8 = 1;
+const HAS_CABLE: u8 = 2;
+const IS_LAST: u8 = 4;
+
+impl Motion {
+    /// `None` for what a later firmware may add.
+    fn read(packet: &Packet) -> Option<Motion> {
+        if packet[4] != MOTION_FORMAT {
+            return None;
+        }
+        let what = match packet[3] {
+            1 => {
+                let (flags, count) = (packet[5], packet[5] >> 4);
+                if !(1..=READINGS as u8).contains(&count) || packet[7] == 0 {
+                    return None;
+                }
+                let at = |at| u16_at(packet, at) as i16;
+                Moved::Ball(Roll {
+                    is_left: flags & IS_LEFT != 0,
+                    has_cable: flags & HAS_CABLE != 0,
+                    is_last: flags & IS_LAST != 0,
+                    cpi: u16::from(packet[7]) * 100,
+                    count,
+                    readings: std::array::from_fn(|i| [at(12 + 4 * i), at(14 + 4 * i)]),
+                })
+            }
+            2 => Moved::Buttons(packet[5]),
+            _ => return None,
+        };
+        let time = u32::from(u16_at(packet, 8)) << 16 | u32::from(u16_at(packet, 10));
+        Some(Motion { number: packet[6], time, what })
+    }
+
+    /// Its kind, and what comes after that.
+    fn bytes(&self) -> (u8, Vec<u8>) {
+        let (kind, first, cpi, readings) = match self.what {
+            Moved::Ball(roll) => {
+                let flags = [(roll.is_left, IS_LEFT), (roll.has_cable, HAS_CABLE), (roll.is_last, IS_LAST)];
+                let flags = flags.into_iter().filter(|(is_so, _)| *is_so).map(|(_, flag)| flag).sum::<u8>();
+                (1, roll.count << 4 | flags, (roll.cpi / 100) as u8, roll.readings)
+            }
+            Moved::Buttons(down) => (2, down, 0, Default::default()),
+        };
+        let mut out = vec![MOTION_FORMAT, first, self.number, cpi];
+        out.extend(self.time.to_be_bytes());
+        out.extend(readings.into_iter().flatten().flat_map(i16::to_be_bytes));
+        (kind, out)
+    }
+}
+
 impl Signal {
     pub fn read(packet: &Packet) -> Option<Signal> {
         let (sub, rgb) = (packet[3], |at: usize| [packet[at], packet[at + 1], packet[at + 2]]);
@@ -301,6 +421,7 @@ impl Signal {
             MEETING if sub == 2 => Signal::MeetingKey(MeetingKey::Camera),
             PALETTE => Signal::Palette(sub, read_palette(&packet[4..])),
             TELEMETRY if sub == 1 => Signal::Telemetry(Telemetry::read(packet)),
+            MOTION => Signal::Motion(Motion::read(packet)?),
             _ => return None,
         })
     }
@@ -330,6 +451,10 @@ impl Signal {
             Signal::MeetingKey(MeetingKey::Camera) => (MEETING, 2, vec![]),
             Signal::Palette(number, palette) => (PALETTE, *number, palette.bytes()),
             Signal::Telemetry(telemetry) => (TELEMETRY, 1, telemetry.bytes()),
+            Signal::Motion(motion) => {
+                let (kind, payload) = motion.bytes();
+                (MOTION, kind, payload)
+            }
         };
         let mut packet = from_host(kind, sub, &payload);
         packet[..2].copy_from_slice(&Product::Keyboard.id().to_be_bytes());
@@ -410,7 +535,17 @@ mod tests {
             storage_run: 13,
             cache_hits: Some(97),
         };
+        let roll = Roll {
+            is_left: true,
+            has_cable: false,
+            is_last: true,
+            cpi: 1_600,
+            count: 2,
+            readings: [[1, -2], [-300, 4_000], [0; 2], [0; 2], [0; 2]],
+        };
         let all = [
+            Signal::Motion(Motion { number: 255, time: 0x0102_0304, what: Moved::Ball(roll) }),
+            Signal::Motion(Motion { number: 0, time: 9, what: Moved::Buttons(5) }),
             Signal::Layer(plain),
             Signal::Layer(LayerLook { animation: Some(animation), ..plain }),
             Signal::Layer(LayerLook { animation: Some(LookAnimation { colour2: None, ..animation }), ..plain }),
@@ -449,7 +584,26 @@ mod tests {
         assert_eq!(meeting(state), packet(&[0xBA, 0xCE, 0x0E, 0, 2, 1, 4]));
         assert_eq!(heartbeat(), packet(&[0xBA, 0xCE, 6]));
         assert_eq!(inactive(), packet(&[0xBA, 0xCE, 0x18]));
+        let loud = Volume { level: 128, is_muted: false };
+        assert_eq!(volume(Some(loud)), packet(&[0xBA, 0xCE, 0x19, 1, 128, 0]));
+        assert_eq!(volume(Some(Volume { is_muted: true, ..loud })), packet(&[0xBA, 0xCE, 0x19, 1, 128, 1]));
+        assert_eq!(volume(None), packet(&[0xBA, 0xCE, 0x19]));
         assert_eq!(haptic(27, Half::Both), packet(&[0xBA, 0xCE, 0x17, 1, 27, 2]));
+
+        let rolled = packet(&[0xF0, 0x22, 0x1A, 1, 1, 0x26, 7, 5, 0, 1, 0, 2, 0, 3, 0xFF, 0xFF, 0, 0, 0x80, 0]);
+        let mut roll =
+            Roll { is_left: false, has_cable: true, is_last: true, cpi: 500, count: 2, readings: Default::default() };
+        roll.readings[..2].copy_from_slice(&[[3, -1], [0, i16::MIN]]);
+        let motion = Motion { number: 7, time: 65_538, what: Moved::Ball(roll) };
+        assert_eq!(Signal::read(&rolled), Some(Signal::Motion(motion)));
+        let pressed = packet(&[0xF0, 0x22, 0x1A, 2, 1, 1, 8, 0, 0, 1, 0, 9]);
+        let motion = Motion { number: 8, time: 65_545, what: Moved::Buttons(1) };
+        assert_eq!(Signal::read(&pressed), Some(Signal::Motion(motion)));
+        for (at, wrong) in [(3, 3), (4, 2), (5, 0x02), (5, 0x62), (7, 0)] {
+            let mut packet = rolled;
+            packet[at] = wrong;
+            assert_eq!(Signal::read(&packet), None, "byte {at} is {wrong}");
+        }
 
         let look = packet(&[0xF0, 0x22, 5, 4, 1, 2, 3, 2, 0x07, 0xD0, 60, 4, 7, 8, 9]);
         let animation =

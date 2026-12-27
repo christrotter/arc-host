@@ -64,6 +64,8 @@ pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
             layers: layers(&device),
             keycodes: keycodes(&device),
             has_layer_files: false,
+            shows_volume: false,
+            has_volume_rest: false,
             pedals: None,
         },
         factory: case("layers-factory.json"),
@@ -87,6 +89,14 @@ pub fn new_keyboard(number: u8, times: Times) -> Keyboard {
     for (name, bytes) in setup.texts {
         keyboard.storage_mut().put(&name, bytes, 1, b"madeup");
     }
+    keyboard
+}
+
+/// The same with firmware 6.8, whose encoders can show the computer's volume and which can say how its trackballs move.
+pub fn newest_keyboard(number: u8, times: Times) -> Keyboard {
+    let mut keyboard = new_keyboard(number, times);
+    keyboard.firmware.version = [6, 8, 0];
+    keyboard.other_version = Some(keyboard.firmware.version);
     keyboard
 }
 

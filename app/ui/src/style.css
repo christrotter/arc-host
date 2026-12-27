@@ -626,6 +626,27 @@ ol {
   flex-basis: 12ch;
 }
 
+/* what's recorded of the trackballs, a day in each row */
+.days {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.days :is(th, td) {
+  padding: 3px 10px 3px 0;
+  text-align: left;
+}
+
+.days th {
+  color: var(--secondary);
+  font-weight: inherit;
+}
+
+.field-text.date {
+  width: auto;
+}
+
 .facts {
   margin: 0;
 }

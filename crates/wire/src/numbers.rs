@@ -125,6 +125,7 @@ impl Number {
         Ok(match value {
             LayerValue::Label(label) => Number::Label(label_bytes(&screen_label("", Some(&label)))),
             LayerValue::Colour(colour) => Number::Colour(Some(look.colour(&colour)?)),
+            LayerValue::Animation(own) if look.is_volume(&own.preset) => return Err(ONLY_ENCODERS.into()),
             LayerValue::Animation(own) => {
                 Number::LayerAnimation(Some((look.animation(&own.preset, &own.tuning)?, target_bits(&own.targets)?)))
             }
@@ -148,6 +149,9 @@ impl Number {
                 Led::Colour(Colour::Named(name)) if is_new && name == "BLACK" => LedNumber::Off,
                 Led::Colour(colour) => LedNumber::Colour(look.colour(&colour)?),
             }),
+            PartValue::Animation(own) if look.is_volume(&own.preset) && part.kind() != PartKind::Encoder => {
+                return Err(ONLY_ENCODERS.into());
+            }
             PartValue::Animation(PartAnimation { preset, tuning }) => {
                 Number::Animation(Some(look.animation(&preset, &tuning)?))
             }
@@ -160,6 +164,8 @@ impl Number {
         })
     }
 }
+
+const ONLY_ENCODERS: &str = "only an encoder can show the volume";
 
 /// A label with zeros after it.
 fn label_bytes(label: &str) -> [u8; 8] {
@@ -225,11 +231,14 @@ impl Table {
 }
 
 /// An animation from a board's bytes; `None` for one that it can't show.
-pub fn read_animation(effect: u8, depth: u8, period: u16, colours: [Hs; 2], flags: u8) -> Option<Animation> {
+pub fn read_animation(
+    effect: u8,
+    depth: u8,
+    period: u16,
+    colours: [Hs; 2],
+    flags: u8,
+    rest: Option<Hs>,
+) -> Option<Animation> {
     let effect = model::Effect::ALL.into_iter().find(|(_, e)| *e as u8 == effect)?.1;
-    if period == 0 || depth > 100 {
-        return None;
-    }
-    let [colour, colour2] = [(2, colours[0]), (4, colours[1])].map(|(flag, hs)| (flags & flag != 0).then_some(hs));
-    Some(Animation { effect, period, depth, colour, colour2, stagger: flags & 1 != 0 })
+    Animation::from_numbers(effect, (period, depth, flags), colours, rest)
 }

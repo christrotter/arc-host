@@ -42,6 +42,10 @@ pub struct Board {
     pub keycodes: BTreeMap<String, u16>,
     /// it keeps every layer in a file of its own, and takes any of them in the same way: from firmware 6.0
     pub has_layer_files: bool,
+    /// an encoder's leds can show the computer's volume: from firmware 6.7
+    pub shows_volume: bool,
+    /// and the leds after the volume can be one colour: from firmware 6.8
+    pub has_volume_rest: bool,
     pub pedals: Option<Pedals>,
 }
 

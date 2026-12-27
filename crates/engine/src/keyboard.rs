@@ -45,6 +45,10 @@ pub const SETTINGS: &str = "keyboard.json";
 const NOTE: &str = "arc-save.json";
 /// The first version of the firmware's layers with a file for each.
 pub const LAYER_FILES: u8 = 14;
+/// The version from which an encoder can show the computer's volume.
+pub const VOLUME: u8 = 16;
+/// And from which the leds after the volume can be one colour.
+const VOLUME_REST: u8 = 17;
 /// How often the keyboard is asked whether its storage is there yet.
 const WHILE_STARTING: Duration = Duration::from_millis(250);
 
@@ -246,13 +250,23 @@ impl<'a> Keeper<'a> {
     fn ask_board(&self) -> Result<Board, Trouble> {
         let wait = self.shared.timing.answer;
         let ident = self.shared.desk().seat(self.key).and_then(|seat| seat.ident.clone());
-        let has_layer_files = ident.is_some_and(|ident| ident.feature(Feature::Layers) >= LAYER_FILES);
+        let version = ident.map_or(0, |ident| ident.feature(Feature::Layers));
+        let [has_layer_files, shows_volume, has_volume_rest] =
+            [LAYER_FILES, VOLUME, VOLUME_REST].map(|from| version >= from);
         let ask = if has_layer_files { layers::ask_keycode } else { push::ask_keycode };
         let keycodes = while_it("ask for its keycodes", own_keycodes(self.line, wait, ask))?;
         let info = self.info()?;
         let name = |number| need(self.line, wait, ask_name(number, self.line.number())).map(|reply| read_name(&reply));
         let layers = (0..info.layers).map(name).collect::<Result<_, _>>()?;
-        Ok(Board { layout_id: info.layout_id, layers, keycodes, has_layer_files, pedals: None })
+        Ok(Board {
+            layout_id: info.layout_id,
+            layers,
+            keycodes,
+            has_layer_files,
+            shows_volume,
+            has_volume_rest,
+            pedals: None,
+        })
     }
 
     fn wait_for_storage(&self) -> Result<(), Trouble> {

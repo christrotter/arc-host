@@ -17,27 +17,30 @@ const ONE_SHOT: &str = "oneshot_timeout";
 const RIGHT_CPI: &str = "cpi_right";
 const LEFT_CPI: &str = "cpi_left";
 const DRAG_CPI: &str = "cpi_dragscroll";
+const MOTION: &str = "motion_record";
 const EFFECTS: &str = "haptic_effect";
 const WHEN: &str = "haptic_when";
 const MOTOR: &str = "haptic_motor";
 const DRIVE: &str = "haptic_drive";
 
 /// The ones that count here, and how many bytes each has.
-pub const FIELDS: [(&str, u8); 10] = [
+pub const FIELDS: [(&str, u8); 11] = [
     (HOLD_MODE, 1),
     (TERM, 2),
     (ONE_SHOT, 2),
     (RIGHT_CPI, 1),
     (LEFT_CPI, 1),
     (DRAG_CPI, 1),
+    (MOTION, 1),
     (EFFECTS, 4),
     (WHEN, 1),
     (MOTOR, 1),
     (DRIVE, 4),
 ];
 
-/// Those that earlier firmware doesn't have: the kind of motor came with 5.50, and its values with 6.3.
-pub const NEWER: [&str; 2] = [MOTOR, DRIVE];
+/// Those that earlier firmware doesn't have: the kind of motor came with 5.50, its values with 6.3, and recording how the
+/// trackballs move with 6.6.
+pub const NEWER: [&str; 3] = [MOTOR, DRIVE, MOTION];
 
 /// A motor's volts are in steps of this many mV.
 const VOLT_STEP: i32 = 50;
@@ -129,6 +132,8 @@ pub fn read_settings(memory: &Memory) -> KeyboardSettings {
         right_cpi: cpi(RIGHT_CPI, KeyboardField::RightCpi),
         left_cpi: cpi(LEFT_CPI, KeyboardField::LeftCpi),
         drag_cpi: cpi(DRAG_CPI, KeyboardField::DragCpi),
+        // this one says what's built in too, for the same reason as the motors below
+        record_motion: bytes(MOTION, 1).map(|bytes| bytes[0] == 2),
         haptic: (haptic != LayerHaptic::default()).then_some(haptic),
         // unlike the others it says what's built in, so that without one it's clear that the firmware has no such setting
         haptic_motor: bytes(MOTOR, 1).map(|motor| {
@@ -140,10 +145,20 @@ pub fn read_settings(memory: &Memory) -> KeyboardSettings {
     }
 }
 
-/// The memory that a keyboard should have for these. There's none for its motors if they don't say.
+/// The memory that a keyboard should have for these. There's none for its motors and for recording if they don't say.
 pub fn memory(settings: &KeyboardSettings) -> Memory {
-    let KeyboardSettings { hold_mode, term, one_shot, right_cpi, left_cpi, drag_cpi, haptic, haptic_motor, wled: _ } =
-        settings;
+    let KeyboardSettings {
+        hold_mode,
+        term,
+        one_shot,
+        right_cpi,
+        left_cpi,
+        drag_cpi,
+        record_motion,
+        haptic,
+        haptic_motor,
+        wled: _,
+    } = settings;
     let ms = |ms: &Option<u32>| ms.map_or(0, |ms| ms as u16 + 1).to_le_bytes().to_vec();
     let cpi = |cpi: &Option<u32>| vec![cpi.map_or(0, |cpi| (cpi / CPI_STEP) as u8)];
     let LayerHaptic { ring, upper, lower, keys, when } = haptic.clone().unwrap_or_default();
@@ -158,6 +173,7 @@ pub fn memory(settings: &KeyboardSettings) -> Memory {
         (EFFECTS, [ring, upper, lower, keys].map(effect).into()),
         (WHEN, vec![when.map_or(0, |when| when as u8 + 1)]),
     ]);
+    memory.extend(record_motion.map(|is_on| (MOTION, vec![u8::from(is_on) + 1])));
     if let Some(HapticMotor { kind, drive }) = *haptic_motor {
         memory.insert(MOTOR, vec![kind as u8 + 1]);
         memory.extend(drive.map(|drive| (DRIVE, drive_bytes(kind, drive).into())));
@@ -187,6 +203,7 @@ mod tests {
             right_cpi: Some(1600),
             left_cpi: Some(100),
             drag_cpi: Some(12_000),
+            record_motion: Some(true),
             haptic: Some(LayerHaptic {
                 ring: effect("STRONG_CLICK_100"),
                 upper: None,
@@ -202,6 +219,7 @@ mod tests {
         assert_eq!(bytes["tapping_term"], [181, 0]);
         assert_eq!(bytes["oneshot_timeout"], 1501u16.to_le_bytes());
         assert_eq!((&bytes["cpi_right"], &bytes["cpi_dragscroll"]), (&vec![16], &vec![120]));
+        assert_eq!(bytes["motion_record"], [2]);
         assert_eq!(bytes["haptic_effect"], [2, 0, 1, 5], "and 4 is what's built in, by the firmware's config.h");
         assert_eq!(bytes["haptic_when"], [3]);
         assert_eq!((&bytes["haptic_motor"], &bytes["haptic_drive"]), (&vec![2], &vec![51, 5, 253, 4]));
@@ -221,6 +239,9 @@ mod tests {
         assert_eq!(read(TERM, &[2, 0]).term, Some(50), "it keeps to the range");
         for byte in [0, 1, 3] {
             assert_eq!(read(MOTOR, &[byte]).haptic_motor, Some(HapticMotor::only(MotorKind::Lra)), "{byte}");
+        }
+        for byte in [0, 1, 3] {
+            assert_eq!(read(MOTION, &[byte]).record_motion, Some(false), "{byte}");
         }
         let drive = |kind: u8, bytes: [u8; 4]| {
             let memory = Memory::from([(MOTOR, vec![kind]), (DRIVE, bytes.into())]);

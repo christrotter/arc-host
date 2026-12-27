@@ -125,6 +125,35 @@ pub fn status(status: &Value) -> String {
     format!("{}\n{}", boards(status), table(lines))
 }
 
+/// How a keyboard's trackballs are, and what's recorded of them.
+pub fn trackball(now: &Value) -> String {
+    let metres = |mm: &Value| format!("{:.1} m", mm.as_f64().unwrap_or_default() / 1000.0);
+    let ball = |ball: &Value| {
+        let cleaned = match (ball["cleaned"].as_str(), ball["days"].as_i64()) {
+            (Some(date), Some(days)) => format!("cleaned on {date}, {days} days ago"),
+            _ => "no cleaning entered".into(),
+        };
+        let due = match ball["dueInDays"].as_i64() {
+            None => String::new(),
+            Some(days) if days > 0 => format!("due in {days} days"),
+            Some(_) => "due for cleaning".into(),
+        };
+        vec![text(&ball["title"]), cleaned, format!("{} rolled since", metres(&ball["mm"])), due]
+    };
+    let day = |day: &Value| {
+        let rolled = |ball: &str| format!("{ball} {}", metres(&day[ball]["mm"]));
+        let count = |name: &str| format!("{name} {}", day[name]);
+        vec![text(&day["date"]), rolled("right"), rolled("left"), count("clicks"), count("lost")]
+    };
+    let recordings = &now["recordings"];
+    let size = recordings["bytes"].as_f64().unwrap_or_default() / 1_000_000.0;
+    let trouble = now["trouble"].as_str().map(|why| format!("trouble: {why}"));
+    let lines = [text(&now["words"]), table(list(&now["balls"]).map(ball).collect())];
+    let days = table(list(&now["days"]).map(day).collect());
+    let kept = format!("recordings: {} days, {size:.1} MB", recordings["days"]);
+    lines.into_iter().chain(trouble).chain([days, kept]).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
 /// What came of asking a WLED.
 pub fn wled(tested: &Value) -> String {
     let how = [&tested["words"], &tested["why"]].into_iter().filter_map(Value::as_str).filter(|one| !one.is_empty());

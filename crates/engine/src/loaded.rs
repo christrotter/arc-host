@@ -236,6 +236,12 @@ impl Loaded {
             (Some(own), now) => settings.haptic_motor = Some(motor_for(own, now)?),
             (None, None) => {}
         }
+        match (self.setup.keyboard.record_motion, settings.record_motion) {
+            (None, Some(_)) => {
+                return Err("its firmware can't record how the trackballs move, which came with 6.6".into());
+            }
+            (own, now) => settings.record_motion = now.or(own.map(|_| false)),
+        }
         Ok(new.set_to(&settings))
     }
 

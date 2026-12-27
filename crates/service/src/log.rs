@@ -87,7 +87,11 @@ fn written(since_1970: Duration) -> String {
 }
 
 fn now() -> String {
-    written(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default())
+    written_at(SystemTime::now())
+}
+
+pub fn written_at(moment: SystemTime) -> String {
+    written(moment.duration_since(UNIX_EPOCH).unwrap_or_default())
 }
 
 fn telemetry_line(time: &str, board: &str, second: &Telemetry) -> String {

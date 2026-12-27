@@ -17,7 +17,7 @@ use crate::http::Address;
 use crate::lights::Health;
 use crate::old_host::HAS_THE_BOARDS;
 use crate::worker::lock;
-use crate::{Parts, as_json, lights};
+use crate::{Parts, as_json, lights, trackball};
 
 /// How many of the apps and sites that were in front are kept.
 const RECENT: usize = 40;
@@ -49,6 +49,7 @@ pub fn run(parts: &Arc<Parts>, heard: Receiver<Heard>) {
         if Instant::now() >= next_look {
             next_look = Instant::now() + look;
             parts.look_for_old_host();
+            parts.look_at_trackballs();
         }
     }
 }
@@ -64,6 +65,33 @@ impl Parts {
                 if is_running { HAS_THE_BOARDS } else { "the old app has ended, so the boards are used from here" };
             self.log.write(Level::Info, &[Tag::Boards], None, text, &[]);
             self.engine.stay_away(is_running.then(|| HAS_THE_BOARDS.into()));
+        }
+    }
+
+    fn look_at_trackballs(&self) {
+        let today = trackball::date(self.computer.time());
+        let (news, result) = self.trackballs.look(&today);
+        if result.is_ok() && !news.is_empty() {
+            // it could be written again
+            lock(&self.now).trackball_trouble = None;
+        }
+        self.note_trackballs(result);
+        for board in news {
+            self.tell("trackball", json!({"board": board}));
+        }
+        let before = mem::replace(&mut lock(&self.now).today, today.clone());
+        if !before.is_empty() && before != today {
+            // one can be due from today on
+            self.tell("boards", self.boards());
+        }
+    }
+
+    /// Says once why something about the trackballs couldn't be kept.
+    pub fn note_trackballs(&self, result: Result<(), String>) {
+        let trouble = result.err();
+        let Some(why) = &trouble else { return };
+        if mem::replace(&mut lock(&self.now).trackball_trouble, trouble.clone()) != trouble {
+            self.log.write(Level::Error, &[Tag::Trackball], None, why, &[]);
         }
     }
 
@@ -185,6 +213,17 @@ impl Parts {
     }
 
     fn hear_board(self: &Arc<Parts>, board: &str, is_active: bool, signal: Signal) {
+        if let Signal::Motion(motion) = signal {
+            // it's in a file of its own, and nothing else is about it
+            let version = || {
+                let boards = self.engine.boards();
+                let ident = boards.into_iter().find(|one| one.id.as_deref() == Some(board))?.ident?;
+                Some(as_json::version(ident.version))
+            };
+            let today = trackball::date(self.computer.time());
+            self.note_trackballs(self.trackballs.hear(board, motion, &today, version));
+            return;
+        }
         if let Signal::Awake { .. } | Signal::Asleep(_) = signal {
             let has_changed = {
                 let demos = &mut lock(&self.now).demos;

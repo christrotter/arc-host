@@ -22,6 +22,12 @@ impl Keycode {
 /// `KC_TRNS`: do what the layer below does.
 pub const TRANSPARENT: u16 = 0x0001;
 
+/// Whether it turns the computer's volume up or down, also with modifiers (which make macOS's steps smaller).
+pub fn is_volume(number: u16) -> bool {
+    // QMK's KC_KB_VOLUME_UP and _DOWN, and KC_VOLU and KC_VOLD
+    number <= 0x1FFF && matches!(number as u8, 0x80 | 0x81 | 0xA9 | 0xAA)
+}
+
 /// What a keycode function's argument is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arg {
@@ -149,6 +155,17 @@ fn split_args(text: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume() {
+        let number = |text| keycode_number(text, &|_| None).unwrap();
+        for text in ["KC_VOLU", "KC_VOLD", "KC_KB_VOLUME_UP", "KC_KB_VOLUME_DOWN", "LSFT(LALT(KC_VOLU))"] {
+            assert!(is_volume(number(text)), "{text}");
+        }
+        for text in ["KC_NO", "KC_MUTE", "KC_KB_MUTE", "KC_BRIU", "LT(1, KC_VOLU)", "MO(1)"] {
+            assert!(!is_volume(number(text)), "{text}");
+        }
+    }
 
     fn read(text: &str) -> Result<u16, String> {
         keycode_number(text, &|name| (name == "ALT_TAB").then_some(0x7E40))

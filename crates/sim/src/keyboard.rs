@@ -15,7 +15,7 @@ use wire::layer_files::{KEYCODES, RESET, SETUP};
 use wire::memory::Memory;
 use wire::packet::{Kind, Packet, crc32};
 use wire::push::Push;
-use wire::signals::{Copy, LayerLook, Meeting, OnOff, Signal, Sleep, Telemetry};
+use wire::signals::{Copy, LayerLook, Meeting, Motion, Moved, OnOff, Signal, Sleep, Telemetry, Volume, read_volume};
 
 use crate::overlay::{Files, Overlay};
 use crate::storage::{Desk, NO_STORAGE, Storage};
@@ -54,7 +54,7 @@ const FIELDS: [(&str, u16, u8); 27] = [
     ("cpi_right", 15, 1),
     ("cpi_left", 16, 1),
     ("cpi_dragscroll", 17, 1),
-    ("kb_unused", 18, 1),
+    ("motion_record", 18, 1),
     ("user_version", 19, 4),
     ("sparkle_palette", 37, 1),
     ("haptic_effect", 38, 4),
@@ -70,7 +70,7 @@ type Settings = [u8; MEMORY];
 
 /// Whose setting it is: 2 is the user's own.
 fn block(name: &str, at: u16) -> u8 {
-    if at >= 37 || name == "user_version" { 2 } else { u8::from(name.starts_with("cpi")) }
+    if at >= 37 || name == "user_version" { 2 } else { u8::from((15..19).contains(&at)) }
 }
 
 fn field<'m>(memory: &'m mut Settings, name: &str) -> &'m mut [u8] {
@@ -81,6 +81,7 @@ fn field<'m>(memory: &'m mut Settings, name: &str) -> &'m mut [u8] {
 /// How this version lists them, with this format for the user's own.
 pub fn fields(version: [u8; 3], user_format: u32) -> Vec<Field> {
     let field = |(name, at, size): (&str, u16, u8)| {
+        let name = if name == "motion_record" && version < MOTION { "kb_unused" } else { name };
         let name = if name == "haptic_motor" && version < [5, 50, 0] { "user_unused" } else { name };
         let format = if name == "user_version" { user_format } else { u32::from(!name.ends_with("unused")) };
         Field { name: name.into(), at, size, block: block(name, at), format }
@@ -154,6 +155,8 @@ struct Running {
     /// the motor that it was last asked to try: its kind and values as they're saved
     tried: Option<[u8; 5]>,
     meeting: Meeting,
+    /// the computer's, and when it said so
+    volume: Option<(Volume, Instant)>,
     copy: OtherHalf,
     /// its settings as they were when it started
     uses: Settings,
@@ -164,12 +167,20 @@ struct Running {
     starts_bootloader: Option<Instant>,
     /// what it has printed that nobody has read yet
     printed: VecDeque<u8>,
+    /// the number of its next packet about a trackball or a mouse button
+    motion: u8,
 }
 
 /// The first version with a file for each layer.
 const LAYER_FILES: [u8; 3] = [6, 0, 0];
 /// from this one on the haptic motors' values are settings
 const MOTOR_VALUES: [u8; 3] = [6, 3, 0];
+/// from this one on an encoder's leds can show the computer's volume
+const VOLUME: [u8; 3] = [6, 7, 0];
+/// from this one on the leds after the volume can be one colour
+const VOLUME_REST: [u8; 3] = [6, 8, 0];
+/// from this one on it can send how its trackballs move
+const MOTION: [u8; 3] = [6, 6, 0];
 
 /// The copy to the other half.
 struct OtherHalf {
@@ -330,6 +341,12 @@ impl Keyboard {
         self.running().tried
     }
 
+    /// How loud it thinks that the computer is. It forgets that after 5 s.
+    pub fn volume(&self, now: Instant) -> Option<Volume> {
+        let (volume, said) = self.running().volume?;
+        (now.saturating_duration_since(said) <= 2 * self.times.heartbeat).then_some(volume)
+    }
+
     pub fn meeting(&self) -> Meeting {
         self.running().meeting
     }
@@ -380,6 +397,10 @@ impl Keyboard {
             return;
         }
         self.firmware.board.has_layer_files = self.has_layer_files();
+        let shows_volume = self.firmware.version >= VOLUME;
+        let has_volume_rest = self.firmware.version >= VOLUME_REST;
+        self.firmware.board.shows_volume = shows_volume;
+        self.firmware.board.has_volume_rest = has_volume_rest;
         let (_, setup, names) = factory_setup(&self.firmware);
         let board = &self.firmware.board;
         let look = Lookup::new(&setup, &names, board, Os::MacOs);
@@ -389,7 +410,9 @@ impl Keyboard {
             setup.layer(name).map(|layer| layer_cells(Product::Keyboard, &look, layer).made).unwrap_or_default()
         };
         let template = || board.layers.iter().map(|known| own(&known.name)).collect();
-        let whole = self.has_layer_files().then(|| WholeLayers::new(Product::Keyboard, template()));
+        let whole = self
+            .has_layer_files()
+            .then(|| WholeLayers::new(Product::Keyboard, [shows_volume, has_volume_rest], template()));
         self.on = Some(Running {
             since: now,
             is_mounted: false,
@@ -412,12 +435,14 @@ impl Keyboard {
             played: None,
             tried: None,
             meeting: Meeting::default(),
+            volume: None,
             copy: OtherHalf { state: Copy::Unknown, due: None, until: None, has: None },
             uses: self.halves[self.cable].memory,
             is_demo: false,
             restarts: None,
             starts_bootloader: None,
             printed: VecDeque::new(),
+            motion: 0,
         });
         self.self_test(0, None);
     }
@@ -558,6 +583,19 @@ impl Keyboard {
         self.load_layers();
     }
 
+    /// What it says as a trackball or a mouse button moves, at this time by its own clock: nothing, unless it's set to
+    /// and a computer is there.
+    pub fn moves(&mut self, now: Instant, time: u32, what: Moved) -> Vec<Packet> {
+        let is_on = self.firmware.version >= MOTION && self.uses("motion_record") == [2] && self.has_host(now).0;
+        let running = self.on.as_mut().expect("it has power");
+        if !is_on {
+            return vec![];
+        }
+        let number = running.motion;
+        running.motion = number.wrapping_add(1);
+        vec![Signal::Motion(Motion { number, time, what }).packet()]
+    }
+
     /// What it does by itself as time goes on, and says.
     pub fn tick(&mut self, now: Instant) -> Vec<Packet> {
         let Some(running) = &mut self.on else { return vec![] };
@@ -661,6 +699,7 @@ impl Keyboard {
                 running.played = Some((packet[4], packet[5]));
                 running.tried = Some(packet[6..11].try_into().expect("it's 5 bytes"));
             }
+            0x19 if self.firmware.version >= VOLUME => running.volume = read_volume(packet).map(|volume| (volume, now)),
             0x16 => {
                 running.is_demo = packet[3] == 1;
                 return vec![self.layer_state()];
@@ -675,8 +714,14 @@ impl Keyboard {
                 const FEATURES: [u8; 20] = [8, 1, 2, 13, 2, 1, 3, 1, 1, 1, 1, 1, 1, 1, 0, 3, 1, 1, 1, 1];
                 let mut features = FEATURES;
                 if running.whole.is_some() {
-                    (features[0], features[1], features[3]) = (0, 2, 14);
+                    let layers = match self.firmware.version {
+                        version if version >= VOLUME_REST => 17,
+                        version if version >= VOLUME => 16,
+                        _ => 14,
+                    };
+                    (features[0], features[1], features[3]) = (0, 2, layers);
                 }
+                features[16] += u8::from(self.firmware.version >= MOTION);
                 put(6, &[1]);
                 put(7, &self.firmware.version);
                 put(10, &[1 | u8::from(self.cable == 0) << 1, FEATURES.len() as u8]);

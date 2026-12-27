@@ -1,10 +1,12 @@
 //! The keyboard's own settings, which count wherever no layer and no keycode says otherwise, and where WLED is.
 
-use model::{HoldMode, KeyboardField, KeyboardSettings, LayerField, MOTORS, MotorKind, Place};
+use model::{HoldMode, KeyboardField, KeyboardSettings, MOTORS, MotorKind, Place};
 use serde_json::{Value, json};
 use wire::files::{haptic_motor, keyboard_json};
 
-use crate::editor::{Choice, Editor, Field, Input, Section, Shape, Tab, View, layer_shapes, options, plain, shape};
+use crate::editor::{
+    Choice, Editor, Field, Input, Section, Shape, Tab, View, haptic_shapes, options, plain, shape, yes_or_no,
+};
 
 /// What it's called where nothing around it says what it is.
 pub fn title(field: KeyboardField) -> &'static str {
@@ -15,6 +17,7 @@ pub fn title(field: KeyboardField) -> &'static str {
         KeyboardField::RightCpi => "Keyboard, moving the pointer",
         KeyboardField::LeftCpi => "Keyboard, scrolling with the left trackball",
         KeyboardField::DragCpi => "Keyboard, scrolling with the right trackball",
+        KeyboardField::RecordMotion => "Keyboard, record trackball motion",
         KeyboardField::Haptic => "Keyboard, haptics",
         KeyboardField::HapticMotor => "Keyboard, haptic motors",
         KeyboardField::Wled => "WLED's address",
@@ -30,6 +33,7 @@ fn short_title(field: KeyboardField) -> &'static str {
         KeyboardField::RightCpi => "Moving the pointer",
         KeyboardField::LeftCpi => "Scrolling with the left one",
         KeyboardField::DragCpi => "Scrolling with the right one",
+        KeyboardField::RecordMotion => "Record trackball motion",
         KeyboardField::Haptic => "",
         KeyboardField::HapticMotor => "Motors",
         KeyboardField::Wled => "Address",
@@ -104,7 +108,8 @@ pub fn shapes(field: KeyboardField, value: &Value) -> Vec<Shape> {
         KeyboardField::Term => number(5, "ms"),
         KeyboardField::OneShot => number(50, "ms"),
         KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => number(100, "CPI"),
-        KeyboardField::Haptic => return layer_shapes(LayerField::Haptic),
+        KeyboardField::RecordMotion => yes_or_no(),
+        KeyboardField::Haptic => return haptic_shapes(),
         KeyboardField::HapticMotor => return motor_shapes(value),
         KeyboardField::Wled => Input::Wled,
     };
@@ -121,7 +126,7 @@ impl View<'_> {
         let sources = [(own, String::new()), (of(&KeyboardSettings::built_in()), "the firmware".into())];
         let mut rows = self.rows(shapes, &sources);
         // it always says all of it, so there's nothing to clear
-        if field == KeyboardField::HapticMotor {
+        if field.stays() {
             rows.iter_mut().for_each(|row| row.clear = None);
         }
         // the keyboard's config screen can write down what's built in, too
@@ -129,13 +134,15 @@ impl View<'_> {
             let built_in = row.path.iter().fold(&sources[1].0, |value, name| &value[name.as_str()]);
             !row.own.is_null() && row.own != *built_in
         });
-        let is_too_old = field == KeyboardField::HapticMotor && own_is_null;
         let cannot = match () {
             () if field.needs_restart() && !self.has_settings => {
                 Some("The keyboard hasn't said what it's set to.".into())
             }
-            () if is_too_old => {
+            () if field == KeyboardField::HapticMotor && own_is_null => {
                 Some("Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones.".into())
+            }
+            () if field == KeyboardField::RecordMotion && own_is_null => {
+                Some("Its firmware can't. It can from 6.6 on, on both halves.".into())
             }
             () => None,
         };
@@ -149,13 +156,24 @@ impl View<'_> {
         };
         let mut sections = vec![
             section("Keys", &[KeyboardField::HoldMode, KeyboardField::Term, KeyboardField::OneShot]),
-            section("Trackballs", &[KeyboardField::RightCpi, KeyboardField::LeftCpi, KeyboardField::DragCpi]),
+            section(
+                "Trackballs",
+                &[KeyboardField::RightCpi, KeyboardField::LeftCpi, KeyboardField::DragCpi, KeyboardField::RecordMotion],
+            ),
             section("Haptics", &[KeyboardField::HapticMotor, KeyboardField::Haptic]),
         ];
         let last = sections[0].tabs[0].fields.last_mut().and_then(|field| field.rows.last_mut());
         last.expect("they're listed above").note = Some(
             "Each half has these for itself. The ones of the half with the cable count, and those are here.".into(),
         );
+        let record = sections[1].tabs[0].fields.last_mut().expect("they're listed above");
+        record.rows[0].note = record.cannot.is_none().then(|| {
+            "For the Trackball page. Only how far the balls roll and when a mouse button is pressed is kept, on this \
+             computer. Reset and backups leave this as it is."
+                .into()
+        });
+        // Reset leaves it
+        record.is_changed = false;
         let motors = sections[2].tabs[0].fields.first_mut().expect("they're listed above");
         motors.rows[0].note = motors.cannot.is_none().then(|| {
             "Which kind is in the keyboard, on both halves. An LRA shakes and an ERM spins. Set to the wrong one, they \

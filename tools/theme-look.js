@@ -118,7 +118,7 @@ for (const mode of ['light', 'dark']) {
   await until('.popover');
   await seen('editor');
   await press('Escape');
-  for (const page of ['Keycodes', 'Devices', 'Logs', 'Settings']) {
+  for (const page of ['Keycodes', 'Devices', 'Trackball', 'Logs', 'Settings']) {
     await click(page);
     if (page === 'Logs') await click('Info');
     await seen(page.toLowerCase());

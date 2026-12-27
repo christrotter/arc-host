@@ -39,6 +39,10 @@ pub enum Firmware {
     Any,
     /// the keyboard's before 6.0
     Older,
+    /// the keyboard's before 6.7
+    BeforeVolume,
+    /// the keyboard's 6.7, which has the volume without this
+    BeforeVolumeRest,
     /// the pedals' before 2.0
     OlderPedals,
 }
@@ -90,6 +94,20 @@ pub const GAPS: &[Gap] = &[
         of: Of::Stopped(
             |look, part, value| matches!(value, PartValue::Key(k) if part.kind() == PartKind::Pedal && look.only_on_the_keyboard(k).is_some()),
         ),
+    },
+    Gap {
+        on: Layers::Every,
+        with: Firmware::BeforeVolume,
+        what: "an encoder's leds showing the computer's volume",
+        why: "the keyboard can do it from firmware 6.7 on",
+        of: Of::Stopped(|look, _, value| matches!(value, PartValue::Animation(own) if look.is_volume(&own.preset))),
+    },
+    Gap {
+        on: Layers::Every,
+        with: Firmware::BeforeVolumeRest,
+        what: "one colour on an encoder's leds that the volume doesn't reach",
+        why: "the keyboard can do it from firmware 6.8 on",
+        of: Of::Stopped(|look, _, value| matches!(value, PartValue::Animation(own) if look.has_volume_rest(own))),
     },
     Gap {
         on: Layers::Others,
@@ -210,6 +228,8 @@ impl Gap {
         let is_its_firmware = match self.with {
             Firmware::Any => true,
             Firmware::Older => !board.has_layer_files,
+            Firmware::BeforeVolume => !board.shows_volume,
+            Firmware::BeforeVolumeRest => board.shows_volume && !board.has_volume_rest,
             Firmware::OlderPedals => board.has_older_pedals(),
         };
         is_its_firmware

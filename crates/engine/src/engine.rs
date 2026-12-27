@@ -19,7 +19,7 @@ use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
 use wire::ident::Product;
 use wire::packet::Packet;
-use wire::signals::{Half, Meeting, Signal, demo, haptic, haptic_as, passes_to};
+use wire::signals::{Half, Meeting, Signal, Volume, demo, haptic, haptic_as, passes_to};
 
 use crate::Timing;
 use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status, Tag};
@@ -380,6 +380,11 @@ impl Engine {
 
     pub fn set_meeting(&self, meeting: Meeting) {
         self.shared.change(|desk| desk.meeting = meeting);
+    }
+
+    /// How loud the computer is. `None` if that isn't known.
+    pub fn set_volume(&self, volume: Option<Volume>) {
+        self.shared.change(|desk| desk.volume = volume);
     }
 
     /// A part of the program outside the engine is still at it. The keyboard is only told that the computer's there while

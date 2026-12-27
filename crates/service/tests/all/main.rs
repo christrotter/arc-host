@@ -8,6 +8,7 @@ mod firmware;
 mod layer_files;
 mod lights;
 mod page;
+mod trackball;
 mod wled;
 
 use std::io::{self, BufRead, BufReader, Write};

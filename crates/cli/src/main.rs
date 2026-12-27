@@ -29,9 +29,11 @@ const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
   backups BOARD                       the setups that this computer has kept
   restore BOARD TIME | FOLDER         put one of them back, or the files in a folder
   demo BOARD [off]                    the keyboard shows off, until a key is pressed
+  trackball BOARD                     when its trackballs were cleaned, and what's recorded of them
   wled ADDRESS                        how the WLED there is
   settings [NAME VALUE]               folder PATH | none, firmware PATH | none, meetingKeys on | off,
-                                      logFiles N, logMegabytes N, debug off | service | keyboard | all
+                                      logFiles N, logMegabytes N, debug off | service | keyboard | all,
+                                      trackballDays N | none
   allow site | control                have the OS ask you for a permission
   service [on | off]                  whether the service runs, from now on and after each login
 
@@ -199,6 +201,7 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
         }
         ["demo", board] => (of(board, json!({"do": "demo", "on": true})), show::done),
         ["demo", board, "off"] => (of(board, json!({"do": "demo", "on": false})), show::done),
+        ["trackball", board] => (of(board, json!({"do": "trackball"})), show::trackball),
         ["wled", address] => (ask(json!({"do": "wled", "address": address})), show::wled),
         ["settings"] => (ask(json!({"do": "settings"})), show::settings),
         ["settings", name, value] => {

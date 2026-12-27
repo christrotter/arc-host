@@ -283,11 +283,12 @@ State:
 | Both halves set to one side | keyboard 6.1.0: a band on the screens, a warning in the app and a line in the log. Not seen on a board yet |
 | The chips' diagnostics | keyboard 6.2.0: a line for each chip after each self-test, by chip in the log |
 | The haptic motor's values | keyboard 6.3.0: set in the app, tried without a restart. No value on the page is above what the motors on the list can take (`MOTORS` in `crates/model/src/haptic.rs`). Not changed on a board yet: **the first try is the user's,** as wrong values could overdrive a motor |
+| An encoder shows the computer's volume | an animation, `volume`, from keyboard 6.7.0 (`volume_leds.c`, effect 6, packet `0x19`), as a VU meter, with its three colours, its brightness and how dim the rest is in the layer (the user, 2026-12-27: green, yellow and red as 6 / 4 / 2, dim is 70% of bright). From 6.8.0 the leds after the volume can be one colour with its own brightness instead, which the user asked for the same day and which isn't on a board yet. 6.5.0 and 6.5.1 had it as a box with fixed colours, and the user saw the bar and its direction work (2026-12-27). As an animation it isn't on a board yet. The app turns the box into the animation. Only `watch_volume` is macOS's own (`docs/other-os.md`). It isn't in a template, as `layers.json` has no place for it |
 | The pedals' cleanup | pedals 2.1.0: the trackball's and its ring's code, and what nothing used, are out |
 
 What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".
 
-**Before phase 7** (the user, 2026-12-26): the kind of haptic motor, LRA or ERM, is a setting of the keyboard, `haptic_motor`, from firmware 5.50. It takes a byte that was unused, so older firmware and the old host work as before, and the app says so where it's missing. It's part of the board: Reset, backups and templates leave it (`KeyboardField::is_hardware`). The user has checked it on a board with ERM motors. A keyboard that isn't in use can be changed and saved to as well (the user, 2026-12-26): the one on show gets the edits (`docs/app.md`).
+**Before phase 7** (the user, 2026-12-26): the kind of haptic motor, LRA or ERM, is a setting of the keyboard, `haptic_motor`, from firmware 5.50. It takes a byte that was unused, so older firmware and the old host work as before, and the app says so where it's missing. It's part of the board: Reset, backups and templates leave it (`KeyboardField::stays`). The user has checked it on a board with ERM motors. A keyboard that isn't in use can be changed and saved to as well (the user, 2026-12-26): the one on show gets the edits (`docs/app.md`).
 
 **Done when** the firmware has one lookup and one format. **The user** flashes both halves.
 
@@ -305,6 +306,8 @@ Starts when the friend is ready, any time after phase 4. Nothing before it waits
 - The API's transport is behind an interface (`os::Listener`, `os::Connection`): a Unix socket now, a named pipe on Windows.
 - An app layer's match has a kind (bundle id, name, site). An unknown kind is kept and skipped quietly, so an `exe` kind can be added. Don't write `exe` into `profiles.json` while the old host still reads it.
 - A named keycode can hold a value per OS in the model. Only macOS is filled in.
+
+**What each OS has to supply** is in `docs/other-os.md`, by function and by feature.
 
 **The work, when it starts:**
 

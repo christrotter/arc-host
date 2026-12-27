@@ -305,3 +305,18 @@ fn the_firmware_reads_them_the_same() {
     }
     std::fs::remove_dir_all(out).unwrap();
 }
+
+/// Firmware 6.5 had a field of its own for what's an animation now.
+#[test]
+fn the_volume_of_firmware_6_5_becomes_the_animation() {
+    let part = PartId::from_name("L_RING").unwrap();
+    let files = write(&setup(), &mut SetupFiles::default());
+    let file = layer_file("_NAV");
+    let old = changed(&files, &file, FileKind::Layer, |json| json["parts"]["L_RING"] = json!({"volume": true}));
+    let (mut again, read) = SetupFiles::read(&old).unwrap();
+    assert_eq!(read.unread, []);
+    let volume = PartAnimation { preset: VOLUME.into(), tuning: Tuning::default() };
+    assert_eq!(read.layer("_NAV").unwrap().get(part, PartField::Animation), Some(PartValue::Animation(volume)));
+    let json = json_of(FileKind::Layer, &write(&read, &mut again)[&file]);
+    assert_eq!(json["parts"]["L_RING"], json!({"animation": {"preset": "volume"}}));
+}

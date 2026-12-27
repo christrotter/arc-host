@@ -11,7 +11,7 @@ use wire::console::Printed;
 use wire::firmware::{Build, Field, Halves};
 use wire::ident::{Ident, Product};
 use wire::other_half::Step;
-use wire::signals::{Meeting, Signal, Time};
+use wire::signals::{Meeting, Signal, Time, Volume};
 
 use crate::Timing;
 use crate::drives::Drives;
@@ -180,6 +180,8 @@ pub struct Desk {
     pub fronted: Option<Instant>,
     pub since: Option<Instant>,
     pub meeting: Meeting,
+    /// the computer's, if it's known
+    pub volume: Option<Volume>,
     pub is_closing: bool,
     /// boards that are plugged in are being opened, one after another
     pub is_opening: bool,

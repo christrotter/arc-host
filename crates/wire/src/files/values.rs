@@ -9,7 +9,7 @@ use model::{
     Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticMotor, HapticWhen, HoldMode, Hs,
     KeyHaptic, KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue,
     Led, Lookup, MOTORS, Match, Mod, MotorKind, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind,
-    PartValue, Preset, Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
+    PartValue, Preset, Rest, RestColour, Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
 };
 use serde_json::{Map, Value, json};
 
@@ -139,6 +139,13 @@ fn led(value: &Value, is_any_colour: bool) -> Result<Option<Led>> {
     }))
 }
 
+fn rest_colour(value: &Value) -> Result<RestColour> {
+    Ok(match colour(value)? {
+        Colour::Named(name) if name == OFF => RestColour::Off,
+        colour => RestColour::Colour(colour),
+    })
+}
+
 fn numbers(hs: Hs) -> Value {
     let Hs(h, s) = as_colour(hs);
     json!([h, s])
@@ -151,6 +158,12 @@ fn tuning(fields: &mut Object) -> Result<Tuning> {
         colour: fields.read("colour", colour)?,
         colour2: fields.read("colour2", colour)?,
         stagger: fields.read("stagger", boolean)?,
+        colour3: fields.read("colour3", colour)?,
+        brightness: fields.read("brightness", number)?,
+        dim: fields.read("dim", number)?,
+        rest: fields.read("rest", |v| by_name(&Rest::ALL, v))?,
+        rest_colour: fields.read("restColour", rest_colour)?,
+        rest_brightness: fields.read("restBrightness", number)?,
     })
 }
 
@@ -315,6 +328,7 @@ pub fn read_keyboard(field: KeyboardField, value: &Value) -> Result<Option<Keybo
         KeyboardField::RightCpi => Some(KeyboardValue::RightCpi(in_range(value)?)),
         KeyboardField::LeftCpi => Some(KeyboardValue::LeftCpi(in_range(value)?)),
         KeyboardField::DragCpi => Some(KeyboardValue::DragCpi(in_range(value)?)),
+        KeyboardField::RecordMotion => Some(KeyboardValue::RecordMotion(boolean(value)?)),
         KeyboardField::Haptic => {
             let haptic = layer_haptic(value)?;
             haptic.numbers()?;
@@ -496,6 +510,8 @@ impl Writer<'_> {
                 return None;
             }
             PartValue::Led(l) | PartValue::CcwLed(l) | PartValue::CwLed(l) => self.led(l, |name| self.led_colour(name)),
+            // the older files are for firmware that can't
+            PartValue::Animation(own) if self.file != File::Api && self.look.is_volume(&own.preset) => return None,
             PartValue::Animation(PartAnimation { preset, tuning }) => self.animation(preset, tuning, &None),
             PartValue::Turn(turn) => name_of(&Turn::ALL, turn),
             PartValue::Haptic(KeyHaptic { effect: Some(effect), when: None }) if self.file != File::Api => {
@@ -603,14 +619,25 @@ impl Writer<'_> {
     }
 
     fn tuning(&self, tuning: &Tuning) -> Map<String, Value> {
-        let Tuning { period, depth, colour, colour2, stagger } = tuning;
+        let Tuning { period, depth, colour, colour2, stagger, colour3, brightness, dim, .. } = tuning;
+        let Tuning { rest, rest_colour, rest_brightness, .. } = tuning;
         let colour_of = |c: &Option<Colour>| c.as_ref().map(|c| self.colour(c, |name| self.led_colour(name)));
+        let rest_colour = rest_colour.as_ref().and_then(|rest| match rest {
+            RestColour::Off => Some(json!(OFF)),
+            RestColour::Colour(colour) => colour_of(&Some(colour.clone())),
+        });
         let fields = object([
             ("period", period.map(Value::from)),
             ("depth", depth.map(Value::from)),
             ("colour", colour_of(colour)),
             ("colour2", colour_of(colour2)),
             ("stagger", stagger.map(Value::from)),
+            ("colour3", colour_of(colour3)),
+            ("brightness", brightness.map(Value::from)),
+            ("dim", dim.map(Value::from)),
+            ("rest", rest.as_ref().map(|rest| name_of(&Rest::ALL, rest))),
+            ("restColour", rest_colour),
+            ("restBrightness", rest_brightness.map(Value::from)),
         ]);
         let Value::Object(fields) = fields else { unreachable!("it's an object") };
         fields
@@ -663,6 +690,7 @@ pub fn write_keyboard(value: &KeyboardValue) -> Value {
         | KeyboardValue::RightCpi(number)
         | KeyboardValue::LeftCpi(number)
         | KeyboardValue::DragCpi(number) => json!(number),
+        KeyboardValue::RecordMotion(is_on) => json!(is_on),
         KeyboardValue::Haptic(haptic) => write_haptic(haptic),
         KeyboardValue::HapticMotor(motor) => write_haptic_motor(motor),
         KeyboardValue::Wled(address) => json!(address),

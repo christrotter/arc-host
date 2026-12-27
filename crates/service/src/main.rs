@@ -89,6 +89,8 @@ fn main() -> ExitCode {
         ours.stop();
         exit(0);
     });
+    let for_volume = service.clone();
+    thread::spawn(move || os::watch_volume(move |volume| for_volume.volume(volume)));
     os::watch_front(move |app, since| service.front(app, since));
     ExitCode::SUCCESS
 }

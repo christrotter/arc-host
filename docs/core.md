@@ -37,7 +37,7 @@ There are two ways a keyboard keeps its layers, by its firmware. `Board::has_lay
 | the keyboard's own settings, which are in its memory and not in a file | `wire::settings` |
 | what's different in a backup, and what a later template changes | `wire::files`: `changes_to`, `upgrade` |
 | a layer as the app draws it, and what there is to pick from | `view`: `look`, `about` |
-| the heartbeat, the clock, meetings, and what a board says by itself | `wire::signals` |
+| the heartbeat, the clock, meetings, the computer's volume, and what a board says by itself | `wire::signals` |
 
 Whatever makes something for a board gives two things: what it made, and a list of what it left out and why (`Built`). One bad value never stops the rest.
 

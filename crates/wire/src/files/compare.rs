@@ -10,11 +10,11 @@ use super::changes::{Change, value_at};
 use super::values::{File, Writer};
 
 /// Everything that can be different between two setups, apart from the template that each was made from, and what
-/// the board itself is made of. A layer of the
+/// stays with the board ([`KeyboardField::stays`]). A layer of the
 /// keyboard's own that only one of them has comes with the firmware, so it isn't here.
 fn places(ours: &Setup, theirs: &Setup) -> Vec<Place> {
     let mut all: Vec<_> =
-        KeyboardField::ALL.iter().filter(|field| !field.is_hardware()).map(|field| Place::Keyboard(*field)).collect();
+        KeyboardField::ALL.iter().filter(|field| !field.stays()).map(|field| Place::Keyboard(*field)).collect();
     let keycodes: BTreeSet<_> = ours.keycodes.keys().chain(theirs.keycodes.keys()).collect();
     all.extend(keycodes.into_iter().map(|name| Place::Keycode(name.clone())));
     let animations: BTreeSet<_> = ours.animations.keys().chain(theirs.animations.keys()).collect();

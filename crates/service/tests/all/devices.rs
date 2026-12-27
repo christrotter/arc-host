@@ -32,7 +32,8 @@ fn every_setting_gets_to_the_keyboard() {
     let id = machine.plug(&bench, keyboard);
     let mut page = look(&machine, &id, json!({"open": "keyboard"}));
     let rows = |page: &Value| -> Vec<(Value, Value)> {
-        let fields = fields(page).into_iter();
+        // what this version can't do has nothing to set
+        let fields = fields(page).into_iter().filter(|field| field["cannot"].is_null());
         fields
             .flat_map(|f| {
                 f["rows"].as_array().unwrap().iter().map(|r| (f["at"].clone(), r.clone())).collect::<Vec<_>>()

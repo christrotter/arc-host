@@ -27,15 +27,17 @@ interface Props {
   row: Row;
   /** off and the base effect too, but for those that the layer can't have here */
   led: { cannot: Choice[] } | null;
+  /** off too, where there's no base effect */
+  hasOff?: boolean;
   onSet(value: Value, stroke?: string): void;
 }
 
-export function ColourInput({ row, led, onSet }: Props) {
+export function ColourInput({ row, led, hasOff = false, onSet }: Props) {
   const { store } = useHere();
   const { about, status } = useStore();
   const [isMixing, setMixing] = useState(false);
   const own = status?.settings.app.colours ?? [];
-  const named = (about?.colours ?? []).filter(({ colour }) => led || colour);
+  const named = (about?.colours ?? []).filter(({ colour, title }) => led || colour || (hasOff && title === 'off'));
   // the keyboard's files have some of the named ones as numbers
   const isNamed = named.some(({ value, colour }) => same(value, row.own) || (!!colour && colour === row.colour));
   const isOwn = own.some((one) => same(one, row.own));

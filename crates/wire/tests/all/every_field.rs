@@ -26,6 +26,7 @@ fn part_values(part: PartId, field: PartField) -> Vec<PartValue> {
         colour: Some(colour("MOSS")),
         colour2: Some(Colour::Hs(Hs(1, 2))),
         stagger: Some(true),
+        ..Default::default()
     };
     let animations = [Tuning::default(), tuned].map(|tuning| PartAnimation { preset: "Glow".into(), tuning });
     let effects = [HapticEffect::OFF, "SHARP_CLICK_100"].map(|name| HapticEffect(name.into()));
@@ -42,7 +43,31 @@ fn part_values(part: PartId, field: PartField) -> Vec<PartValue> {
         PartField::Led => leds.into_iter().map(PartValue::Led).collect(),
         PartField::CcwLed => leds.into_iter().map(PartValue::CcwLed).collect(),
         PartField::CwLed => leds.into_iter().map(PartValue::CwLed).collect(),
-        PartField::Animation => animations.map(PartValue::Animation).into(),
+        PartField::Animation => {
+            let bright = Tuning {
+                brightness: Some(7),
+                dim: Some(0),
+                colour2: Some(colour("MOSS")),
+                colour3: Some(colour("MOSS")),
+                ..Default::default()
+            };
+            let one = Tuning {
+                rest: Some(Rest::Colour),
+                rest_colour: Some(RestColour::Colour(colour("MOSS"))),
+                rest_brightness: Some(0),
+                ..Default::default()
+            };
+            let off = Tuning {
+                rest: Some(Rest::Colour),
+                rest_colour: Some(RestColour::Off),
+                rest_brightness: Some(7),
+                ..Default::default()
+            };
+            let volumes = [Tuning::default(), bright, one, off];
+            let volumes = volumes.map(|tuning| PartAnimation { preset: VOLUME.into(), tuning }).into_iter();
+            let volumes = volumes.filter(|_| part.kind() == PartKind::Encoder);
+            animations.into_iter().chain(volumes).map(PartValue::Animation).collect()
+        }
         PartField::Turn => Turn::ALL.map(|(_, turn)| PartValue::Turn(turn)).into(),
         PartField::Haptic => key_haptics.map(PartValue::Haptic).into(),
         PartField::CcwHaptic => effects.map(PartValue::CcwHaptic).into(),

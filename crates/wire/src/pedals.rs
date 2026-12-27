@@ -70,8 +70,9 @@ pub fn block(Source { file, look }: Source) -> Built<Vec<u8>> {
 
     let mut body = vec![table.animations.len() as u8];
     for animation in &table.animations {
-        let Animation { effect, period, depth, colour, colour2, stagger: _ } = *animation;
-        let ([high, low], flags) = (period.to_be_bytes(), animation.flags());
+        let Animation { effect, colour, colour2, .. } = *animation;
+        let (period, depth, flags) = animation.numbers();
+        let [high, low] = period.to_be_bytes();
         let [Hs(h, s), Hs(h2, s2)] = [colour, colour2].map(|c| c.unwrap_or(Hs(0, 0)));
         body.extend([effect as u8, depth, high, low, h, s, h2, s2, flags]);
     }
@@ -117,7 +118,7 @@ pub fn read_block(block: &[u8]) -> Result<BTreeMap<u8, Given>, String> {
         .as_chunks::<ANIMATION>()
         .0
         .iter()
-        .map(|a| read_animation(a[0], a[1], u16_at(a, 2), [Hs(a[4], a[5]), Hs(a[6], a[7])], a[8]))
+        .map(|a| read_animation(a[0], a[1], u16_at(a, 2), [Hs(a[4], a[5]), Hs(a[6], a[7])], a[8], None))
         .collect();
     let animation = |number: u8| table.get(number as usize).copied().flatten();
     let mut out = BTreeMap::new();

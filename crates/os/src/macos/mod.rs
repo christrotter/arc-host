@@ -9,6 +9,7 @@ pub mod login;
 mod process;
 mod shell;
 pub mod update;
+mod volume;
 mod window;
 
 use std::io;
@@ -22,6 +23,7 @@ pub use events::{BROWSER, allow_control, allow_site, show_privacy, site};
 pub use front::watch_front;
 pub use process::{Stop, is_running, time};
 pub use shell::{end_group, in_shell, installed};
+pub use volume::watch_volume;
 pub use window::{keep_frame, pick_file, pick_folder};
 
 use crate::{Folders, short_name};

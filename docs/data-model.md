@@ -86,7 +86,7 @@ classDiagram
 |---|---|---|---|---|
 | Key, thumb, dpad direction | one | one | yes | effect, and when |
 | Paddle, dpad press | one | none | no | effect, and when |
-| Encoder | one per turn direction | still, and one per direction | on the still colour, plus a turn style (`sides`, `meter`) | effect per direction |
+| Encoder | one per turn direction | still, and one per direction | on the still colour, plus a turn style (`sides`, `meter`). From firmware 6.7, `volume` is one more animation: a VU meter of the computer's volume in place of both, while its turns are volume keys. It has `colour`, `colour2` and `colour3` from quiet to loud, `brightness` (1-100%) and `dim` (0-100% of that, for the leds after the volume), and no period or depth. From firmware 6.8, `rest` is `dim` or `colour`: with `colour`, those leds are `restColour` at `restBrightness` (0-100%), or off when `restColour` is `___o___`. What's set for the other choice stays in the layer, so it's there when the user goes back. No setup has to define it | effect per direction |
 | Pedal | one, no mk22 custom keycodes | one | yes | no |
 | Wing panel logo, surround | none | one | no | no |
 
@@ -181,4 +181,4 @@ What the firmware or its files can't do for a layer is in one table, `GAPS` in `
 |---|---|
 | App layers | before 6.0: an encoder's led off, and more than 8 different animations (the other layers share 32). Before the pedals' 2.0: a pedal's led off |
 | Base layers | a new layer, or another order. Before 6.0: a name for what an encoder does, and an animation on a key or a dpad whose colour is the layer below's. Before the pedals' 2.0: that on a pedal, and another colour for the lights between the pedals |
-| Every layer | a text, a macro or a tap / hold on a pedal. Before 6.0 also white by its name on a key, which shows the base effect |
+| Every layer | before 6.7: an encoder's leds showing the volume. A text, a macro or a tap / hold on a pedal. Before 6.0 also white by its name on a key, which shows the base effect |

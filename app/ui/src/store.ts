@@ -15,7 +15,7 @@ interface Edits {
 }
 
 /** The window's pages. */
-export type TabName = 'keyboard' | 'keycodes' | 'devices' | 'logs' | 'settings';
+export type TabName = 'keyboard' | 'keycodes' | 'devices' | 'trackball' | 'logs' | 'settings';
 
 /** What's on show. */
 interface Where {
@@ -62,6 +62,8 @@ export interface State {
   about: About | null;
   /** goes up each time that the service says something about the boards, for what's asked about them */
   told: number;
+  /** the same for what's recorded of the trackballs */
+  rolled: number;
   canUndo: boolean;
   canRedo: boolean;
   isSaving: boolean;
@@ -143,7 +145,7 @@ export function deviceOf(state: State): Board | 'wled' | 'bare' | 'pedal' {
 export class Store {
   #state: State = {
     service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, keycode: null, device: null,
-    page: null, trouble: null, wrong: null, about: null, told: 0, canUndo: false, canRedo: false, isSaving: false,
+    page: null, trouble: null, wrong: null, about: null, told: 0, rolled: 0, canUndo: false, canRedo: false, isSaving: false,
     progress: 0, written: 0, notice: null, themes: null, draft: null, update: { newer: null, look: 'none yet' },
   };
   #listeners = new Set<() => void>();
@@ -221,6 +223,9 @@ export class Store {
       case 'building':
       case 'bare':
         this.#set({ status: { ...status, [heard.event]: heard[heard.event] } });
+        return;
+      case 'trackball':
+        if (heard.board === this.#state.board?.id) this.#set({ rolled: this.#state.rolled + 1 });
         return;
       case 'install':
         this.#set({ status: { ...status, install: heard.install as Status['install'] }, told: this.#state.told + 1 });

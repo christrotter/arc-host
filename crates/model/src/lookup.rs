@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use crate::{
-    Animation, Board, Colour, Does, Hs, Keycode, Names, Os, Place, Problem, Setup, Tuning, behaviours, keycode_number,
-    names_in, qmk_colour, replace_names,
+    Animation, Board, Colour, Does, Effect, Hs, Keycode, Names, Os, PartAnimation, Place, Preset, Problem, Setup,
+    Tuning, VOLUME, behaviours, keycode_number, names_in, qmk_colour, replace_names,
 };
 
 /// What a setup's names mean on one keyboard, the same for every layer.
@@ -111,8 +111,19 @@ impl<'a> Lookup<'a> {
 
     /// A preset with some tuning over it.
     pub fn animation(&self, preset: &str, tuning: &Tuning) -> Result<Animation, String> {
-        let found = self.setup.animations.get(preset).ok_or_else(|| format!("there's no animation {preset}"))?;
-        Animation::new(found, tuning, |c| self.colour(c))
+        let own = Preset { effect: Effect::Volume, tuning: Tuning::default() };
+        let found = self.setup.animations.get(preset).or((preset == VOLUME).then_some(&own));
+        Animation::new(found.ok_or_else(|| format!("there's no animation {preset}"))?, tuning, |c| self.colour(c))
+    }
+
+    /// Whether this animation is the computer's volume, which only an encoder can show.
+    pub fn is_volume(&self, preset: &str) -> bool {
+        self.setup.animations.get(preset).map_or(preset == VOLUME, |preset| preset.effect == Effect::Volume)
+    }
+
+    /// Whether it's the volume with one colour on the leds after it.
+    pub fn has_volume_rest(&self, own: &PartAnimation) -> bool {
+        self.animation(&own.preset, &own.tuning).is_ok_and(|own| own.rest_colour().is_some())
     }
 }
 

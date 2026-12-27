@@ -1,4 +1,7 @@
-use model::{App, Layer, LayerField, Lookup, PartField, PartId, Place, Problem, Setup, When};
+use model::{
+    App, Layer, LayerField, Lookup, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Setup,
+    Tuning, VOLUME, When,
+};
 use serde_json::{Value, json};
 
 use super::json::{Style, pretty, sorted};
@@ -119,6 +122,8 @@ fn write_layer(profile: &mut Fields, layer: &Layer, App { matches, shortcuts_url
     write_parts(slots, layer, writer);
 }
 
+const OLD_VOLUME: &str = "volume";
+
 /// What a file has for each part of a layer, by the part's name.
 pub(super) fn read_parts(
     file: File,
@@ -139,6 +144,14 @@ pub(super) fn read_parts(
                 Err(why) => unread.push(Problem::new(Place::Part(layer.name.clone(), part, *field), why)),
             }
         }
+        // what firmware 6.5 had in place of the animation
+        if part.kind() == PartKind::Encoder
+            && fields.take(OLD_VOLUME) == Some(&json!(true))
+            && layer.get(part, PartField::Animation).is_none()
+        {
+            let volume = PartAnimation { preset: VOLUME.into(), tuning: Tuning::default() };
+            layer.set(part, PartValue::Animation(volume))?;
+        }
         unread.extend(fields.left().map(|field| unknown(&at, field)));
     }
     Ok(())
@@ -148,6 +161,9 @@ pub(super) fn write_parts(parts: &mut Fields, layer: &Layer, writer: &Writer) {
     for part in PartId::all() {
         let old = parts.get(part.name()).and_then(Value::as_object);
         let mut new = old.cloned().unwrap_or_default();
+        if part.kind() == PartKind::Encoder {
+            new.remove(OLD_VOLUME);
+        }
         for field in part.fields() {
             let unread = || writer.look.setup.is_unread(&Place::Part(layer.name.clone(), part, *field));
             let read = |v: &Value| values::read_part(writer.file, part, *field, v);

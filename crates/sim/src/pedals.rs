@@ -63,7 +63,7 @@ struct Running {
 
 impl Pedals {
     pub fn new(known: Known, layers: Vec<LayerName>, chip: [u8; 12], times: Times) -> Pedals {
-        let whole = WholeLayers::new(Product::Pedals, vec![vec![]; layers.len()]);
+        let whole = WholeLayers::new(Product::Pedals, [false; 2], vec![vec![]; layers.len()]);
         Pedals {
             board: Board { layout_id: known.layout_id, layers, ..Board::default() },
             whole,

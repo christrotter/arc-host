@@ -51,7 +51,7 @@ pub fn layer_cells(on: Product, look: &Lookup, layer: &Layer) -> Built<Cells> {
         }
     }
     for (at, animation) in (0..).zip(&table.animations) {
-        let cells = table_cells(at, animation, as_colour);
+        let cells = table_cells(at, animation, as_colour).into_iter();
         out.extend(cells.map(|[kind, index, sub, a, b]| [number, kind, index, sub, a, b]));
     }
     out.sort();
@@ -101,7 +101,14 @@ pub fn read_layer(on: Product, cells: &[Cell]) -> Result<Given, String> {
         let field = |sub: u8| all.get(&[TABLE, at, sub]).copied();
         let ([_, effect], period, [_, depth], [h, s], [h2, s2], [_, flags]) =
             (field(0)?, field(1)?, field(2)?, field(3)?, field(4)?, field(5)?);
-        read_animation(effect, depth, u16::from_be_bytes(period), [Hs(h, s), Hs(h2, s2)], flags)
+        read_animation(
+            effect,
+            depth,
+            u16::from_be_bytes(period),
+            [Hs(h, s), Hs(h2, s2)],
+            flags,
+            field(6).map(|[h, s]| Hs(h, s)),
+        )
     };
     let table: Vec<_> = (0..MAX_ANIMATIONS as u8).map(row).collect();
     let mut out = Given::new();

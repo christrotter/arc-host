@@ -174,6 +174,8 @@ fn layer_body(look: &LayerLook) -> Value {
         Effect::Construction => RUNNING,
         Effect::Rainbow if animation.stagger => RAINBOW,
         Effect::Rainbow => COLOUR_LOOP,
+        // no layer has it for itself
+        Effect::Volume => SOLID,
     };
     let left = 100 - u16::from(animation.depth.min(100));
     let darker = rgb.map(|part| (u16::from(part) * left / 100) as u8);

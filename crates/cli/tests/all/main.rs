@@ -182,12 +182,13 @@ fn what_it_shows() {
     assert!(machine.arc(&["setup", board]).out.contains("\"name\": \"_QWERTY\""));
     assert_eq!(
         machine.arc(&["settings", "meetingKeys", "off"]).out,
-        "debug         off\nfirmware      none\nfolder        none\nlogFiles      10\nlogMegabytes  5\nmeetingKeys   off\n"
+        "debug          off\nfirmware       none\nfolder         none\nlogFiles       10\nlogMegabytes   5\nmeetingKeys    off\ntrackballDays  45\n"
     );
     assert_eq!(machine.arc(&["settings", "folder", "/nobody/here"]).code, 0);
     assert_eq!(machine.arc(&["settings", "logFiles", "20"]).code, 0);
     assert_eq!(machine.arc(&["settings", "debug", "off"]).code, 0);
-    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "logFiles": 20, "logMegabytes": 5, "debug": "off", "app": {}});
+    assert_eq!(machine.arc(&["settings", "trackballDays", "none"]).code, 0);
+    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "logFiles": 20, "logMegabytes": 5, "debug": "off", "trackballDays": null, "app": {}});
     assert_eq!(machine.json(&["settings"]), settings);
     assert_eq!(machine.json(&["allow", "site"]), json!("no"));
     assert!(machine.arc(&["allow", "site"]).out.starts_with("it isn't allowed"));
@@ -232,6 +233,13 @@ fn the_keyboards_own_settings() {
     assert_eq!((wrong.err.as_str(), wrong.code), ("a change is wrong\n  keyboard term: 5 isn't 50 to 1000\n", 1));
     let backups = machine.arc(&["backups", board]).out;
     assert!(backups.contains("1 thing different") && backups.contains("as it is now"), "{backups}");
+
+    let trackball = machine.arc(&["trackball", board]).out;
+    assert!(
+        trackball.starts_with("Its firmware can't record. It can from 6.6 on, on both halves\nRight ball"),
+        "{trackball}"
+    );
+    assert!(trackball.ends_with("recordings: 0 days, 0.0 MB\n"), "{trackball}");
 
     assert_eq!(machine.arc(&["demo", board]).out, "done\n");
     wait_until("it shows off", || machine.bench.keyboard(machine.keyboard, |keyboard| keyboard.is_demo()));

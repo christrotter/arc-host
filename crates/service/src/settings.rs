@@ -19,6 +19,7 @@ const MEETING_KEYS: &str = "meetingKeys";
 const LOG_FILES: &str = "logFiles";
 const LOG_MEGABYTES: &str = "logMegabytes";
 const DEBUG: &str = "debug";
+const TRACKBALL_DAYS: &str = "trackballDays";
 /// How the user wants the app itself: its theme and such. It's the app's business what's in there.
 const APP: &str = "app";
 
@@ -72,6 +73,10 @@ impl Debug {
     }
 }
 
+/// After how many days a trackball should be cleaned again, unless the user says otherwise.
+const USUAL_DAYS: u32 = 45;
+const DAYS: RangeInclusive<u32> = 7..=365;
+
 /// A number, if it's one of these.
 fn within(value: &Value, range: &RangeInclusive<u32>) -> Option<u32> {
     value.as_u64().and_then(|value| u32::try_from(value).ok()).filter(|value| range.contains(value))
@@ -114,6 +119,14 @@ impl Settings {
         lock(&self.all).get(DEBUG).and_then(Debug::read).unwrap_or_default()
     }
 
+    /// After how many days a trackball should be cleaned again. `None` without a reminder.
+    pub fn trackball_days(&self) -> Option<u32> {
+        match lock(&self.all).get(TRACKBALL_DAYS) {
+            Some(Value::Null) => None,
+            days => Some(days.and_then(|days| within(days, &DAYS)).unwrap_or(USUAL_DAYS)),
+        }
+    }
+
     pub fn json(&self) -> Value {
         let logs = self.logs();
         let app = lock(&self.all).get(APP).cloned().unwrap_or_else(|| json!({}));
@@ -124,6 +137,7 @@ impl Settings {
             LOG_FILES: logs.files,
             LOG_MEGABYTES: logs.megabytes,
             DEBUG: self.debug().name(),
+            TRACKBALL_DAYS: self.trackball_days(),
             APP: app,
         })
     }
@@ -132,7 +146,7 @@ impl Settings {
     pub fn change(&self, changes: &Map<String, Value>) -> Result<(), String> {
         for (name, value) in changes {
             let is_right = match (name.as_str(), value) {
-                (FOLDER | FIRMWARE, Value::Null) => true,
+                (FOLDER | FIRMWARE | TRACKBALL_DAYS, Value::Null) => true,
                 (FOLDER, Value::String(folder)) => Path::new(folder).is_absolute(),
                 (FIRMWARE, Value::String(folder)) => {
                     check_folder(Path::new(folder))?;
@@ -141,6 +155,7 @@ impl Settings {
                 (MEETING_KEYS, value) => value.is_boolean(),
                 (LOG_FILES, value) => within(value, &FILES).is_some(),
                 (LOG_MEGABYTES, value) => within(value, &MEGABYTES).is_some(),
+                (TRACKBALL_DAYS, value) => within(value, &DAYS).is_some(),
                 (DEBUG, value) => Debug::read(value).is_some(),
                 (APP, value) => value.is_object(),
                 _ => return Err(format!("there's no setting {name}")),
@@ -170,17 +185,20 @@ mod tests {
         let settings = Settings::open(path.clone());
         assert_eq!(
             settings.json(),
-            json!({"folder": null, "firmware": null, "meetingKeys": true, "logFiles": 10, "logMegabytes": 5, "debug": "off", "app": {}})
+            json!({"folder": null, "firmware": null, "meetingKeys": true, "logFiles": 10, "logMegabytes": 5, "debug": "off", "trackballDays": 45, "app": {}})
         );
         let change = |changes: Value| settings.change(changes.as_object().unwrap());
         change(json!({"folder": "/some/where", "meetingKeys": false, "app": {"theme": "8-bit"}})).unwrap();
-        change(json!({"logFiles": 2, "logMegabytes": 8, "debug": "keyboard"})).unwrap();
+        change(json!({"trackballDays": 60})).unwrap();
+        assert_eq!(settings.trackball_days(), Some(60));
+        change(json!({"trackballDays": null, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard"})).unwrap();
         for wrong in [
             json!({"folder": "some/where"}),
             json!({"meetingKeys": 1}),
             json!({"firmware": "/some/where"}),
             json!({"app": 1}),
             json!({"logFiles": 1}),
+            json!({"trackballDays": 0}),
             json!({"logMegabytes": 9}),
             json!({"debug": true}),
             json!({"folder": null, "colour": 1}),
@@ -188,7 +206,7 @@ mod tests {
             change(wrong).unwrap_err();
         }
         let again = Settings::open(path.clone());
-        let kept = json!({"folder": "/some/where", "firmware": null, "meetingKeys": false, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard", "app": {"theme": "8-bit"}});
+        let kept = json!({"folder": "/some/where", "firmware": null, "meetingKeys": false, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard", "trackballDays": null, "app": {"theme": "8-bit"}});
         assert_eq!(again.json(), kept);
         assert_eq!(lock(&again.all)["later"], json!([1]));
         fs::remove_file(path).unwrap();

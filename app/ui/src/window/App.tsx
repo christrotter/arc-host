@@ -12,6 +12,7 @@ import { KeycodeList, KeycodePage } from './Keycodes.tsx';
 import { Layers } from './Layers.tsx';
 import { SettingsPage } from './Settings.tsx';
 import { TABS, Top } from './Top.tsx';
+import { TrackballPage } from './Trackball.tsx';
 import { Welcome } from './Welcome.tsx';
 import { useTheme } from './useTheme.ts';
 
@@ -49,6 +50,8 @@ function Shown({ tab, state }: { tab: TabName; state: State }) {
       return <><KeycodeList />{page ? <KeycodePage /> : empty}</>;
     case 'devices':
       return <><DeviceList /><DevicePage /></>;
+    case 'trackball':
+      return state.board?.id ? <TrackballPage key={state.board.id} board={state.board} /> : <main className="main whole"><Empty state={state} /></main>;
     case 'logs':
       return <Logs />;
     case 'settings':

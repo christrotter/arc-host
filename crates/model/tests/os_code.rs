@@ -27,6 +27,21 @@ fn files_in(folder: &Path) -> Vec<PathBuf> {
     entries.flat_map(|path| if path.is_dir() { files_in(&path) } else { vec![path] }).collect()
 }
 
+/// Somebody on another OS works from that page. The names are what the OS's module gives to `crates/os/src/lib.rs`.
+#[test]
+fn what_an_os_supplies_is_in_its_guide() {
+    let here = std::env::var("CARGO_MANIFEST_DIR").expect("cargo runs the tests");
+    let root = Path::new(&here).join("../..");
+    let guide = fs::read_to_string(root.join("docs/other-os.md")).unwrap();
+    let code = fs::read_to_string(root.join("crates/os/src/lib.rs")).unwrap();
+    let (_, list) = code.split_once("pub use this::{").expect("the module's names are in one list");
+    let (list, _) = list.split_once('}').unwrap();
+    let names: Vec<_> = list.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+    assert!(names.len() > 20, "{names:?}");
+    let missing: Vec<_> = names.iter().filter(|name| !guide.contains(&format!("`{name}`"))).collect();
+    assert!(missing.is_empty(), "docs/other-os.md doesn't have {missing:?}");
+}
+
 #[test]
 fn only_the_os_crate_has_code_for_one_os() {
     // not env!, which stays the same in a copy of the repo that has what was built

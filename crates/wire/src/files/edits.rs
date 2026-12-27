@@ -89,7 +89,7 @@ pub fn edit(look: &Lookup, templates: Templates, changes: Vec<Change>, what: &Va
             let at = need("at")?;
             let all = match (at["layer"].as_str(), at["part"].as_str(), &at["field"]) {
                 _ if at["keyboard"] == true => {
-                    let stays = |field: &KeyboardField| field.is_hardware() || *field == KeyboardField::Wled;
+                    let stays = |field: &KeyboardField| field.stays() || *field == KeyboardField::Wled;
                     let all = KeyboardField::ALL.iter().filter(|field| !stays(field));
                     all.map(|field| Place::Keyboard(*field)).collect()
                 }

@@ -24,7 +24,7 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 - **There is one kind of layer.** A base layer and an app layer differ only in when they apply. Never add a field, editor, packet path or fix for one kind only. If the firmware can't do it for one, declare the gap in the gaps table with the reason.
 - **The keyboard is where the setup lives.** Saving means saving to the keyboard, on every computer, with no repo or folder needed. Local copies are backups or one-way exports, never a source.
 - The app holds no keyboard knowledge. Names, checks and defaults come from the core through the API.
-- OS-specific code goes only in `crates/os` and the Tauri shell.
+- OS-specific code goes only in `crates/os` and the Tauri shell. **A feature that needs some gets its section in `docs/other-os.md` in the same change** (the user, 2026-12-27), so that an agent on another OS can build it from that page: what the person sees, what the OS's function promises, how macOS does it, what's suggested for the others, and how to tell that it works.
 - What's made for firmware before 6.0 (files, `layers.bin`, pushes) stays byte for byte as it is, for as long as Arc Host works with that firmware. It's the way back from 6.0.
 
 ## Issues and ideas

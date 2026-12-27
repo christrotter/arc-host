@@ -1,7 +1,7 @@
 //! A pretend keyboard's layers with firmware 6.0, as its `layers_run.c` keeps them: every layer is one list of cells,
 //! from the template, its file, or the computer. The pedals' from 2.0 are the same without the files (`pedal_layers.c`).
 
-use model::Board;
+use model::{Board, Effect};
 use wire::ident::Product;
 use wire::layer_cells::{Cells, has_way_out, read_layer, sum};
 use wire::layer_files::{FileKind, KEYCODES, RESET, SETUP, layer_file, listed, parts};
@@ -34,6 +34,8 @@ const SET_REFUSED: u8 = 4;
 const SET_OTHER_FIRMWARE: u8 = 5;
 const SET_BUSY: u8 = 6;
 const SLOTS: usize = 3;
+/// what a cell of an animation's effect begins with after its layer: the kind and, two on, the field
+const EFFECT: (u8, u8) = (10, 0);
 
 struct Slot {
     number: u8,
@@ -52,6 +54,10 @@ struct Read {
 
 pub struct WholeLayers {
     on: Product,
+    /// from firmware 6.7 an encoder can show the computer's volume, and before that there's no such animation
+    shows_volume: bool,
+    /// from 6.8 the leds after it can be one colour
+    has_volume_rest: bool,
     template: Vec<Cells>,
     /// each with where it's from
     layers: Vec<(Cells, u8)>,
@@ -64,13 +70,31 @@ pub struct WholeLayers {
 }
 
 impl WholeLayers {
-    pub fn new(on: Product, template: Vec<Cells>) -> WholeLayers {
+    pub fn new(on: Product, volume: [bool; 2], template: Vec<Cells>) -> WholeLayers {
+        let [shows_volume, has_volume_rest] = volume;
         let layers = template.iter().map(|cells| (cells.clone(), TEMPLATE)).collect();
-        WholeLayers { on, template, layers, status: NO_FILES, in_use: 0, next: None, slots: vec![] }
+        WholeLayers {
+            on,
+            shows_volume,
+            has_volume_rest,
+            template,
+            layers,
+            status: NO_FILES,
+            in_use: 0,
+            next: None,
+            slots: vec![],
+        }
     }
 
     pub fn cells(&self, layer: u8) -> &Cells {
         &self.layers[layer as usize].0
+    }
+
+    fn takes(&self, cells: &Cells) -> bool {
+        read_layer(self.on, cells).is_ok()
+            && (self.shows_volume
+                || cells.iter().all(|cell| (cell[1], cell[3]) != EFFECT || cell[5] != Effect::Volume as u8))
+            && (self.has_volume_rest || cells.iter().all(|cell| (cell[1], cell[3]) != (EFFECT.0, 6)))
     }
 
     pub fn in_use(&self) -> Option<u32> {
@@ -121,7 +145,7 @@ impl WholeLayers {
                     let cells = numbers.as_chunks::<6>().0.to_vec();
                     let is_right = cells.as_flattened().len() == numbers.len()
                         && cells.iter().all(|cell| cell[0] == number)
-                        && read_layer(self.on, &cells).is_ok();
+                        && self.takes(&cells);
                     match is_right {
                         true => out.layers[number as usize] = (cells, FILE),
                         false => out.status = DAMAGED,
@@ -223,8 +247,9 @@ impl WholeLayers {
         }
         slot.cells.sort();
         slot.cells.dedup();
+        let slot = &self.slots[at];
         let layer = slot.layer;
-        if read_layer(self.on, &slot.cells).is_err() || slot.cells.iter().any(|cell: &Cell| cell[0] != layer) {
+        if !self.takes(&slot.cells) || slot.cells.iter().any(|cell: &Cell| cell[0] != layer) {
             self.slots.remove(at);
             return SET_UNKNOWN;
         }

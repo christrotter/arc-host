@@ -18,7 +18,7 @@ use wire::ident::Product;
 
 use crate::computer::May;
 use crate::worker::lock;
-use crate::{Parts, as_json, lights};
+use crate::{Parts, as_json, lights, trackball};
 
 pub struct Api {
     path: PathBuf,
@@ -229,6 +229,25 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
             }
             Ok(parts.settings.json())
         }
+        "trackball" => parts.trackball(board()?).map_err(error),
+        "mark" => {
+            let balls: Vec<_> = request["balls"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let today = trackball::date(parts.computer.time());
+            let date = request["date"].as_str().unwrap_or(&today);
+            parts.trackballs.mark(board()?, text(request, "what")?, &balls, date, &today).map_err(error)?;
+            parts.tell("boards", parts.boards());
+            parts.trackball(board()?).map_err(error)
+        }
+        "unmark" => {
+            parts.trackballs.unmark(board()?, &request["mark"]).map_err(error)?;
+            parts.tell("boards", parts.boards());
+            parts.trackball(board()?).map_err(error)
+        }
+        "deleteRecordings" => {
+            let today = trackball::date(parts.computer.time());
+            parts.trackballs.delete_recordings(board()?, &today).map_err(error)?;
+            parts.trackball(board()?).map_err(error)
+        }
         "clearLogs" => {
             parts.log.clear().map_err(|why| error(format!("couldn't delete all of the logs: {why}")))?;
             parts.log.write(Level::Info, &[Tag::Service], None, "the logs before this were deleted", &[]);
@@ -247,6 +266,21 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
 }
 
 impl Parts {
+    /// What's known of a keyboard's trackballs, and whether it records now: `null` while it isn't here.
+    fn trackball(&self, board: &str) -> Result<Value, String> {
+        let today = trackball::date(self.computer.time());
+        let mut out = self.trackballs.json(board, &today, self.settings.trackball_days())?;
+        let records = self.engine.setup(board).map(|setup| match setup.setup.keyboard.record_motion {
+            Some(true) => ("on", "Recording while a ball moves"),
+            Some(false) => ("off", "Not recording"),
+            None => ("cannot", "Its firmware can't record. It can from 6.6 on, on both halves"),
+        });
+        out["records"] = json!(records.map(|(records, _)| records));
+        out["words"] = json!(records.map_or("Not known until the keyboard is there and read", |(_, words)| words));
+        out["trouble"] = json!(lock(&self.now).trackball_trouble);
+        Ok(out)
+    }
+
     /// The files of a backup, by its `time`, or those in a `folder`, which can also be the one that has a folder for each
     /// board.
     pub fn files_to_restore(&self, board: &str, what: &Value) -> Result<BTreeMap<String, Vec<u8>>, String> {

@@ -1,6 +1,9 @@
 //! What every part does and shows while a layer is on: as the layer has it, or as the bottom layer does under it.
 
-use model::{Animation, Effect, Hs, Layer, LayerField, Lookup, PartField, PartId, PartKind, PartValue, Target, When};
+use model::{
+    Animation, Device, Effect, Hs, Layer, LayerField, Lookup, PartField, PartId, PartKind, PartValue, Target, When,
+    is_volume,
+};
 use serde::Serialize;
 use wire::gaps::shows_any_colour;
 use wire::numbers::{Field, LedNumber, Number, as_colour};
@@ -64,6 +67,16 @@ impl<'a> Stack<'a> {
     /// The first layer that sets it, and what to.
     pub fn first(&self, part: PartId, field: PartField) -> Option<(usize, PartValue)> {
         self.layers.iter().enumerate().find_map(|(at, layer)| Some((at, layer.get(part, field)?)))
+    }
+
+    /// Whether an encoder is volume up or down, by the first layer that says what it does.
+    pub fn changes_volume(&self, part: PartId) -> bool {
+        [PartField::Ccw, PartField::Cw].into_iter().any(|turn| match self.first(part, turn) {
+            Some((_, PartValue::Ccw(keycode) | PartValue::Cw(keycode))) => {
+                self.look.keycode(&keycode, Device::Keyboard).is_ok_and(is_volume)
+            }
+            _ => false,
+        })
     }
 
     /// Whether the board that this is on takes every layer in the same way: the keyboard's firmware from 6.0, the pedals'
@@ -154,7 +167,12 @@ impl<'a> Stack<'a> {
         let animation = match part.kind() {
             PartKind::Panel => None,
             PartKind::Encoder if field != PartField::Led => None,
-            PartKind::Encoder => (0..self.layers.len()).find_map(|at| Some((at, self.animation(at, part)?, false))),
+            PartKind::Encoder => {
+                // a layer's volume is only there while the encoder changes that
+                let has_volume = self.changes_volume(part);
+                let counts = |of: &Animation| has_volume || of.effect != Effect::Volume;
+                (0..self.layers.len()).find_map(|at| Some((at, self.animation(at, part).filter(counts)?, false)))
+            }
             PartKind::Key | PartKind::Pedal => found.and_then(|(from, _)| self.animation_over(part, from)),
         };
         if let Some((at, mut animation, wave)) = animation {
@@ -196,9 +214,9 @@ impl<'a> Stack<'a> {
 /// An animation on a led of this colour, as the firmware's `led_anim_rgb` has it. White, which is how the keyboard says
 /// base effect, stays as it is but for a rainbow. (Newer firmware has other numbers for white.)
 pub fn moves(animation: &Animation, led: Option<Hs>, wave: bool) -> Option<Moves> {
-    let Animation { effect, period, depth, colour, colour2, stagger } = *animation;
+    let Animation { effect, period, depth, colour, colour2, stagger, volume: _ } = *animation;
     let Hs(hue, saturation) = colour.or(led).unwrap_or(Hs(0, 0));
-    if effect != Effect::Rainbow && Hs(hue, saturation) == Hs(0, 0) {
+    if effect == Effect::Volume || effect != Effect::Rainbow && Hs(hue, saturation) == Hs(0, 0) {
         return None;
     }
     let towards = colour2.map_or([0.0; 3], rgb);
@@ -212,6 +230,7 @@ pub fn moves(animation: &Animation, led: Option<Hs>, wave: bool) -> Option<Moves
             Effect::Breathe => (1.0 - (phase * std::f32::consts::TAU).cos()) / 2.0,
             Effect::Pulse if phase < 0.125 => 1.0 - phase * 8.0,
             Effect::Pulse => (phase - 0.125) / 0.875,
+            Effect::Volume => return hex(Hs(hue, saturation)),
             Effect::Blink | Effect::Construction => f32::from(u8::from(phase >= 0.5)),
         };
         let far = far * f32::from(depth) / 100.0;

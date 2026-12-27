@@ -9,7 +9,7 @@ use wire::numbers::{Field, Given, Number};
 use wire::packet::{Kind, Packet};
 use wire::pedals::read_block;
 use wire::push::Push;
-use wire::signals::{Meeting, OnOff, Signal};
+use wire::signals::{Meeting, OnOff, Signal, Volume};
 
 use crate::*;
 
@@ -380,6 +380,41 @@ fn the_keyboard_is_told_the_time_and_how_a_meeting_stands() {
     machine.engine.set_meeting(Meeting::default());
     let is_over = || bench.keyboard(keyboard, |keyboard| keyboard.meeting() == Meeting::default());
     wait_until("it knows that it's over", is_over);
+}
+
+#[test]
+fn the_keyboard_is_told_how_loud_the_computer_is() {
+    let (bench, _) = bench();
+    let [older, newer] =
+        [made_up::new_keyboard(5, Times::faster(FAST)), made_up::newest_keyboard(6, Times::faster(FAST))]
+            .map(|keyboard| bench.add_keyboard(keyboard));
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let seen = told.clone();
+    bench.on_packet(move |to, packet| {
+        if packet[2] == 0x19 {
+            seen.lock().unwrap().push(to);
+        }
+        Fate::Arrives
+    });
+    let machine = Machine::new(&bench);
+    let half = Some(Volume { level: 128, is_muted: false });
+    machine.engine.set_volume(half);
+    let knows = |volume| bench.keyboard(newer, |keyboard| keyboard.volume(Instant::now())) == volume;
+    machine.plug(&bench, newer);
+    wait_until("it knows how loud it is", || knows(half));
+    let count = told.lock().unwrap().len();
+    wait_until("it's told again and again, as it forgets it", || told.lock().unwrap().len() >= count + 3);
+    let muted = half.map(|volume| Volume { is_muted: true, ..volume });
+    machine.engine.set_volume(muted);
+    wait_until("it knows that it's muted", || knows(muted));
+    machine.engine.set_volume(None);
+    wait_until("it knows that there's no volume", || knows(None));
+
+    bench.unplug(newer, Power::Goes);
+    machine.engine.set_volume(half);
+    machine.plug(&bench, older);
+    wait_until("the older one has the time", || bench.keyboard(older, |keyboard| keyboard.clock().is_some()));
+    assert!(!told.lock().unwrap().contains(&older), "it doesn't know what that is");
 }
 
 /// The keyboard shows that the computer is there for as long as it hears from it. The old host said so while its parts

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use model::{Colour, Device, HapticEffect, Hs, Keycode, Led, Lookup};
+use model::{Colour, Device, HapticEffect, Hs, Keycode, Led, Lookup, VOLUME};
 use serde::Serialize;
 use serde_json::{Value, json};
 use wire::files::{BASE, OFF};
@@ -210,11 +210,12 @@ fn colours(look: &Lookup) -> Vec<Swatch> {
 }
 
 fn animations(look: &Lookup) -> Vec<Preset> {
-    let presets = look.setup.animations.iter();
+    let own = look.setup.animations.keys().map(String::as_str);
+    let presets = own.chain((!look.setup.animations.contains_key(VOLUME)).then_some(VOLUME));
     let moves = |preset| {
         look.animation(preset, &Default::default()).ok().and_then(|own| stack::moves(&own, Some(Hs(128, 255)), false))
     };
-    presets.map(|(name, _)| Preset { name: name.clone(), moves: moves(name) }).collect()
+    presets.map(|name| Preset { name: name.into(), moves: moves(name) }).collect()
 }
 
 fn haptics() -> Vec<Family> {

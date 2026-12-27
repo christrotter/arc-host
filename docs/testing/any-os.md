@@ -90,6 +90,30 @@ Only if the line that starts with `keyboard` in `arc status` has 6.0.0 or later.
 - [ ] **A67. Reset on the keyboard itself.** Only after A2, as it puts your own layers back as they were made. Give a key that you can spare the keycode `LAYERS_RESET` and save, then press it. With Arc Host open, wait until it says "Connected". The keyboard's own layers are as they were made, in the window and on the keyboard, and your layers for apps are still there. Then put your setup back with `arc restore`, as in A2.
 - [ ] **A68. Start with the layers it was made with.** Unplug the keyboard. On the half that the cable goes in, hold the second thumb key, the one after Backspace or Space, while you plug it in. It has the layers that it was made with, and no app's layer comes on. Unplug it and plug it in without holding anything: yours are back.
 
+### Firmware 6.7 on the keyboard
+
+Only if the line that starts with `keyboard` in `arc status` has 6.7.0 or later, on both halves. Use an encoder that turns the computer's volume up and down, such as the left ring as the keyboard is made.
+
+- [ ] **A86. The leds show the volume.** Click that encoder, pick "volume" under "Animation" and save. Its leds are a VU meter: about half of them are green, then come yellow ones, and the last are red. On a ring the green begins at the left, and on a top encoder at the bottom. Set the computer's volume to half: the first half of the leds are bright, and the others have their colour too, but dimmer.
+- [ ] **A87. They follow it.** After A86. Turn the encoder, then move the volume on the computer itself: the bright part goes along both times, without a wait that you notice. At the loudest all of the leds are bright. Mute the computer: all are dim, and still green, yellow and red. Unmute it: the bright part is back.
+- [ ] **A88. Another output.** After A86, and only if you have headphones or a second speaker. Switch the sound to that: the leds show its volume. (A screen that has no volume of its own shows none, and the encoder looks as it did before A86.)
+- [ ] **A89. Only while it changes the volume.** After A86. Hold a layer key, or switch to an app with a layer, where that encoder does something else: its leds look as they did before, and the volume is back after that. Click an encoder that doesn't change the volume: there's no "volume" among its animations.
+- [ ] **A100. Its colours and brightness.** After A86. Click the encoder. Under "Plays" there's "Quiet", "Louder" and "Loudest", each with a colour, then "Brightness" and "Dimmed to, after the volume". Pick another colour for all three, move "Dimmed to, after the volume" far down, and save: the leds have the new colours, and those after the volume are much dimmer.
+- [ ] **A101. One colour after the volume.** After A86, and only with firmware 6.8.0 or later on both halves. Click the encoder. Under "After the volume" pick "one colour" and save: the leds that the volume doesn't reach are white. Pick another colour under "In" and save: they have it. Pick the black one, "off", and save: they're off, and "Brightness after the volume" is gone. Pick "their own colours, dimmed" and save: they're dim green, yellow and red again.
+
+### Firmware 6.6 on the keyboard
+
+Only if the line that starts with `keyboard` in `arc status` has 6.6.0 or later, on both halves.
+
+- [ ] **A90. Turn recording on.** On the Devices page, with "Keyboard" picked, set "Record trackball motion" to "yes" and click "Save and restart it". Once it's back, the Trackball page says "Recording while a ball moves" next to "Now". Roll a ball: within a few seconds "On this computer" has "1 day" and a size.
+- [ ] **A91. The pointer feels as it did.** After A90. Move the pointer slowly and fast, scroll with the left ball, drag something, and scroll with the right ball if you have a key for that. All of it is as it was before you turned recording on.
+- [ ] **A92. The distance is right.** After A90. Measure how wide the right ball is, in millimetres, and times 0.0314 that's how many metres ten full turns are (a ball of 34 mm: 1.07 m). On the Trackball page, click "Experiments" and note what "Right ball" has for today. Turn the right ball ten full turns in one direction, as steadily as you can; a dot on it helps to count. What's added is right to within about 5 cm for each metre.
+- [ ] **A93. Clicks.** After A90, with "Experiments" open. Press the key for the left mouse button ten times: "Clicks" for today goes up by ten within a few seconds. Then roll both balls for a minute: "Lost" for today stays 0, or goes up by a few at most.
+- [ ] **A94. The speed while it records.** After A90. Run `arc watch 15` and roll both balls all the time until it ends. In the lines with `"event":"telemetry"`, note the numbers after `"scans"`. Set "Record trackball motion" to "no", save, and do the same again. The numbers are about the same both times, and all are over 1000. Set it to "yes" again.
+- [ ] **A95. It stays on.** After A90. On the keyboard's own screens, change a trackball's speed ("R BALL", under `MOUSE`). Unplug the keyboard and plug it in: the Trackball page still says "Recording while a ball moves". Put the speed back.
+- [ ] **A96. The cable in the other half.** After A90. Plug the cable into the other half and roll both balls. On "Experiments", both go up for today.
+- [ ] **A97. Stop the service while a ball moves.** After A90. On the Settings page, next to "Status", click "Stop" while you keep rolling a ball with the other hand. Go on for ten seconds, then type a few words: the pointer and the keys work all the time. Click "Start": the Trackball page is there again, with what it had.
+
 ### Firmware 2.0 on the pedals
 
 Only if the line that starts with `pedals` in `arc status` has 2.0.0 or later.
@@ -129,6 +153,13 @@ On the Devices page, with "Keyboard" picked.
 - [ ] **A42. A later template.** Only if there's an "Upgrade to" button. Click it and look at the list at the bottom left. Your own changes aren't in it, unless you picked "The new one" for them.
 - [ ] **A83. It falls asleep slowly.** Only with keyboard firmware 6.4 or newer on both halves. Press the key that has `UI_SLEEP`, and let go of all keys (on the layers that the keyboard is made with, it's where S is on the `_MGMT` layer). The screens go dark at once. Over about 10 seconds the leds of both halves go out one by one, here and there, each fading softly, and slow twinkles take their place. No led jumps or flashes. Wait until all have changed, and press a key: the normal lights fade in over about 2 seconds. Do it again and press a key after about 5 seconds: the leds that had gone come back, and the others stay as they are.
 - [ ] **A84. The pedals fall asleep with it.** Only with pedal firmware 2.2 or newer on both feet, and keyboard firmware 6.4 or newer. Do A83 and look at the pedals: their leds change one by one in the same 10 seconds, and fade in again when you press a key on the keyboard.
+
+## The trackballs
+
+On the Trackball page. These need no special firmware.
+
+- [ ] **A98. A cleaning, and the reminder.** Next to "Right ball", click "I cleaned it…", pick a day two months ago and click "Cleaned that day". It says how many days ago that was, and that it was due. The top of the window and the menu bar say "Right ball is due for cleaning". Set "Reminder" to "Off": they say "Connected" again. Set it back to "45 days". Under "What you’ve entered", click "Remove": the right ball has no cleaning any more. If you really cleaned a ball, enter that day now.
+- [ ] **A99. Delete the recordings.** Only if you did A90, and you don't want to keep what was recorded. Click "Delete recordings…", then "Keep them": nothing changes. Click it again and then "Delete them": "On this computer" says "Nothing yet", and "Experiments" still has each day.
 
 ## Logs and settings
 

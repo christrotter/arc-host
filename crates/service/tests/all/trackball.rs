@@ -1,0 +1,89 @@
+//! What a keyboard says of its trackballs is kept, and what the app asks about them.
+
+use serde_json::{Value, json};
+use sim::{Bench, Place, Times, made_up};
+use wire::signals::{Moved, Roll};
+
+use crate::{FAST, Machine, wait_until};
+
+/// A keyboard whose firmware can record.
+fn bench() -> (Bench, Place) {
+    let bench = Bench::default();
+    let keyboard = bench.add_keyboard(made_up::newest_keyboard(1, Times::faster(FAST)));
+    (bench, keyboard)
+}
+
+fn ask(machine: &Machine, id: &str) -> Value {
+    machine.ok(json!({"do": "trackball", "board": id}))
+}
+
+/// The right ball rolls an inch, unless the keyboard has nothing to say about it.
+fn roll(bench: &Bench, keyboard: Place, time: u32) -> bool {
+    let roll = Roll { is_left: false, has_cable: true, is_last: true, cpi: 500, count: 5, readings: [[100, 0]; 5] };
+    let said = bench.keyboard(keyboard, |keyboard| keyboard.moves(std::time::Instant::now(), time, Moved::Ball(roll)));
+    let has_said = !said.is_empty();
+    bench.say(keyboard, said);
+    has_said
+}
+
+#[test]
+fn a_ball_is_recorded_once_its_set_to() {
+    let (bench, keyboard) = bench();
+    let mut machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    wait_until("it knows", || ask(&machine, &id)["records"] == "off");
+    assert!(!roll(&bench, keyboard, 1_000), "it isn't set to");
+    let change = json!({"keyboard": "recordMotion", "was": false, "now": true});
+    machine.ok(json!({"do": "save", "board": id, "changes": [change]}));
+    wait_until("it records", || machine.board(&id)["stage"] == "ready" && ask(&machine, &id)["records"] == "on");
+    let mut app = machine.client();
+    app.ask(json!({"do": "watch"}));
+    wait_until("it says how it rolls", || roll(&bench, keyboard, 60_000));
+    assert_eq!(app.hear("trackball")["board"], json!(id));
+    wait_until("it's kept", || ask(&machine, &id)["balls"][0]["mm"] == 25.4);
+    let answer = ask(&machine, &id);
+    assert_eq!((&answer["days"][0]["date"], &answer["days"][0]["firmware"]), (&json!("2026-12-25"), &json!("6.8.0")));
+    assert_eq!((&answer["recordings"]["days"], &answer["trouble"]), (&json!(1), &Value::Null));
+
+    // the setting is about this keyboard, so none of its backups turns it off
+    machine.stop();
+    let folder = machine.folder.join("data/trackball").join(&id);
+    assert!(folder.join("days.jsonl").is_file() && folder.join("recordings/2026-12-25.jsonl").is_file());
+    assert_eq!(machine.has_logged("Motion"), 0);
+}
+
+#[test]
+fn a_cleaning_and_its_reminder() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let due = || machine.board(&id)["trackballsDue"].clone();
+    assert_eq!(due(), json!([]));
+    let mark = |what: &str, date: &str| {
+        machine.ok(json!({"do": "mark", "board": id, "what": what, "balls": ["right", "left"], "date": date}))
+    };
+    let answer = mark("cleaned", "2026-11-20");
+    assert_eq!((&answer["balls"][0]["days"], &answer["balls"][0]["dueInDays"]), (&json!(35), &json!(10)));
+    assert_eq!(due(), json!([]));
+    machine.ok(json!({"do": "settings", "change": {"trackballDays": 35}}));
+    assert_eq!(due(), json!(["Right ball", "Left ball"]));
+    let first = answer["marks"][0].clone();
+    machine.ok(json!({"do": "unmark", "board": id, "mark": first}));
+    assert_eq!(due(), json!(["Left ball"]));
+    machine.ok(json!({"do": "settings", "change": {"trackballDays": null}}));
+    assert_eq!(due(), json!([]));
+    assert!(machine.ask(json!({"do": "mark", "board": id, "what": "cleaned"}))["error"].is_string());
+    let answer = machine.ok(json!({"do": "deleteRecordings", "board": id}));
+    assert_eq!(answer["marks"].as_array().unwrap().len(), 1, "they stay");
+}
+
+#[test]
+fn older_firmware_cant() {
+    let (bench, keyboard) = crate::bench();
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    assert_eq!(ask(&machine, &id)["records"], "cannot");
+    let change = json!({"keyboard": "recordMotion", "was": null, "now": true});
+    let refused = machine.ask(json!({"do": "save", "board": id, "changes": [change]}));
+    assert!(refused["error"].as_str().unwrap().contains("6.6"), "{refused}");
+}

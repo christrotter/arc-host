@@ -172,8 +172,9 @@ pub fn push(look: &Lookup, layer: &Layer) -> Built<Push> {
         }
     }
     for (at, animation) in (0..).zip(&table.animations) {
-        let Animation { effect, period, depth, colour, colour2, stagger: _ } = *animation;
-        let ([high, low], flags) = (period.to_be_bytes(), animation.flags());
+        let Animation { effect, colour, colour2, .. } = *animation;
+        let (period, depth, flags) = animation.numbers();
+        let [high, low] = period.to_be_bytes();
         let [Hs(h, s), Hs(h2, s2)] = [colour, colour2].map(|c| c.unwrap_or(Hs(0, 0)));
         entries.insert([TABLE, at, TABLE_EFFECT, 0], [TABLE, TABLE_EFFECT, at, effect as u8, depth, flags, high, low]);
         entries.insert([TABLE, at, TABLE_COLOURS, 0], [TABLE, TABLE_COLOURS, at, h, s, h2, s2, 0]);
@@ -259,7 +260,7 @@ impl Push {
             let row = |kind| all(TABLE, kind).find(|e| e[2] == at);
             let ([_, _, _, effect, depth, flags, high, low], [_, _, _, h, s, h2, s2, _]) =
                 (*row(TABLE_EFFECT)?, *row(TABLE_COLOURS)?);
-            read_animation(effect, depth, u16::from_be_bytes([high, low]), [Hs(h, s), Hs(h2, s2)], flags)
+            read_animation(effect, depth, u16::from_be_bytes([high, low]), [Hs(h, s), Hs(h2, s2)], flags, None)
         };
         let some = |value: u8| Some(value).filter(|value| *value != NONE);
         let mut out = Given::new();

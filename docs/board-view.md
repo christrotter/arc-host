@@ -19,7 +19,7 @@ The keyboard and the pedals in the app are plain SVG, drawn by `app/ui/src/board
 - Each key, encoder, trackball or other part is one group with `role="button"`. Clicks, the arrow keys, Tab and a spoken name go by that.
 - **A shape has a name and no colour.** The style sheet gives the name its colour, from the theme and from the group's `--led`. An animation only changes `--led`, 20 times a second, so no shape is drawn again.
 - A led that's in stripes is filled with a gradient, and that moves.
-- Lettering is ordinary text over the pixels (VT323), wrapped and shrunk to fit.
+- Lettering is ordinary text over the pixels, in the theme's font, wrapped and shrunk to fit.
 - With the art pixel step left out, the same code draws the smooth System look.
 
 ## Against the old app's images

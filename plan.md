@@ -174,7 +174,8 @@ Decided on the way:
 
 The board view, the one layer list, the key editor, the app picker (crosshair, running apps, recent apps), themes. How it works, how to build it and how to look at it are in `docs/app.md`, and the board in `docs/board-view.md`.
 
-- Themes are data files: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. It starts with System, 8-bit and Keyboard palette. A new theme is a new file with no code.
+- Themes are data: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. It starts with System, 8-bit and Keyboard palette. A new theme is a new folder with no code.
+- **From 2026-12-26 they work as Winamp's skins did** (the user): a folder can also have style rules and pictures, and start from another theme. The user's own are read while the app runs, so an LLM can make one from a picture while the user watches. `docs/themes.md` is the guide, and `tools/theme.mjs` takes the pictures and finds text that's hard to read. 8-bit was the first: VT323 was ragged at every size it had, so it has Departure Mono now.
 - Carried over, as it worked: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
 - White is offered as numbers, never as the name `WHITE`: by name it shows the base effect (`docs/core.md`, "Led numbers that aren't a colour").
 - Closing the window hides it.

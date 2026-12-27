@@ -1,0 +1,125 @@
+// What tools/theme.mjs runs in the page: every page with THEME, light and dark. It takes the pictures, and finds the text that's
+// hard to read or cut off by asking the page itself, so a theme's own rules count too.
+
+const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+/** Colours over each other, the lowest first, as red, green, blue. Any way that CSS writes one will do. */
+const mixed = (colours) => {
+  pen.fillStyle = 'white';
+  pen.fillRect(0, 0, 1, 1);
+  for (const [colour, opacity] of colours) {
+    pen.globalAlpha = opacity;
+    pen.fillStyle = colour;
+    pen.fillRect(0, 0, 1, 1);
+  }
+  pen.globalAlpha = 1;
+  return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3);
+};
+const lightness = (colour) => {
+  const [r, g, b] = colour.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [dark, light] = [lightness(a), lightness(b)].sort((one, two) => one - two);
+  return (light + 0.05) / (dark + 0.05);
+};
+const hex = (colour) => '#' + colour.map((v) => v.toString(16).padStart(2, '0')).join('');
+const above = (element) => {
+  const all = [];
+  for (let one = element; one; one = one.parentElement) all.push(one);
+  return all;
+};
+const nameOf = (element) => {
+  const named = above(element).find((one) => one.classList.length > 0);
+  return named ? '.' + [...named.classList].join('.') : element.localName;
+};
+const isShown = (element) => {
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && getComputedStyle(element).visibility === 'visible';
+};
+
+const unreadable = new Map();
+const cut = new Map();
+
+const measure = (mode, page) => {
+  const note = (element, text, under, needs, words) => {
+    const ratio = contrast(text, under);
+    const key = [mode, hex(text), hex(under)].join();
+    if (ratio < needs && !unreadable.has(key)) {
+      const [what, short] = [nameOf(element), words.trim().slice(0, 30)];
+      unreadable.set(key, { mode, page, what, words: short, ratio: Math.floor(ratio * 10) / 10, needs, text: hex(text), under: hex(under) });
+    }
+  };
+  for (const element of document.querySelectorAll('.window *, .popover *')) {
+    if (element.closest('svg') || !isShown(element)) continue;
+    const words = [...element.childNodes].filter((one) => one.nodeType === 3).map((one) => one.data).join('') || element.placeholder || '';
+    const all = above(element);
+    // what can't be used now is meant to be faint, and a picture has to be looked at
+    if (words.trim() && !element.closest(':disabled')) {
+      const covered = [];
+      let isPicture = false;
+      for (const one of all) {
+        const { backgroundColor, backgroundImage } = getComputedStyle(one);
+        isPicture ||= backgroundImage !== 'none';
+        covered.unshift([backgroundColor, 1]);
+        if (/^(rgb|color)\([^/]*\)$/.test(backgroundColor) && !backgroundColor.startsWith('rgba')) break;
+      }
+      const isHint = !element.childNodes.length && !element.value;
+      const colour = getComputedStyle(element, isHint ? '::placeholder' : null).color;
+      const opacity = all.reduce((sum, one) => sum * getComputedStyle(one).opacity, 1);
+      const isFaint = isHint || !!element.closest('.code');
+      if (!isPicture) note(element, mixed([...covered, [colour, opacity]]), mixed(covered), isFaint ? 3 : 4.5, words);
+    }
+    // a button that goes on past what it's in
+    if (element.matches('button, input')) {
+      const box = element.getBoundingClientRect();
+      const within = all.slice(1).find((one) => getComputedStyle(one).overflowX !== 'visible') ?? document.documentElement;
+      const room = within.getBoundingClientRect();
+      const isLost = box.right > room.right + 1 || box.left < room.left - 1;
+      const isNarrow = getComputedStyle(element).textOverflow !== 'ellipsis' && element.localName === 'button' && element.scrollWidth > element.clientWidth + 1;
+      const key = [mode, nameOf(element), element.textContent].join();
+      if ((isLost || isNarrow) && !cut.has(key)) cut.set(key, { mode, page, what: nameOf(element), words: element.textContent.trim().slice(0, 30) });
+    }
+  }
+  // what's written on the keys, on a key that has no led
+  const probe = document.body.appendChild(document.createElement('i'));
+  const colourOf = (name) => {
+    probe.style.color = `var(--${name})`;
+    return mixed([[getComputedStyle(probe).color, 1]]);
+  };
+  const cap = colourOf('cap-face');
+  for (const [name, needs] of [['legend', 4.5], ['legend-faint', 3]]) {
+    const [text, key] = [colourOf(name), [mode, name].join()];
+    const ratio = contrast(text, cap);
+    if (ratio < needs) unreadable.set(key, { mode, page: 'keyboard', what: `--${name}`, words: 'what’s on a key', ratio: Math.floor(ratio * 10) / 10, needs, text: hex(text), under: hex(cap) });
+  }
+  probe.remove();
+};
+
+// a pretend keyboard takes a few seconds to start, as a real one does
+await until('.board', 30000);
+let problems = [];
+for (const mode of ['light', 'dark']) {
+  await invoke('ask', { request: { do: 'settings', change: { app: { theme: THEME, appearance: mode } } } });
+  await until(() => document.documentElement.dataset.mode === mode);
+  await wait(300);
+  const seen = async (page) => {
+    await wait(250);
+    measure(mode, page);
+    await shot(`${page}-${mode}`);
+  };
+  await seen('keyboard');
+  await click('[data-part="R_R1_C4"]');
+  await until('.popover');
+  await seen('editor');
+  await press('Escape');
+  for (const page of ['Keycodes', 'Devices', 'Logs', 'Settings']) {
+    await click(page);
+    if (page === 'Logs') await click('Info');
+    await seen(page.toLowerCase());
+    if (page === 'Settings') problems = all('[data-theme-problem]').map((one) => one.textContent).filter((words) => words.startsWith(THEME + ':'));
+  }
+  const on = all('[aria-label="Theme"] [aria-checked="true"]').length;
+  if (on !== 1) problems.push('the app didn’t put it on');
+  await click('Keyboard');
+}
+return { theme: THEME, problems, unreadable: [...unreadable.values()], cut: [...cut.values()] };

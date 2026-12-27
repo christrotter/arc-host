@@ -15,6 +15,7 @@ use tauri::{AppHandle, State};
 
 use crate::logs::{Listed, Part};
 use crate::service::Follower;
+use crate::themes::{self, Themes};
 use crate::update::Newer;
 use crate::{TITLE, end, is_ready, logs, menu_bar, service, update, window};
 
@@ -240,6 +241,17 @@ pub async fn logs() -> Result<Vec<Listed>, String> {
 #[tauri::command]
 pub async fn log(name: String, from: u64) -> Result<Part, String> {
     aside(move || logs::read(&name, from)).await?.map_err(|why| why.to_string())
+}
+
+#[tauri::command]
+pub async fn themes(seen: String) -> Result<Option<Themes>, String> {
+    aside(move || themes::read(&seen)).await
+}
+
+/// Shows the folder for the user's own themes.
+#[tauri::command]
+pub async fn show_themes() -> Result<(), String> {
+    aside(|| os::reveal(&themes::make_folder().map_err(|why| why.to_string())?)).await?
 }
 
 #[tauri::command]

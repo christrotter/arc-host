@@ -1,6 +1,10 @@
 {
+  "$schema": "../theme.schema.json",
   "name": "System",
-  "board": { "pixels": false, "legend": 11 },
+  "board": {
+    "pixels": false,
+    "legend": 11
+  },
   "both": {
     "font": "system-ui, sans-serif",
     "text-size": "13px",

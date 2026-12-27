@@ -1,5 +1,6 @@
 // The page's way to the window that it's in, and through that to the service and the computer.
 
+import type { Folder } from './theme/format.ts';
 import type { App } from './types.ts';
 
 interface Tauri {
@@ -26,6 +27,12 @@ export interface Log {
   size: number;
   /** when something was last written to it, in seconds since 1970 */
   changed: number;
+}
+
+/** The user's own themes. Another `stamp` means that something in them has changed. */
+export interface OwnThemes {
+  stamp: string;
+  themes: Folder[];
 }
 
 /** A newer app. */
@@ -84,6 +91,10 @@ export interface Shell {
   logs(): Promise<Log[]>;
   /** What has been written to one since then. If it has started again meanwhile, that's from 0. */
   log(name: string, from: number): Promise<{ text: string; from: number; to: number }>;
+  /** The user's own themes. Null if they're still what they were at the stamp that was `seen`. */
+  themes(seen: string): Promise<OwnThemes | null>;
+  /** Shows the folder that they're in. */
+  showThemes(): Promise<void>;
   /** Shows an address in the browser. */
   browse(address: string): Promise<void>;
   /** Puts something in the service's log that only the page knows. */
@@ -125,6 +136,8 @@ export function tauriShell(): Shell {
     privacy: (what) => call('privacy', { what }),
     logs: () => call('logs'),
     log: (name, from) => call('log', { name, from }),
+    themes: (seen) => call('themes', { seen }),
+    showThemes: () => call('show_themes'),
     browse: (address) => call('browse', { address }),
     note: (text) => call('note', { text }),
     ready: () => call('ready'),

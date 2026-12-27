@@ -44,7 +44,8 @@ Don't post the logs in public: they have your keyboard's serial and the names of
 
 - [ ] **A5. Your keyboard is there.** Open Arc Host. It says "Connected" at the top, and the picture shows your own keys and colours.
 - [ ] **A6. Every layer.** Click through the list on the left. Each layer's keys and leds match what the keyboard does on that layer.
-- [ ] **A7. How it looks.** On the Settings page, next to "Theme", try System, 8-bit and Keyboard palette, each with Light and Dark. Look at every page. All text can be read, and nothing is cut off or overlaps.
+- [ ] **A7. How it looks.** On the Settings page, next to "Theme", try System, 8-bit and Keyboard palette, each with Light and Dark. Look at every page. All text can be read, and nothing is cut off or overlaps. In 8-bit the letters look like an old computer's, but are even and easy to read, on the computer's own screen and on another one if you have it.
+- [ ] **A78. A theme of your own.** On the Settings page, next to "Your own themes", click "Show the folder". Make a folder `mine` in the `themes` folder that's shown, and in it a text file `theme.json` with this line: `{ "name": "Mine", "from": "8-bit", "both": { "accent": "#ff2a6d" } }`. Within two seconds "Mine" is next to "Theme". Pick it: "Save to the keyboard" is pink. Change `#ff2a6d` to `#00aaff` in the file and save it: it turns blue by itself. Take away the last `}`: the look stays, and a red line that starts with "mine:" says what's wrong. Pick another theme and delete the folder `mine`: it's off the list.
 - [ ] **A8. The size.** Make the window as small and as big as it goes. The boards stay whole, or can be scrolled to.
 - [ ] **A9. Close and open.** Close the window and open it again. It's there at once, on the same layer.
 

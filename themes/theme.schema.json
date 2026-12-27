@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An Arc Host theme",
+  "description": "theme.json in a theme's folder. docs/themes.md is the guide.",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": { "type": "string", "description": "What the app calls it." },
+    "about": { "type": "string", "description": "A line about where the look comes from. Only for people who read the file." },
+    "from": { "type": "string", "description": "The folder's name of a theme that this one starts from. It has all of that one's, fonts and theme.css too, but for what's set here." },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pixels": {
+          "type": "boolean",
+          "description": "Draws the boards on a grid of big pixels."
+        },
+        "legend": {
+          "type": "number",
+          "description": "The size of the letters on the keys, in points, 6 to 40. They get smaller by themselves where they don't fit."
+        }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "description": "The theme's own fonts: the family's name, and its file in the folder (ttf, otf, woff2).",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "both": {
+      "$ref": "#/$defs/names",
+      "description": "For light and dark."
+    },
+    "light": {
+      "$ref": "#/$defs/names",
+      "description": "Only for light. Wins over both."
+    },
+    "dark": {
+      "$ref": "#/$defs/names",
+      "description": "Only for dark. Wins over both."
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "object",
+      "additionalProperties": false,
+      "x-needed": [
+        "window",
+        "sidebar",
+        "panel",
+        "text",
+        "secondary",
+        "faint",
+        "line",
+        "accent",
+        "selection",
+        "changed",
+        "highlight"
+      ],
+      "properties": {
+        "window": { "type": "string", "description": "Behind everything. Needed.", "format": "color" },
+        "sidebar": { "type": "string", "description": "The bars at the top and bottom, and the list at the left. Needed.", "format": "color" },
+        "panel": { "type": "string", "description": "Buttons, fields and boxes that open. Needed.", "format": "color" },
+        "text": { "type": "string", "description": "Ordinary text. Needed.", "format": "color" },
+        "secondary": { "type": "string", "description": "Less important text, on window, sidebar and panel. Needed. It's still read, so 4.5:1.", "format": "color" },
+        "faint": { "type": "string", "description": "Hints in empty fields, scrollbars. Needed. At least 3:1.", "format": "color" },
+        "line": { "type": "string", "description": "Lines and borders. Needed.", "format": "color" },
+        "accent": { "type": "string", "description": "The main button, what has the keyboard's focus, sliders. Needed.", "format": "color" },
+        "on-accent": { "type": "string", "description": "Text on accent. Black or white if left out, whichever can be read.", "format": "color" },
+        "selection": { "type": "string", "description": "What's picked: the page, the layer, a segment. Needed.", "format": "color" },
+        "on-selection": { "type": "string", "description": "Text on selection. Black or white if left out.", "format": "color" },
+        "changed": { "type": "string", "description": "On the boards: the corner of a part that this layer changes. Needed.", "format": "color" },
+        "highlight": { "type": "string", "description": "On the boards: the edge of the part that's pointed at or open. Needed.", "format": "color" },
+        "good": { "type": "string", "description": "Connected, running, done.", "format": "color" },
+        "on-good": { "type": "string", "description": "Text on good.", "format": "color" },
+        "warn": { "type": "string", "description": "Something to look at.", "format": "color" },
+        "danger": { "type": "string", "description": "Trouble, and buttons that take something away.", "format": "color" },
+        "on-danger": { "type": "string", "description": "Text on danger.", "format": "color" },
+        "mark": { "type": "string", "description": "What a search found.", "format": "color" },
+        "on-mark": { "type": "string", "description": "Text on mark.", "format": "color" },
+        "field": { "type": "string", "description": "Fields and lists. As panel.", "format": "color" },
+        "button": { "type": "string", "description": "Buttons. As panel.", "format": "color" },
+        "font": { "type": "string", "description": "Families for all text, the first that's there: \"Departure Mono, monospace\". One of the theme's own is named in fonts." },
+        "legend-font": { "type": "string", "description": "Families for what's on the keys, which are narrow. As font." },
+        "text-size": { "type": "string", "description": "Ordinary text, in px. 13px as macOS has it. Boxes get wider with it." },
+        "title-size": { "type": "string", "description": "Titles, in px." },
+        "small-size": { "type": "string", "description": "Small text, in px." },
+        "leading": { "type": "string", "description": "A line's height, as a number: 1.25." },
+        "weight": { "type": "string", "description": "The weight of the letters on the keys, 100 to 900." },
+        "bold": { "type": "string", "description": "The weight of titles and strong words. The font's own weight, if it has only one, as a made-up bold smears." },
+        "smoothing": { "type": "string", "description": "auto, antialiased (thinner), or none: hard edges, only for a pixel font at exactly the size that it's drawn for." },
+        "radius": { "type": "string", "description": "Corners, in px. 0px for square ones." },
+        "border": { "type": "string", "description": "How wide lines and borders are, in px. 1px to 3px." },
+        "raised": { "type": "string", "description": "A button's shadow, as CSS box-shadow has it, or none." },
+        "shadow": { "type": "string", "description": "The shadow of a box that opens." },
+        "box-width": { "type": "string", "description": "The editor's box, in px. 412px goes with 13px text in an ordinary font. A font with wide letters needs more." },
+        "gap": { "type": "string", "description": "Between things in a row, in px." },
+        "log-error": { "type": "string", "description": "The Logs page: an error's edge and button.", "format": "color" },
+        "on-log-error": { "type": "string", "description": "Text on it.", "format": "color" },
+        "log-warning": { "type": "string", "description": "The same for a warning.", "format": "color" },
+        "on-log-warning": { "type": "string", "description": "Text on it.", "format": "color" },
+        "log-info": { "type": "string", "description": "The same for info.", "format": "color" },
+        "on-log-info": { "type": "string", "description": "Text on it.", "format": "color" },
+        "log-debug": { "type": "string", "description": "The same for debug.", "format": "color" },
+        "on-log-debug": { "type": "string", "description": "Text on it.", "format": "color" },
+        "cap": { "type": "string", "description": "A key. Dark in every look, as its led has to be seen on it.", "format": "color" },
+        "cap-edge": { "type": "string", "description": "A key's edge.", "format": "color" },
+        "cap-face": { "type": "string", "description": "The top of a key, inside its edge.", "format": "color" },
+        "legend": { "type": "string", "description": "What's written on a key.", "format": "color" },
+        "legend-faint": { "type": "string", "description": "The same, where it comes from the layer below.", "format": "color" },
+        "cap-accent": { "type": "string", "description": "The sign on a key that's changed. As changed, or accent when dark.", "format": "color" },
+        "cap-highlight": { "type": "string", "description": "The edge of the key that's pointed at. As changed, or highlight when dark.", "format": "color" },
+        "shell": { "type": "string", "description": "The board's case.", "format": "color" },
+        "shell-edge": { "type": "string", "description": "Its edge.", "format": "color" },
+        "under": { "type": "string", "description": "The part of the case that's lower.", "format": "color" },
+        "under-edge": { "type": "string", "description": "Its edge.", "format": "color" },
+        "face-plate": { "type": "string", "description": "The plate that the keys are in.", "format": "color" },
+        "well": { "type": "string", "description": "Hollows in the case.", "format": "color" },
+        "unlit": { "type": "string", "description": "A led that's off, and the trackball.", "format": "color" },
+        "unlit-edge": { "type": "string", "description": "Its edge.", "format": "color" },
+        "shine": { "type": "string", "description": "The light on the trackball.", "format": "color" }
+      }
+    }
+  }
+}

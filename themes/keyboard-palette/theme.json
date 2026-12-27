@@ -1,17 +1,10 @@
 {
+  "$schema": "../theme.schema.json",
   "name": "Keyboard palette",
-  "board": { "pixels": true, "legend": 15.4 },
-  "fonts": { "VT323": "VT323-Regular.ttf" },
+  "about": "The 8-bit look in the keyboard's own colours",
+  "from": "8-bit",
   "both": {
-    "font": "VT323, 'Apple Symbols', monospace",
-    "text-size": "19px",
-    "title-size": "23px",
-    "small-size": "17px",
-    "leading": "1.05",
-    "weight": "400",
-    "radius": "0px",
-    "border": "3px",
-    "raised": "3px 3px 0 var(--line)",
+    "raised": "2px 2px 0 var(--line)",
     "changed": "var(--keyboard-2)"
   },
   "light": {

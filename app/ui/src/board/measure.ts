@@ -11,6 +11,9 @@ export interface Font {
 const SIZE = 100;
 const fonts = new Map<string, Font>();
 
+/** What's measured from now on may be another font under the same name. */
+export const forgetFonts = () => fonts.clear();
+
 /** `font` is what CSS has in `font`, without the size: a weight and families. */
 export function fontOf(weight: string, families: string): Font {
   const name = `${weight} ${SIZE}px ${families}`;

@@ -178,6 +178,7 @@ arc-host's features, from 2026-12-26. One line each, with the date.
 - Logs with levels and tags (2026-12-26, not yet looked at by the user): Error / Warn / Info / Debug buttons and a row of tags on the Logs page, app layer changes only under Debug, extra debug lines for the service, the keyboard or both, a history of builds, and how much is kept on the Settings page (10 files of 5 MB each at first). `docs/service.md`, "Files on the computer".
 - The text that a keyboard prints, in the log (2026-12-26, read from a bench board; not yet with the service on a real one): self-test results from both halves, possible shorts from the input test, and packets that the firmware refused, with a level and tags. Never which keys are pressed. `docs/service.md`, "Files on the computer".
 - Firmware 6.x and pedals 2.x (phase 7, 2026-12-26; checked on the boards by the user the same day): every kind of layer is saved, sent and shown in one way, with older firmware still working. With it: a warning when both halves are set to the same side, the chips' own diagnostics in the log, and the haptic motors' values, which can be tried before they're saved. `plan.md`, phase 7
+- Themes as folders, as Winamp's skins were (2026-12-26): colours, fonts, shapes, style rules and pictures, each able to start from another. The user's own are read while the app runs. With a guide for LLMs and a tool that takes the pictures and measures the text. 8-bit was redone with it, as its text was hard to read. `docs/themes.md`
 
 ## Tried and removed
 

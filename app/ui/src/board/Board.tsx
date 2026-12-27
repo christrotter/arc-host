@@ -5,7 +5,7 @@ import {
 } from 'react';
 
 import { names } from '../controls.tsx';
-import { inkOnHex } from '../theme.ts';
+import { inkOnHex } from '../theme/wear.ts';
 import type { Ball, Led, Look, Open, Part } from '../types.ts';
 import { inOrder, isWay, nearest } from './focus.ts';
 import type { BallShapes, Geometry, PartShapes, TextPlace } from './geometry.ts';

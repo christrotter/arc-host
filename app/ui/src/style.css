@@ -1,5 +1,7 @@
 /* What everything looks like. The colours, fonts and shapes are a theme's (themes/); what a theme leaves out is worked out
-   here from what it has. docs/app.md lists the names. */
+   here from what it has. themes/theme.schema.json lists the names, and docs/themes.md says how to make a theme. A theme can
+   have rules of its own, which always win over these: these are in a layer (app.css). So its class names are used outside
+   this file too: a renamed one has to be renamed in themes/ and in docs/themes.md. */
 
 :root {
   --font: system-ui, sans-serif;
@@ -8,14 +10,33 @@
   --small-size: 11px;
   --leading: 1.25;
   --weight: 500;
+  --bold: 600;
+  --smoothing: auto;
+  --legend-font: var(--font);
   --radius: 6px;
   --border: 1px;
   --raised: none;
+  --shadow: 0 10px 34px rgb(0 0 0 / 38%);
   --gap: 8px;
+  /* wider for wider letters */
+  --box-width: calc(var(--text-size) * 16 + 204px);
+  --good: #2fb457;
+  --on-good: white;
+  --warn: #f0a020;
   --danger: #d63a31;
   --on-danger: #ffffff;
   --on-accent: #ffffff;
   --on-selection: #ffffff;
+  --mark: #ffd54a;
+  --on-mark: black;
+  --log-error: #d93a30;
+  --on-log-error: white;
+  --log-warning: #f2c230;
+  --on-log-warning: black;
+  --log-info: #23823c;
+  --on-log-info: white;
+  --log-debug: #2f6fde;
+  --on-log-debug: white;
   --field: var(--panel);
   --button: var(--panel);
   /* the board's: a dark cap whatever the look, with its led showing through */
@@ -57,7 +78,7 @@
 }
 
 b {
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 html,
@@ -72,13 +93,10 @@ body {
   background: var(--window);
   color: var(--text);
   font: 400 var(--text-size) / var(--leading) var(--font);
+  -webkit-font-smoothing: var(--smoothing);
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
-}
-
-:root[data-pixels='true'] body {
-  -webkit-font-smoothing: none;
 }
 
 h1,
@@ -145,7 +163,7 @@ ol {
 .top .name {
   flex: none;
   font-size: var(--title-size);
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 .top .state {
@@ -177,11 +195,11 @@ ol {
 }
 
 .state.ready::before {
-  background: #2fb457;
+  background: var(--good);
 }
 
 .state.warn::before {
-  background: #f0a020;
+  background: var(--warn);
 }
 
 .state.trouble::before {
@@ -200,11 +218,11 @@ ol {
 }
 
 .dot.ready::before {
-  background: #2fb457;
+  background: var(--good);
 }
 
 .dot.warn::before {
-  background: #f0a020;
+  background: var(--warn);
 }
 
 .dot.trouble::before {
@@ -332,8 +350,8 @@ ol {
 .sign.live {
   padding: 0 5px;
   border-radius: var(--radius);
-  background: #2fb457;
-  color: white;
+  background: var(--good);
+  color: var(--on-good);
 }
 
 .main {
@@ -353,7 +371,7 @@ ol {
 
 :is(.main, .narrow) > header h1 {
   font-size: var(--title-size);
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 .main > header .when {
@@ -453,7 +471,7 @@ ol {
 
 .block > header h2 {
   flex: none;
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 .block > header .note {
@@ -538,13 +556,13 @@ ol {
 }
 
 .way li.done {
-  border-color: #2fb457;
+  border-color: var(--good);
 }
 
 .way li.at {
   border-color: var(--accent);
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 .way li.bad {
@@ -572,7 +590,7 @@ ol {
   max-height: 180px;
   margin: 0;
   overflow: auto;
-  font-size: 11px;
+  font-size: var(--small-size);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -632,7 +650,7 @@ ol {
   margin-bottom: 6px;
   color: var(--text);
   font-size: var(--title-size);
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 .empty .button {
@@ -668,23 +686,23 @@ ol {
 }
 
 .is-error {
-  --level: #d93a30;
-  --on-level: white;
+  --level: var(--log-error);
+  --on-level: var(--on-log-error);
 }
 
 .is-warning {
-  --level: #f2c230;
-  --on-level: black;
+  --level: var(--log-warning);
+  --on-level: var(--on-log-warning);
 }
 
 .is-info {
-  --level: #23823c;
-  --on-level: white;
+  --level: var(--log-info);
+  --on-level: var(--on-log-info);
 }
 
 .is-debug {
-  --level: #2f6fde;
-  --on-level: white;
+  --level: var(--log-debug);
+  --on-level: var(--on-log-debug);
 }
 
 .button.level {
@@ -801,8 +819,8 @@ ol {
 
 mark {
   border-radius: calc(var(--radius) * 0.5);
-  background: #ffd54a;
-  color: black;
+  background: var(--mark);
+  color: var(--on-mark);
 }
 
 /* all of the line that was clicked */
@@ -1001,13 +1019,12 @@ input[type='range'].unset::-webkit-slider-thumb {
   z-index: 10;
   display: flex;
   flex-direction: column;
-  /* wider for wider letters */
-  width: calc(var(--text-size) * 16 + 204px);
+  width: var(--box-width);
   max-width: calc(100vw - 20px);
   border: var(--border) solid var(--line);
   border-radius: calc(var(--radius) * 1.6);
   background: var(--panel);
-  box-shadow: 0 10px 34px rgb(0 0 0 / 38%);
+  box-shadow: var(--shadow);
 }
 
 .popover > header {
@@ -1022,7 +1039,7 @@ input[type='range'].unset::-webkit-slider-thumb {
   min-width: 0;
   overflow: hidden;
   font-size: var(--title-size);
-  font-weight: 600;
+  font-weight: var(--bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1112,7 +1129,7 @@ input[type='range'].unset::-webkit-slider-thumb {
   border-radius: var(--radius);
   background: white;
   color: var(--danger);
-  font-weight: 600;
+  font-weight: var(--bold);
   animation: warning 0.9s step-end infinite;
 }
 
@@ -1350,7 +1367,7 @@ input[type='range'].unset::-webkit-slider-thumb {
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--bold);
   text-align: left;
   text-decoration: underline;
   text-decoration-color: var(--faint);
@@ -1481,7 +1498,7 @@ button.swatch:hover:enabled {
 .board-words b {
   margin-right: 6px;
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--bold);
 }
 
 .board svg {
@@ -1567,7 +1584,7 @@ stop.dimmed { stop-color: color-mix(in srgb, var(--led), #4d4d4d); }
 .ball .dpad-edge { --paint: var(--cap-edge); }
 .ball.changed .edge { --paint: var(--cap-accent); }
 
-.part text { fill: var(--legend); font-family: var(--font); font-weight: var(--weight); pointer-events: none; }
+.part text { fill: var(--legend); font-family: var(--legend-font); font-weight: var(--weight); pointer-events: none; }
 .part.faint text { fill: var(--legend-faint); }
 .wheel.lit text { fill: var(--ink); }
 .wheel.lit.faint text { fill: color-mix(in srgb, var(--shown) 45%, var(--ink)); }

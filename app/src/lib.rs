@@ -5,6 +5,7 @@ mod commands;
 mod logs;
 mod menu_bar;
 mod service;
+mod themes;
 mod update;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -194,6 +195,8 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::privacy,
             commands::logs,
             commands::log,
+            commands::themes,
+            commands::show_themes,
             commands::browse,
             commands::note,
             commands::ready,

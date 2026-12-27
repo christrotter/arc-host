@@ -19,6 +19,7 @@ let (socketPath, out) = (arguments[1], URL(fileURLWithPath: arguments[2]))
 let logs = URL(fileURLWithPath: socketPath).deletingLastPathComponent().appendingPathComponent("../logs").standardized
 let sides = arguments[3].split(separator: "x").compactMap { Double($0) }
 let script = try String(contentsOfFile: arguments[4], encoding: .utf8)
+let environment = ProcessInfo.processInfo.environment
 let dist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../app/ui/dist").standardized
 
 func json(_ value: Any) -> String {
@@ -120,7 +121,7 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
         view.navigationDelegate = self
         // it's drawn though no screen shows it
         view.setValue(false, forKey: "windowOcclusionDetectionEnabled")
-        view.setValue(2, forKey: "overrideDeviceScaleFactor")
+        view.setValue(Double(environment["ARC_PAGE_SCALE"] ?? "") ?? 2, forKey: "overrideDeviceScaleFactor")
         window = NSWindow(contentRect: frame.offsetBy(dx: -20000, dy: -20000), styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = view
         window.orderFrontRegardless()
@@ -144,7 +145,7 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
 
     func webView(_ view: WKWebView, start task: WKURLSchemeTask) {
         let url = task.request.url!
-        let kinds = ["html": "text/html", "js": "text/javascript", "css": "text/css", "ttf": "font/ttf"]
+        let kinds = ["html": "text/html", "js": "text/javascript", "css": "text/css", "ttf": "font/ttf", "otf": "font/otf", "woff2": "font/woff2", "svg": "image/svg+xml", "png": "image/png"]
         guard let data = try? Data(contentsOf: dist.appendingPathComponent(url.path)) else {
             print("there's no", url.path)
             return task.didFailWithError(URLError(.fileDoesNotExist))
@@ -212,13 +213,15 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
         case "print":
             print(more["text"] as! String)
             answer(NSNull())
+        case "themes":
+            answer(more["seen"] as? String == "" ? themes() : NSNull())
         case "ready", "state":
             answer(NSNull())
         case "build":
             answer("2026-01-02 03:04:05 (abc1234)")
         case "login":
             // "off" is a Mac where the app is new
-            answer(ProcessInfo.processInfo.environment["ARC_PAGE_LOGIN"] ?? "on")
+            answer(environment["ARC_PAGE_LOGIN"] ?? "on")
         case "logs":
             let files = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
             answer(files.map { file -> [String: Any] in
@@ -236,6 +239,32 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
             print("(\(command) \(json(more)))")
             answer(NSNull())
         }
+    }
+
+    /// The user's own, as `app/src/themes.rs` has them, but only once and only from `ARC_HOST_THEMES`: a look can't depend on
+    /// what's on this computer.
+    private func themes() -> Any {
+        guard let folder = environment["ARC_HOST_THEMES"].map(URL.init(fileURLWithPath:)) else { return NSNull() }
+        let within = { (folder: URL) in
+            (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        }
+        let kinds = [
+            "ttf": "font/ttf", "otf": "font/otf", "woff2": "font/woff2", "png": "image/png", "jpg": "image/jpeg", "gif": "image/gif",
+            "webp": "image/webp", "svg": "image/svg+xml",
+        ]
+        let all = within(folder).filter(\.hasDirectoryPath).map { theme -> [String: Any] in
+            var files: [String: String] = [:]
+            for file in within(theme) {
+                guard let data = try? Data(contentsOf: file) else { continue }
+                if ["theme.json", "theme.css"].contains(file.lastPathComponent) {
+                    files[file.lastPathComponent] = String(decoding: data, as: UTF8.self)
+                } else if let kind = kinds[file.pathExtension.lowercased()] {
+                    files[file.lastPathComponent] = "data:\(kind);base64,\(data.base64EncodedString())"
+                }
+            }
+            return ["id": theme.lastPathComponent, "isOwn": true, "files": files]
+        }
+        return ["stamp": "once", "themes": all]
     }
 
     private func app(_ app: NSRunningApplication) -> [String: Any]? {

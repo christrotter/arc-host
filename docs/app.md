@@ -8,7 +8,7 @@
 | `app/ui` | the page (TypeScript, React). `shell.ts` is its only way out, and `store.ts` has its state |
 | `crates/view` | what the page shows, in words and colours, and what each edit means. It's part of the core, and the service runs it |
 | `crates/client` | the way to the service, for the app and for `arc` |
-| `devices/`, `themes/` | where a board's parts are, and how everything looks |
+| `devices/`, `themes/` | where a board's parts are, and how everything looks (`themes.md`) |
 
 ## Its pages
 
@@ -45,34 +45,7 @@
 
 ## A theme
 
-One file in `themes/`, with no code. The next build has it in the list.
-
-```json
-{
-  "name": "8-bit",
-  "board": { "pixels": true, "legend": 15.4 },
-  "fonts": { "VT323": "VT323-Regular.ttf" },
-  "both": { "radius": "0px" },
-  "light": { "window": "#e0f8d0" },
-  "dark": { "window": "#0a0804" }
-}
-```
-
-`pixels` draws the boards on a grid of big pixels, and `legend` is the size of their letters, in points. The fonts are files in `themes/fonts`. `both`, `light` and `dark` set these names, each to anything that CSS takes:
-
-| Name | What it is |
-|---|---|
-| `window`, `sidebar`, `panel` | backgrounds. **Needed** |
-| `text`, `secondary`, `faint` | text, from strong to weak. **Needed** |
-| `line` | lines and borders. **Needed** |
-| `accent`, `selection` | the main button and the like, and what's picked. **Needed** |
-| `changed`, `highlight` | on the boards: the sign for a part that's changed, and the edge of the one that's pointed at. **Needed** |
-| `on-accent`, `on-selection` | text on those two. Black or white if it's left out |
-| `font`, `text-size`, `title-size`, `small-size`, `leading`, `weight` | lettering |
-| `radius`, `border`, `raised` | corners, the width of lines, and a button's shadow |
-| `cap`, `shell`, `legend` and the rest of `:root` in `app/ui/src/style.css` | the boards, and a few more. Worked out from the names above if they're left out |
-
-`--keyboard-1` to `--keyboard-3` are the keyboard's own colours, which it sends when they change. "Keyboard palette" is made from them.
+A folder with no code, in `themes/` or in the user's own folder, where it needs no build either. `docs/themes.md` is how to make one, also with an LLM.
 
 ## A device file
 

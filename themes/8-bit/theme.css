@@ -1,0 +1,4 @@
+/* The second line of what's picked, as strong as the first: these colours are too close to fade it. */
+.item.on .words {
+  opacity: 1;
+}

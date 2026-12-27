@@ -16,7 +16,7 @@ The engine does it (`crates/engine/src/install.rs`), on one board that's named b
 1. It asks both halves what they have, and checks the build: the file against its record's checksum, whether it's for this board, and what becomes of the settings (`flash::check`). If there's something that the user hasn't been told, it stops there.
 2. The half with the cable: its settings are read and kept in `flashes/`, its bootloader is started, and the file is copied to that bootloader's drive.
 3. When the half is back, it has to say that it has the build. Settings that have moved are written back, and all are compared with what they were.
-4. The other half gets it through the cable between the halves, from the keyboard itself (`other_half.rs`). If its firmware is too old for that, or its settings have to be written back, the user moves the USB cable and it goes as the first one did.
+4. The other half gets it through the cable between the halves, from the keyboard itself (`other_half.rs`). From firmware 6.9.0 the first half sends what it runs, before its own files are read ("The fast loader", below). Older firmware gets the image as a file first. If its firmware is too old for that, or its settings have to be written back, the user moves the USB cable and it goes as the first one did.
 
 - **The drive is found by its board,** never by its name: a keyboard's by the chip's serial, a pedal's by the USB port, as every RP2040 bootloader has the same serial.
 - **Only what comes back counts.** A drive can vanish before the copy ends, and macOS then says that it failed, though it worked.
@@ -25,6 +25,33 @@ The engine does it (`crates/engine/src/install.rs`), on one board that's named b
 - **Every way it can end has its own words,** which begin with whether anything was written (`Stopped`).
 - **Meanwhile** the keyboard and WLED show stripes, no app layer is sent and nothing is saved. The stripes on the keyboard end by themselves 10 s after the service stops telling it.
 - **macOS asks for the bootloader's drive** the first time (`macos-permissions.md`).
+
+### The fast loader
+
+**Status:** built 2026-12-27 with firmware 6.9.0 (the user: "go for gold", 25 s for all of it). Tested on pretend boards here, and in an emulator of the chip in the firmware's repo. **The first time on a real keyboard,** the same day, by its log: 26.4 s for both halves, at the fast rate, with nothing damaged. The parts: 4.6 s to the first half's bootloader, 4.8 s to copy, 1.7 s until it was back, 14.2 s for the other half, and 0.8 s for the files. Before it, an install took 136 s by the log: 21 s for the first half, 34 s to put the image on it, and 81 s for the other half.
+
+- **No image is put on the keyboard.** The first half has the same build and sends its own copy. The request has the checksum that it has to have. The half with the cable needs 6.9.0 for that and has it by then, so the first install of 6.9.0 already goes this way. The other half needs 5.13 or later, as before.
+- **It doesn't wait for the keyboard's files.** Those take about 10 s after a flash. The half that the install waits for (`Desk::awaited`) does the install's work first (`Keeper::do_installs`), and the install ends once the files are read too.
+- **A small program does the writing.** The first half puts it in the other one's memory, and it takes 1,000,000 baud, where the chip's own bootloader has 115,200. How it works, and what happens when the line is bad, is in the firmware's `build-and-flash.md`, "The fast loader".
+- **If that program doesn't start** (status 19), nothing was erased. The user is told to unplug the cable and try again, and the next try goes the slow way (`Desk::slow_links`), until the service restarts.
+- **A try after a failure** doesn't wait 30 s for a half that has no firmware (`Seat::unfinished`).
+
+**What to look for in the log** after an install (`service.jsonl`, or the Logs page with "Info" and "firmware"). Each is a line of its own, and a `warning` if it isn't as it should be:
+
+| Line | Fine | Look closer |
+|---|---|---|
+| `it's back, and the install goes on before its files are read` | once for the first half | missing: it waited for the files, about 10 s more |
+| `asked again, as it has just started: …` | none, or one | several: the half is slow to answer after its start |
+| `other half: bootloader: …` | `answered`, under 1 s | `no answer`: the other half never got to its bootloader |
+| `other half: at … ms: goes at 1000000 baud` | once | `fell back to 115200`: the line is bad at the fast rate. It still works, about 30 s slower |
+| `other half: at … ms: … again, …` | none, or one `hello` with no answer, as the loader is still starting (seen the first time) | what was sent again and why. A few are harmless |
+| `other half: at … ms: sector … erased in … ms` | three, about 1 s each | over 2 s |
+| `other half: method: …` | `fast`, `result 0 in phase 7` | anything else, or `on its own clock`, `it crashed` |
+| `other half: times in ms: …` | the first time: bootloader 652, loader 442, hello 164, erase 2224, write 4465, check 337 | the one that's far off |
+| `other half: back with it after … ms` | about 11 s, or up to 14 s with the wait for the first half's startup screen | `failed after … with status … in step …`: the statuses are in the firmware's `rom_link.c` |
+| `it has the new firmware, after … s` | about 25 | |
+
+`build-and-flash.md` has a table from each of these to what to suspect.
 
 ## Building
 

@@ -226,6 +226,8 @@ Decided on the way:
 
 On a real keyboard (2026-12-25, by its log): a build made from the app went on the half with the cable in 24 s, through its bootloader's drive, and on the other half through the cable between them in 1 min 48 s. The settings were checked, and both halves have the same firmware.
 
+Faster from firmware 6.9.0 (2026-12-27, by the log of its first install on a real keyboard): 26.4 s for both halves, where 6.5.0 took 136 s. The first half sends what it runs, at 1,000,000 baud, and doesn't wait for its files. `docs/firmware.md`, "The fast loader", has how, and what to look for in the log.
+
 The pedals (2026-12-26, by its log): 1.7.0 to 1.8.0 on both in 46 s, with each bootloader started by hand and the cable moved once. The first try had failed: the user had started the bootloader before the install, and nothing said not to. Now the app does.
 
 Not tried yet: the pedals' bootloader started by the app, which 1.8.0 can do, and `dfu-util` on a real chip, once there's a new half.

@@ -1,6 +1,6 @@
 //! The other half's firmware, written through the cable between the halves.
 
-use engine::NotWritten;
+use engine::{Level, NotWritten};
 use flash::{ByCable, Record, Remark};
 use sim::{Fate, Power};
 use wire::firmware::Field;
@@ -132,6 +132,46 @@ fn a_half_with_no_firmware_can_be_tried_again() {
     assert_eq!(left(machine.engine.write_other(&id, file.clone(), record.clone())), Left::Without);
     wait_until("nothing's heard from it", || other(&machine, &id).is_none());
     machine.engine.write_other(&id, file, record).unwrap();
+    assert_eq!(other(&machine, &id), Some([5, 49, 0]));
+}
+
+/// Firmware from 6.9 on sends what it runs itself, so nothing is put on it first.
+#[test]
+fn newer_firmware_sends_itself() {
+    let (bench, keyboard) = bench();
+    bench.keyboard(keyboard, |keyboard| keyboard.sends_itself = true);
+    let machine = Machine::new(&bench);
+    let (id, file, record) = ready(&machine, &bench, keyboard);
+    machine.engine.write_other(&id, file, record).unwrap();
+    assert_eq!(other(&machine, &id), Some([5, 49, 0]));
+    assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.slow_ways.clone()), [false]);
+    let events = machine.events();
+    assert!(!events.iter().any(|event| matches!(event, Event::WritingOther { step: None, .. })), "nothing is sent");
+    let is_logged = |words: &str| {
+        events.iter().any(|event| matches!(event, Event::Log { level: Level::Info, text, .. } if text.contains(words)))
+    };
+    for words in ["bootloader: request taken", "method: fast, result 0", "times in ms: bootloader 700", "back with it"]
+    {
+        assert!(is_logged(words), "{words}");
+    }
+}
+
+/// The loader didn't start in the other half, so the next try does without it.
+#[test]
+fn the_slow_way_is_next_if_the_loader_doesnt_start() {
+    let (bench, keyboard) = bench();
+    bench.keyboard(keyboard, |keyboard| keyboard.sends_itself = true);
+    let machine = Machine::new(&bench);
+    let (id, file, record) = ready(&machine, &bench, keyboard);
+    bench.keyboard(keyboard, |keyboard| keyboard.other_fails = vec![(19, 4)]);
+    assert_eq!(left(machine.engine.write_other(&id, file.clone(), record.clone())), Left::Waiting);
+    // as it's told to the user
+    bench.unplug(keyboard, Power::Goes);
+    machine.wait_until_gone();
+    bench.plug(keyboard, machine.number);
+    machine.wait_for(&bench, keyboard);
+    machine.engine.write_other(&id, file, record).unwrap();
+    assert_eq!(bench.keyboard(keyboard, |keyboard| keyboard.slow_ways.clone()), [false, true]);
     assert_eq!(other(&machine, &id), Some([5, 49, 0]));
 }
 

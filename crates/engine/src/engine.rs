@@ -290,6 +290,8 @@ impl<U: Usb> Looker<U> {
             has: None,
             storage: None,
             warning: None,
+            is_for_install: false,
+            unfinished: None,
         };
         // it may not be opened any more by now
         let is_in = self.shared.change(|desk| {

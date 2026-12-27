@@ -103,6 +103,12 @@ pub struct Keyboard {
     pub other_fails: Vec<(u8, u8)>,
     /// how often it began to write that
     pub other_writes: usize,
+    /// it can send its other half what it runs itself, as from 6.9
+    pub sends_itself: bool,
+    /// whether it was told to do that without its loader, for each time
+    pub slow_ways: Vec<bool>,
+    /// its storage only comes after the other half was written, as if it took very long
+    pub mounts_after_other: bool,
     /// a test has to allow it: nothing else may ever start a bootloader
     pub may_flash: bool,
     /// whether it was last told to show that it's being flashed
@@ -221,6 +227,9 @@ impl Keyboard {
             other_crc: None,
             other_fails: vec![],
             other_writes: 0,
+            sends_itself: false,
+            slow_ways: vec![],
+            mounts_after_other: false,
             may_flash: false,
             next_format: None,
             has_stripes: false,
@@ -599,7 +608,8 @@ impl Keyboard {
     /// What it does by itself as time goes on, and says.
     pub fn tick(&mut self, now: Instant) -> Vec<Packet> {
         let Some(running) = &mut self.on else { return vec![] };
-        if !running.is_mounted && now - running.since >= self.times.mount {
+        let may_mount = !self.mounts_after_other || self.other_writes > 0;
+        if !running.is_mounted && may_mount && now - running.since >= self.times.mount {
             running.is_mounted = true;
             self.mount();
         }
@@ -722,6 +732,7 @@ impl Keyboard {
                     (features[0], features[1], features[3]) = (0, 2, layers);
                 }
                 features[16] += u8::from(self.firmware.version >= MOTION);
+                features[7] += u8::from(self.sends_itself);
                 put(6, &[1]);
                 put(7, &self.firmware.version);
                 put(10, &[1 | u8::from(self.cable == 0) << 1, FEATURES.len() as u8]);
@@ -875,6 +886,9 @@ impl Keyboard {
 
     /// As its `rom_link.c`. The image's first three bytes are its version here.
     fn write_other(&mut self, packet: &Packet) -> Vec<Packet> {
+        if packet[6..11] == *b"FLOT\x01" && self.sends_itself {
+            return self.send_itself(packet);
+        }
         let file = self.storage().get("fw-other.bin").map(|file| file.bytes.clone()).unwrap_or_default();
         let of = file.len().saturating_sub(16) as u32;
         let say = |status: u8, step: u8, done: u32| {
@@ -902,6 +916,42 @@ impl Keyboard {
                 self.other_crc = Some(crc32(&file[16..]));
             }
             Some((_, step)) if step >= 3 => self.other_version = None,
+            Some(_) => {}
+        }
+        out
+    }
+
+    /// The same with what it runs itself, and with what it says for the log.
+    fn send_itself(&mut self, packet: &Packet) -> Vec<Packet> {
+        // about what 6.9 is
+        let of = 271_000u32;
+        let say = |status: u8, step: u8, rest: &[u8]| {
+            let mut rest = [&packet[4..6], &[status, step], rest].concat();
+            rest.resize(28, 0);
+            from_board(Product::Keyboard, packet[2], packet[3], &rest)
+        };
+        let far = |done: u32| [done.to_be_bytes(), of.to_be_bytes()].concat();
+        self.other_writes += 1;
+        self.slow_ways.push(packet[11] == 1);
+        let is_this = packet[12..16] == self.firmware.crc.to_be_bytes();
+        let fails = if is_this { self.other_fails.pop() } else { Some((14, 1)) };
+        let last = fails.map_or(9, |(_, step)| step);
+        let mut out = vec![];
+        for (step, done) in [(1, 0), (3, 0), (4, 0), (5, 0), (6, of / 2), (6, of), (8, of)] {
+            if step < last {
+                out.push(say(0xFF, step, &far(done)));
+            }
+            if step == 3 && last > 3 {
+                out.push(say(0xFF, 10, &[1, 0x79, 0, 20, 2, 72, 0, 3]));
+            }
+        }
+        let result = u8::from(fails.is_some());
+        out.push(say(0xFF, 12, &[u8::from(packet[11] == 0), result, 7, 0, 0, 0, 0, 0, 3, 0x27, 0x10]));
+        out.push(say(0xFF, 13, &[2, 188, 1, 144, 0, 110, 10, 0, 16, 104]));
+        out.push(say(fails.map_or(0, |(status, _)| status), last, &far(of)));
+        match fails {
+            None => (self.other_version, self.other_crc) = (Some(self.firmware.version), Some(self.firmware.crc)),
+            Some((_, step)) if step >= 5 => self.other_version = None,
             Some(_) => {}
         }
         out

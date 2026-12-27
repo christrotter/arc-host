@@ -9,8 +9,8 @@ use std::time::Instant;
 use model::{Front, Os, Pedals};
 use wire::console::Printed;
 use wire::firmware::{Build, Field, Halves};
-use wire::ident::{Ident, Product};
-use wire::other_half::Step;
+use wire::ident::{Feature, Ident, Product};
+use wire::other_half::{SENDS_ITSELF, Step};
 use wire::signals::{Meeting, Signal, Time, Volume};
 
 use crate::Timing;
@@ -160,6 +160,11 @@ pub struct Seat {
     pub has: Option<Arc<AppLayer>>,
     pub storage: Option<(u16, u16)>,
     pub warning: Option<String>,
+    /// it's back from its flash and does what's left of the install, before its files are read
+    pub is_for_install: bool,
+    /// what the other half had before a build that didn't get there, and that build's crc. It can't say so itself then,
+    /// and the same one can be tried again while the cable stays in
+    pub unfinished: Option<(u32, Build)>,
 }
 
 #[derive(Default)]
@@ -192,6 +197,10 @@ pub struct Desk {
     pub limits: Limits,
     /// the board that's getting its firmware. There's only one at a time
     pub installing: Option<Installing>,
+    /// the half that the install waits for, by its USB serial, so that it doesn't start with its files
+    pub awaited: Option<String>,
+    /// keyboards whose other half never answered the fast loader. They get the next one the slow way
+    pub slow_links: Vec<String>,
     /// the boards that are starting again, as they were, and how long each is waited for
     pub restarting: Vec<(Status, Instant)>,
     /// as the app was last told
@@ -225,6 +234,16 @@ impl Seat {
     /// What it's called when something's said about it: its USB serial until its id is known.
     pub fn name(&self) -> &str {
         self.id().unwrap_or(&self.found.serial)
+    }
+
+    /// It takes what an install has for it.
+    pub fn takes_install(&self) -> bool {
+        self.stage == Stage::Ready || self.is_for_install && self.stage == Stage::Loading
+    }
+
+    /// Its firmware puts what it runs itself on the other half, so it needs no file for that.
+    pub fn sends_itself(&self) -> bool {
+        self.ident.as_ref().is_some_and(|ident| ident.feature(Feature::FlashOther) >= SENDS_ITSELF)
     }
 
     pub fn is_too_old(&self) -> bool {
@@ -350,7 +369,7 @@ impl Shared {
 
     fn settle(&self, desk: &mut Desk) {
         let remembered = self.store.remembered();
-        let is_back = |seat: &Seat| matches!(seat.stage, Stage::Ready | Stage::Trouble(_));
+        let is_back = |seat: &Seat| seat.is_for_install || matches!(seat.stage, Stage::Ready | Stage::Trouble(_));
         let back: Vec<_> =
             desk.seats.iter().filter(|seat| is_back(seat)).map(|seat| seat.found.serial.clone()).collect();
         desk.restarting.retain(|(status, until)| Instant::now() < *until && !back.contains(&status.serial));

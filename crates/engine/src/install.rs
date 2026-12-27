@@ -330,6 +330,7 @@ impl Shared {
         if !is_free {
             return Err(Stopped::NotBegun("another board is getting its firmware".into()));
         }
+        let began = Instant::now();
         let mut run = Run { shared: self, order, done: vec![] };
         let result = match &order.firmware {
             Firmware::Keyboard { file, record: Some(record) } => run.keyboard(file, record),
@@ -338,10 +339,14 @@ impl Shared {
         };
         self.change(|desk| {
             desk.installing = None;
+            desk.awaited = None;
             desk.restarting.retain(|(status, _)| status.stage != Stage::Flashing);
         });
         match &result {
-            Ok(()) => self.log(Some(&order.board), Level::Info, &[Tag::Firmware], "it has the new firmware"),
+            Ok(()) => {
+                let text = format!("it has the new firmware, after {:.1} s", began.elapsed().as_secs_f32());
+                self.log(Some(&order.board), Level::Info, &[Tag::Firmware], &text);
+            }
             Err(why) => {
                 let level = match why {
                     Stopped::Cancelled { .. } => Level::Info,
@@ -423,7 +428,7 @@ impl Run<'_> {
     fn half(&self, serial: &str, not: Option<u64>, wait: Duration) -> Result<Option<Half>, Stopped> {
         self.wait(wait, |desk| {
             let seat = desk.seats.iter().find(|seat| seat.found.serial == serial && Some(seat.key) != not)?;
-            let build = seat.builds[0].as_ref().filter(|_| seat.stage == Stage::Ready)?;
+            let build = seat.builds[0].as_ref().filter(|_| seat.takes_install())?;
             let says_crc = seat.is_keyboard() || build.version >= PEDALS_SAY_CRC;
             (build.crc.is_some() || !says_crc).then(|| Half {
                 key: seat.key,
@@ -485,18 +490,25 @@ impl Run<'_> {
             self.done.push(serial.clone());
             // it takes a moment until they've met. With another link they never do
             let can_meet = other_had.as_ref().is_none_or(|other| other.link == record.link);
-            let has_met = self.wait(if can_meet { timing.flash_back } else { Duration::ZERO }, |desk| {
-                let seat = desk.seats.iter().find(|seat| seat.found.serial == serial)?;
-                seat.builds[1].as_ref()?.crc
-            })?;
+            // nor does one that a try has left without firmware
+            let is_there = |seat: &&Seat| seat.found.serial == serial;
+            let is_without = self.shared.desk().seats.iter().find(is_there).is_some_and(|seat| {
+                seat.unfinished.as_ref().is_some_and(|(crc, _)| *crc == record.crc) && seat.builds[1].is_none()
+            });
+            let has_met =
+                self.wait(if can_meet && !is_without { timing.flash_back } else { Duration::ZERO }, |desk| {
+                    let seat = desk.seats.iter().find(is_there)?;
+                    let knows_other = seat.halves.as_ref().is_some_and(|halves| halves.other.is_some());
+                    seat.builds[1].as_ref()?.crc.filter(|_| knows_other || !seat.is_for_install)
+                })?;
             let half = self.half(&serial, None, timing.flash_return)?;
             let Half { other, is_left, .. } = half.ok_or(Stopped::NotBack(None))?;
             if has_met == Some(record.crc) || other.as_ref().is_some_and(|other| self.done.contains(other)) {
-                return Ok(());
+                return self.is_ready(&serial);
             }
             self.step(Step::OtherHalf, Some(!is_left));
             match self.shared.write_other(|seat| seat.found.serial == serial, file.into(), record.clone()) {
-                Ok(()) => return Ok(()),
+                Ok(()) => return self.is_ready(&serial),
                 Err(NotWritten::Checks(remarks)) if !remarks.iter().any(Remark::stops) => {
                     let why = remarks.iter().find_map(|remark| match remark {
                         Remark::ByCable(why) => Some(*why),
@@ -507,6 +519,7 @@ impl Run<'_> {
                 Err(why) => return Err(Stopped::OtherHalf(why)),
             }
             let other = other.ok_or(Stopped::WhichOther)?;
+            self.shared.change(|desk| desk.awaited = None);
             self.step(Step::MoveCable, Some(!is_left));
             let moved = self.wait(timing.flash_by_hand, |desk| {
                 desk.seats.iter().any(|seat| seat.found.serial == other).then_some(())
@@ -515,6 +528,20 @@ impl Run<'_> {
             self.step(Step::Checking, Some(!is_left));
             serial = other;
         }
+    }
+
+    /// Both halves have it. It's done once the keyboard's files are read too, which it hadn't begun with. That's no part
+    /// of the firmware, so nothing about it is a failure here.
+    fn is_ready(&self, serial: &str) -> Result<(), Stopped> {
+        self.log("both halves have it");
+        self.shared.change(|desk| desk.awaited = None);
+        let is_done = |seat: &&Seat| {
+            seat.found.serial == serial
+                && !seat.is_for_install
+                && matches!(seat.stage, Stage::Ready | Stage::Trouble(_))
+        };
+        self.wait(self.shared.timing.flash_back, |desk| desk.seats.iter().find(is_done).map(|_| ()))?;
+        Ok(())
     }
 
     /// Puts it on the half with this serial, which has the cable, if it isn't there yet.
@@ -688,6 +715,7 @@ impl Run<'_> {
         has_it: impl Fn(&Build) -> bool,
     ) -> Result<Half, Stopped> {
         let timing = &self.shared.timing;
+        self.shared.change(|desk| desk.awaited = Some(serial.into()));
         self.step(Step::Returning, Some(is_left));
         if let Some(half) = self.half(serial, not, timing.flash_return)? {
             let has_it = half.builds[0].as_ref().is_some_and(has_it);
@@ -812,6 +840,7 @@ impl Shared {
         let seat = desk.keyboards().find(|seat| is_it(seat)).ok_or(NOT_THERE)?;
         match &seat.stage {
             Stage::Ready => {}
+            Stage::Loading if seat.takes_install() && !matches!(job, Job::Save(_)) => {}
             Stage::Starting | Stage::Loading | Stage::Restarting => return Err("it's still starting".into()),
             Stage::WritingOther => return Err("it's writing its other half's firmware".into()),
             Stage::Flashing => return Err("it's getting its firmware".into()),

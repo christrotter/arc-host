@@ -14,8 +14,8 @@ use model::{Board, KeyboardSettings, Place, Problem};
 use serde_json::{Value, json};
 use wire::files::{Change, Refused, apply};
 use wire::firmware::{
-    Build, Field, MOST_READ, MOST_WRITTEN, ask_field, ask_memory, is_written, read_field, read_memory, restart,
-    restarts, start_bootloader, write_memory,
+    Field, MOST_READ, MOST_WRITTEN, ask_field, ask_memory, is_written, read_field, read_memory, restart, restarts,
+    start_bootloader, write_memory,
 };
 use wire::gaps::MAX_LIVE_CELLS;
 use wire::ident::Feature;
@@ -120,9 +120,6 @@ pub struct Keeper<'a> {
     fields: Option<Vec<Field>>,
     /// with those that don't count here
     all_fields: Vec<Field>,
-    /// what the other half had before a build that didn't get there, and that build's crc. It can't say so itself then,
-    /// and the same one can be tried again while the cable stays in
-    pub unfinished: Option<(u32, Build)>,
     /// it has new settings, but didn't start again when it was asked to
     is_behind: bool,
 }
@@ -159,7 +156,6 @@ impl<'a> Keeper<'a> {
             same_side: None,
             fields: None,
             all_fields: vec![],
-            unfinished: None,
             is_behind: false,
         }
     }
@@ -198,6 +194,7 @@ impl<'a> Keeper<'a> {
             return Err(too_old(&ident));
         }
         self.ask_halves()?;
+        self.do_installs()?;
         let board = self.ask_board()?;
         self.wait_for_storage()?;
         let mut loaded = if board.has_layer_files { self.open_each(board)? } else { self.open_older(board)? };
@@ -218,6 +215,80 @@ impl<'a> Keeper<'a> {
                 Err(RecvTimeoutError::Disconnected) => return Err(Trouble::Gone),
             }
         }
+    }
+
+    /// Right after its flash, a half does what's left of the install before anything else. Its storage takes several
+    /// seconds to be there, and nothing of an install needs it. Older firmware does: it sends the other half's from a file.
+    fn do_installs(&mut self) -> Result<(), Trouble> {
+        let sends_itself = self.shared.desk().seat(self.key).is_some_and(|seat| seat.sends_itself());
+        if !sends_itself || !self.is_awaited() {
+            return Ok(());
+        }
+        // with these it's known later where this firmware has its settings
+        self.ask_fields()?;
+        self.is_for_install(true);
+        self.log(Level::Info, &[Tag::Firmware], "it's back, and the install goes on before its files are read");
+        let mut said = String::new();
+        let result = loop {
+            if !self.is_awaited() {
+                break Ok(());
+            }
+            self.line.works();
+            let done = match self.jobs.recv_timeout(self.shared.timing.look / 5) {
+                Ok(Job::Save(save)) => {
+                    _ = save.reply.send(Err(NotSaved::Failed("it's getting its firmware".into())));
+                    Ok(())
+                }
+                Ok(Job::WriteOther(other)) => self.write_other(other),
+                Ok(Job::Do(work)) => work(self),
+                Err(RecvTimeoutError::Timeout) => self.ask_who_is_there(),
+                Err(RecvTimeoutError::Disconnected) => Err(Trouble::Gone),
+            };
+            match done {
+                Ok(()) => {}
+                Err(Trouble::Gone) => break done,
+                // it has only just started, so the next one can work. The install itself doesn't wait forever
+                Err(Trouble::Failed(why)) if why != said => {
+                    self.log(Level::Warning, &[Tag::Firmware], &format!("asked again, as it has just started: {why}"));
+                    said = why;
+                }
+                Err(Trouble::Failed(_)) => {}
+            }
+        };
+        self.is_for_install(false);
+        result
+    }
+
+    /// By an install.
+    fn is_awaited(&self) -> bool {
+        let mut desk = self.shared.desk();
+        let serial = desk.seat(self.key).map(|seat| seat.found.serial.clone());
+        !desk.is_closing && serial.is_some() && desk.awaited == serial
+    }
+
+    fn ask_who_is_there(&self) -> Result<(), Trouble> {
+        let knows_other = |seat: &crate::desk::Seat| seat.halves.as_ref().is_some_and(|halves| halves.other.is_some());
+        if !self.shared.desk().seat(self.key).is_some_and(|seat| knows_other(seat)) {
+            self.ask_halves()?;
+        }
+        self.ask_builds()
+    }
+
+    fn is_for_install(&self, is_it: bool) {
+        self.shared.change(|desk| {
+            if let Some(seat) = desk.seat(self.key) {
+                seat.is_for_install = is_it;
+            }
+        });
+    }
+
+    /// It's done with something that nothing else could go beside.
+    pub fn goes_on(&self) {
+        self.shared.change(|desk| {
+            if let Some(seat) = desk.seat(self.key) {
+                seat.stage = if seat.is_for_install { Stage::Loading } else { Stage::Ready };
+            }
+        });
     }
 
     fn open_older(&mut self, board: Board) -> Result<Arc<Loaded>, Trouble> {
@@ -498,7 +569,7 @@ impl<'a> Keeper<'a> {
             self.log(Level::Info, &[Tag::Saving], "it starts again, to go by its new settings");
         } else {
             self.log(Level::Warning, &[Tag::Saving], "it has new settings, but doesn't start again to go by them");
-            self.shared.set_stage(self.key, Stage::Ready);
+            self.goes_on();
         }
         is_starting
     }

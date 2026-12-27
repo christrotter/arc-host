@@ -171,7 +171,18 @@ fn a_bootloader_that_says_no_serial_is_known_by_its_port() {
 /// The other half can't be told to put its settings back, so the cable has to move.
 #[test]
 fn settings_that_are_reset_are_written_back_on_both_halves() {
-    let mut set = set();
+    written_back_on_both_halves(set());
+}
+
+/// It starts with the install then, not with its files.
+#[test]
+fn newer_firmware_gets_its_settings_back_on_both_halves_too() {
+    let set = set();
+    set.bench.keyboard(set.keyboard, |keyboard| keyboard.sends_itself = true);
+    written_back_on_both_halves(set);
+}
+
+fn written_back_on_both_halves(mut set: Set) {
     set.resets();
     assert_eq!(set.order().accepted, [Remark::ByCable(ByCable::Settings)]);
     meanwhile(&set.machine, &set.order(), || {
@@ -263,6 +274,25 @@ fn a_failure_of_the_other_half_is_told_apart() {
     assert!(why.to_string().contains("Leave the USB cable in"), "{why}");
     set.install().unwrap();
     assert_eq!(set.versions(), [Some(NEW); 2]);
+}
+
+/// The first half's storage takes a while after its flash. The other half doesn't wait for it, but the install does.
+#[test]
+fn the_other_half_doesnt_wait_for_the_files() {
+    let set = set();
+    set.bench.keyboard(set.keyboard, |keyboard| {
+        (keyboard.sends_itself, keyboard.mounts_after_other) = (true, true);
+        keyboard.other_fails = vec![(20, 6)];
+    });
+    let why = set.install().unwrap_err();
+    assert!(why.to_string().contains("Leave the USB cable in"), "{why}");
+    // the same without the other half's firmware, which nothing waits for
+    set.install().unwrap();
+    assert_eq!(set.versions(), [Some(NEW); 2]);
+    set.is_set_as_it_was();
+    assert_eq!(set.machine.status(&set.id).unwrap().stage, Stage::Ready);
+    assert_eq!(set.bench.keyboard(set.keyboard, |keyboard| keyboard.other_writes), 2);
+    set.machine.save(&set.id, &[set.machine.change(&set.id, "_NAV", "R_R1_C4", "KC_F9")]).unwrap();
 }
 
 /// A build for each foot, with the version in front.

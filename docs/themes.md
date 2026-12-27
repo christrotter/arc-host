@@ -2,7 +2,7 @@
 
 How to give Arc Host another look, for people and for LLMs. There are three choices on the Settings page, each on its own:
 
-1. **Theme:** the look. Its letters, corners, buttons and pictures, and how the boards are drawn. A folder, as a Winamp skin was: the layout stays, and everything that's drawn can change.
+1. **Theme:** the look. Its letters, corners, buttons and pictures. A folder, as a Winamp skin was: the layout stays, and everything that's drawn can change, but for [the picture of the keyboard and the pedals](#the-boards-stay-as-they-are).
 2. **Light or dark:** which way round the palette is used.
 3. **Palette:** the colours. A name and three to five colours that go together. Any palette goes with any theme.
 
@@ -16,7 +16,20 @@ Neither a theme nor a palette needs code or a build.
 | `theme.css` | style rules, for what no name covers: pictures, gradients, glows |
 | fonts, pictures | `ttf`, `otf`, `woff2`, `png`, `jpg`, `gif`, `webp`, `svg`, up to 8 MB each. Next to the other files, not in folders of their own |
 
-Your own themes are in `~/Library/Application Support/arc-host/themes` ("Show the folder" on the Settings page), and your own palettes in `palettes` next to it. The app's are in `themes/` and `palettes/`, and are the examples: `system` is plain, `8-bit` has a font and a pixel board, and `art-deco-locomotives` has everything: fonts, a `theme.css`, trim on the boards and four palettes.
+Your own themes are in `~/Library/Application Support/arc-host/themes` ("Show the folder" on the Settings page), and your own palettes in `palettes` next to it. The app's are in `themes/` and `palettes/`, and are the examples: `system` is plain, `8-bit` has a font and a pixel board, and `art-deco-locomotives` has everything: fonts, a `theme.css` and four palettes.
+
+## The boards stay as they are
+
+**A theme never changes the picture of the keyboard or the pedals.** It shows the real boards, so what's on it has to be on them. The look goes in the window around it: the bars, the list, titles, buttons and boxes.
+
+| | |
+|---|---|
+| **Don't add anything** | no lines, rivets, screws, lights, vents, stripes, badges, textures, gradients, shadows or glows, on the case, the keys, the pedals or anything else on a board. Not where there's room for it either, and not if the picture that you work from has them |
+| **Don't change a shape** | nothing moved, resized, hidden or redrawn, and no wider edges |
+| **Colours can differ** | the case, its edge and the keys take theirs from the palette, by the names in the schema (`shell`, `shell-edge`, `cap`, …). One plain colour for each |
+| **Letters can differ** | the font and size of what's written on the keys |
+
+So leave `trim` out of `theme.json`, though the app can read it, and leave `pixels` at `false`: the big pixels are 8-bit's own. In `theme.css`, write no rule for `.board` or what's in it that does more than set a colour.
 
 ## Palettes
 
@@ -57,7 +70,7 @@ Where one goes:
 2. **Look at the picture first,** if there's one, and write down for yourself: the colour of the biggest area, of what lies on it, of the text and of the one or two things that stand out. Square or round? Thin lines or thick? Flat, raised or glowing? What kind of letters?
 3. **Make the palettes first,** in `theme.json`: one from the picture, and any others that were asked for. Each does light and dark by itself. Then the names in `both`: the font and its sizes, then the shapes.
 4. **Look at it:** `tools/theme.mjs look neon-night`. In about 20 seconds it takes a picture of every page, light and dark, in each of the theme's palettes, and lists the text that's hard to read or cut off. **Open the pictures.** At least `keyboard`, `editor` and `settings`, in both. To see that it goes with other palettes too, name one: `tools/theme.mjs look neon-night app:ink-and-paper`. `tools/theme.mjs list` has them all.
-5. **Compare with what was asked for,** change it, and look again until it's right and the tool says `ok`.
+5. **Compare with what was asked for,** change it, and look again until it's right and the tool says `ok`. Then put the `keyboard` picture next to System's (`tools/theme.mjs look system`): **the boards have to be the same but for their colours and letters.** The tool doesn't check that.
 6. **Only then `theme.css`,** for what's still missing.
 
 `tools/theme.mjs check` only reads the files, which takes no time. On a screen that isn't Retina letters look different: `ARC_PAGE_SCALE=1 tools/theme.mjs look …`. `look` needs Rust, Node and Xcode's command line tools, and `check` only Node. Without them the app itself is enough: mistakes in your own themes are on the Settings page, under "Your own themes".
@@ -73,7 +86,6 @@ While there's a mistake that a theme can't be worn with, the app goes on with ho
   "from": "system",
   "board": { "pixels": false, "legend": 11 },
   "fonts": { "My Font": "MyFont.woff2" },
-  "trim": { "keyboard": [{ "d": "M905 800H1345", "stroke": "var(--main)", "width": 7 }] },
   "both": { "font": "'My Font', monospace", "radius": "2px", "line": "var(--accent)" },
   "palettes": {
     "neon": { "name": "Neon", "base": "#0d0221", "main": "#ff2a6d", "spark": "#05d9e8" }
@@ -87,7 +99,6 @@ While there's a mistake that a theme can't be worn with, the app goes on with ho
 - **A colour in a theme is always made from others,** such as `var(--accent)` or `color-mix(in srgb, var(--base) 40%, black)`, so that it changes with the palette. One like `#ff2a6d` goes in a palette, and is left out here.
 - **To make them from,** there are the names in the schema, and the palette's own: `--base`, `--main` and `--spark`, and `--paper` and `--second` if it has them, so write `var(--paper, var(--window))`. `--accent` is `--main` once it can be read, so take that for anything with a meaning, and `--main` for decoration.
 - **The boards' colours are worked out from the others.** Look before setting any. `cap` should stay dark, as the leds are seen on it.
-- **`trim` draws on the boards' cases,** under the keys: lines, rivets, bands. The numbers are those of the board's file in `devices/`, for the right half, and the left one mirrors it. It's cut off at the case's edge, and isn't there on a board of big pixels.
 
 ## Text that can be read
 
@@ -121,13 +132,13 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 | `.choices`, `.choice`, `.choice.on` | the list of keycodes |
 | `.block`, `.rows`, `.note` | a part of a page, its lines, and less important text |
 | `.log`, `.line` | the Logs page. A line has to stay 22px high |
-| `.boards`, `.board`, `.board-bar` | the keyboard and the pedals, each one, and the bar over it |
+| `.boards`, `.board`, `.board-bar` | the keyboard and the pedals, each one, and the bar over it. Only the bar is yours to style |
 | `.part`, with `.lit`, `.changed`, `.open`, `.faint` | a key or the like on a board: its led is on, this layer changes it, it's open, it's the layer below's |
 
 `app/ui/src/style.css` has the rest. The tool says if a class isn't there.
 
 - **Change how things look, not where they are:** colours, borders, shadows, backgrounds. Don't hide or move anything, or change `display`, `position` or a height.
-- **A shape on a board gets its colour from `--paint`,** not `fill`: `.shell { --paint: … }`. `--led` is what the keyboard shows, so leave that as it is.
+- **On a board, change colours only** ([why](#the-boards-stay-as-they-are)), and by the names in `theme.json` if there's one. A shape there gets its colour from `--paint`, not `fill`: `.shell { --paint: … }`. `--led` is what the keyboard shows, so leave that as it is.
 - **Don't animate much.** The window can be open all day.
 
 ## Giving it away

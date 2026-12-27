@@ -53,5 +53,5 @@ This repo has the one inbox and the one list of ideas for all the mk22 repos (th
 - **Whenever you mention a check by its number (A54, M31), print its instructions too, in full, with a link to its line** (the user, 2026-12-26), such as `[any-os.md:101](docs/testing/any-os.md#L101)`. The user shouldn't have to look it up.
 - Code taken from qmk-hid-host may come from its upstream (MIT, Evgenii Vilkov): keep that notice with it.
 - Diagnostics go to a file at a known path, in a format that can be parsed, so the user never has to copy screen output. The screen shows one line per job.
-- **A new look is a theme, never code:** `docs/themes.md` is the guide. `tools/theme.mjs look THEME` takes the pictures and finds text that's hard to read.
+- **A new look is a theme, never code:** `docs/themes.md` is the guide. It never changes the picture of the keyboard or the pedals, only their colours and letters (the user, 2026-12-27). `tools/theme.mjs look THEME` takes the pictures and finds text that's hard to read.
 - Create any tools needed (or pull from other repos' claude-tools directories), keeping in mind that it's good token stewardship to automate locally wherever it makes sense.  Developer experience principles extend to AI agents.

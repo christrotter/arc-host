@@ -20,7 +20,7 @@
       "properties": {
         "pixels": {
           "type": "boolean",
-          "description": "Draws the boards on a grid of big pixels."
+          "description": "Draws the boards on a grid of big pixels. Only for 8-bit: leave it false in a new theme, as a theme doesn't change the picture of the boards."
         },
         "legend": {
           "type": "number",
@@ -30,7 +30,7 @@
     },
     "trim": {
       "type": "object",
-      "description": "Shapes drawn on the boards' cases, under the keys, and cut off at the case's edge: lines, rivets, bands. For the right half, and the left one mirrors it. A keyboard's is from 74,15 to 1532,1212 and a pedal's from 130,95 to 1040,905, as in devices/. Not for boards that are drawn in big pixels.",
+      "description": "Don't use it: a theme doesn't change the picture of the boards (docs/themes.md, \"The boards stay as they are\"). Shapes drawn on the boards' cases, under the keys, and cut off at the case's edge: lines, rivets, bands. For the right half, and the left one mirrors it. A keyboard's is from 74,15 to 1532,1212 and a pedal's from 130,95 to 1040,905, as in devices/. Not for boards that are drawn in big pixels.",
       "additionalProperties": false,
       "properties": {
         "keyboard": { "type": "array", "items": { "$ref": "#/$defs/shape" } },

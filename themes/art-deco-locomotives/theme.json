@@ -10,45 +10,6 @@
     "Jost": "Jost.ttf",
     "Limelight": "Limelight-Regular.ttf"
   },
-  "trim": {
-    "keyboard": [
-      {
-        "d": "M905 800H1345M935 824H1345M965 848H1345",
-        "stroke": "var(--main)",
-        "width": 7
-      },
-      {
-        "d": "M560 108L640 134L800 156L1000 166L1276 184Q1300 190 1318 226",
-        "stroke": "var(--main)",
-        "width": 5
-      },
-      {
-        "d": "M500 84L545 108L520 128L484 100Z",
-        "fill": "var(--spark)"
-      },
-      {
-        "d": "M1295 280a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 372a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 464a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 556a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 648a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 740a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z",
-        "fill": "var(--main)"
-      },
-      {
-        "d": "M655 1080L700 1016M676 1096L722 1034",
-        "stroke": "var(--main)",
-        "width": 6
-      }
-    ],
-    "pedals": [
-      {
-        "d": "M358 215V905M374 215V905M776 215V905M792 215V905",
-        "stroke": "var(--main)",
-        "width": 5
-      },
-      {
-        "d": "M400 236H750M430 254H720M460 272H690",
-        "stroke": "var(--main)",
-        "width": 6
-      }
-    ]
-  },
   "both": {
     "font": "Jost, 'Apple Symbols', sans-serif",
     "text-size": "14px",

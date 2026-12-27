@@ -1,7 +1,7 @@
 {
   "$schema": "../theme.schema.json",
   "name": "Industrial supercomputer",
-  "about": "A machine room: racks with perforated doors, rows of status lights, vents and hazard stripes",
+  "about": "A machine room: racks with perforated doors and rows of status lights",
   "board": {
     "pixels": false,
     "legend": 12
@@ -9,46 +9,6 @@
   "fonts": {
     "Saira": "Saira.ttf",
     "Michroma": "Michroma-Regular.ttf"
-  },
-  "trim": {
-    "keyboard": [
-      {
-        "d": "M1268 252h55v496h-55z",
-        "fill": "color-mix(in srgb, var(--base) 25%, black)"
-      },
-      {
-        "d": "M1291 262h9v9h-9zM1276 278h9v9h-9zM1291 278h9v9h-9zM1306 278h9v9h-9zM1276 310h9v9h-9zM1306 310h9v9h-9zM1276 326h9v9h-9zM1291 326h9v9h-9zM1306 326h9v9h-9zM1276 342h9v9h-9zM1291 342h9v9h-9zM1291 358h9v9h-9zM1306 358h9v9h-9zM1276 374h9v9h-9zM1306 374h9v9h-9zM1276 406h9v9h-9zM1306 406h9v9h-9zM1276 422h9v9h-9zM1306 422h9v9h-9zM1276 438h9v9h-9zM1291 438h9v9h-9zM1306 454h9v9h-9zM1276 470h9v9h-9zM1291 470h9v9h-9zM1276 486h9v9h-9zM1291 486h9v9h-9zM1306 486h9v9h-9zM1276 502h9v9h-9zM1291 502h9v9h-9zM1291 518h9v9h-9zM1306 518h9v9h-9zM1291 534h9v9h-9zM1306 534h9v9h-9zM1276 566h9v9h-9zM1291 566h9v9h-9zM1306 566h9v9h-9zM1276 582h9v9h-9zM1291 582h9v9h-9zM1306 582h9v9h-9zM1276 598h9v9h-9zM1291 614h9v9h-9zM1306 614h9v9h-9zM1291 630h9v9h-9zM1306 630h9v9h-9zM1291 646h9v9h-9zM1276 662h9v9h-9zM1291 662h9v9h-9zM1306 662h9v9h-9zM1276 678h9v9h-9zM1291 694h9v9h-9zM1306 694h9v9h-9zM1276 710h9v9h-9zM1291 710h9v9h-9zM1276 726h9v9h-9zM1291 726h9v9h-9zM1306 726h9v9h-9z",
-        "fill": "color-mix(in srgb, var(--main) 22%, black)"
-      },
-      {
-        "d": "M1276 262h9v9h-9zM1306 262h9v9h-9zM1276 294h9v9h-9zM1291 294h9v9h-9zM1291 310h9v9h-9zM1306 342h9v9h-9zM1276 358h9v9h-9zM1291 374h9v9h-9zM1276 390h9v9h-9zM1291 390h9v9h-9zM1306 390h9v9h-9zM1291 406h9v9h-9zM1291 422h9v9h-9zM1276 454h9v9h-9zM1291 454h9v9h-9zM1306 470h9v9h-9zM1276 518h9v9h-9zM1276 534h9v9h-9zM1276 550h9v9h-9zM1291 550h9v9h-9zM1306 550h9v9h-9zM1291 598h9v9h-9zM1306 598h9v9h-9zM1276 614h9v9h-9zM1276 630h9v9h-9zM1276 646h9v9h-9zM1291 678h9v9h-9zM1306 678h9v9h-9zM1276 694h9v9h-9z",
-        "fill": "var(--main)"
-      },
-      {
-        "d": "M1306 294h9v9h-9zM1306 438h9v9h-9zM1306 502h9v9h-9zM1306 646h9v9h-9zM1306 710h9v9h-9z",
-        "fill": "var(--spark)"
-      },
-      {
-        "d": "M930 798h8v74h-8zM948 798h8v74h-8zM966 798h8v74h-8zM984 798h8v74h-8zM1002 798h8v74h-8zM1020 798h8v74h-8zM1038 798h8v74h-8zM1056 798h8v74h-8zM1074 798h8v74h-8zM1092 798h8v74h-8zM1110 798h8v74h-8zM1128 798h8v74h-8zM1146 798h8v74h-8zM1164 798h8v74h-8zM1182 798h8v74h-8zM1200 798h8v74h-8zM1218 798h8v74h-8z",
-        "fill": "color-mix(in srgb, var(--base) 25%, black)"
-      },
-      {
-        "d": "M1281 218a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM1281 850a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM171 66a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM681 1075a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z",
-        "fill": "color-mix(in srgb, var(--base) 25%, black)",
-        "stroke": "var(--shell-edge)",
-        "width": 3
-      }
-    ],
-    "pedals": [
-      {
-        "d": "M350 232h450v44h-450z",
-        "fill": "color-mix(in srgb, var(--base) 25%, black)"
-      },
-      {
-        "d": "M382 236h24l-20 36h-24zM430 236h24l-20 36h-24zM478 236h24l-20 36h-24zM526 236h24l-20 36h-24zM574 236h24l-20 36h-24zM622 236h24l-20 36h-24zM670 236h24l-20 36h-24zM718 236h24l-20 36h-24zM766 236h24l-20 36h-24z",
-        "fill": "var(--spark)"
-      }
-    ]
   },
   "both": {
     "font": "Saira, 'Apple Symbols', sans-serif",

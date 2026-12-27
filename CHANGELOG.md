@@ -11,6 +11,7 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 - You can have themes of your own, with your fonts, pictures and palettes: Settings, "Look", "Show the folder". What you change in one shows at once. How to make one, also with an LLM from a picture, is in [docs/themes.md](https://github.com/christrotter/arc-host/blob/main/docs/themes.md).
 - The Settings page starts with "Service", which has "Start", "Stop" and "Restart", and whether it starts at login. "This app", with the updates, is right below it.
 - A keyboard with ERM haptic motors can be set to them: Devices, the keyboard, "Haptics", "Motors". It needs firmware 5.50 on both halves.
+- When the keyboard falls asleep, a WLED strip goes over to its sparkle led by led, in the time that the keyboard takes. It needs firmware 6.4, and WLED 16 for led by led; an older one fades.
 - With two keyboards plugged in, the one that's not in use can be changed too: click it on the Devices page. The top of the window and the save button say which one it is.
 
 ## 0.3.0

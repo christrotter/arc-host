@@ -33,9 +33,9 @@ pub enum Signal {
     Layer(LayerLook),
     Mouse(Mouse),
     DragScroll(bool),
-    /// it sleeps, with the colours that it sparkles in. It says this and [`Signal::Awake`] on a change, and every 2 s with
+    /// it sleeps, and how. It says this and [`Signal::Awake`] on a change, and every 2 s with
     /// its layers
-    Asleep(Palette),
+    Asleep(Sleep),
     /// it doesn't, and whether its demo runs: sleep ends that
     Awake {
         is_demo: bool,
@@ -89,6 +89,17 @@ pub enum MeetingKey {
 pub struct Palette {
     pub is_rainbow: bool,
     pub colours: [Rgb; 3],
+}
+
+/// How a keyboard sleeps, so that the pedals and WLED do the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sleep {
+    /// it sparkles in these
+    pub palette: Palette,
+    /// how long its normal look takes to be replaced, led by led. 0 is at once, as with firmware before 6.4
+    pub replace_ms: u16,
+    /// how long that takes to fade in again
+    pub wake_ms: u16,
 }
 
 /// A keyboard's last second, as its `telemetry.c` counts it.
@@ -240,6 +251,18 @@ impl Palette {
     }
 }
 
+impl Sleep {
+    fn read(at: &[u8]) -> Sleep {
+        let ms = |i| u16::from_be_bytes([at[i], at[i + 1]]);
+        Sleep { palette: read_palette(at), replace_ms: ms(10), wake_ms: ms(12) }
+    }
+
+    /// As it is in a packet.
+    pub fn bytes(&self) -> Vec<u8> {
+        [self.palette.bytes(), self.replace_ms.to_be_bytes().into(), self.wake_ms.to_be_bytes().into()].concat()
+    }
+}
+
 // a layer's animation, in its flags
 const STAGGER: u8 = 1;
 const HAS_COLOUR2: u8 = 4;
@@ -269,8 +292,8 @@ impl Signal {
                 _ => Mouse::Off(u16_at(packet, 4)),
             }),
             DRAG_SCROLL => Signal::DragScroll(sub == 1),
-            SLEEP if sub == 1 => Signal::Asleep(read_palette(&packet[4..])),
-            LAYER_STATE if packet[9] & IS_ASLEEP != 0 => Signal::Asleep(read_palette(&packet[14..])),
+            SLEEP if sub == 1 => Signal::Asleep(Sleep::read(&packet[4..])),
+            LAYER_STATE if packet[9] & IS_ASLEEP != 0 => Signal::Asleep(Sleep::read(&packet[14..])),
             LAYER_STATE => Signal::Awake { is_demo: packet[9] & IS_DEMO != 0 },
             SLEEP => Signal::Awake { is_demo: false },
             SCREENSAVER => Signal::Screensaver,
@@ -299,7 +322,7 @@ impl Signal {
             Signal::Mouse(Mouse::Toggled) => (MOUSE, 2, vec![]),
             Signal::Mouse(Mouse::Off(ms)) => (MOUSE, 0, ms.to_be_bytes().to_vec()),
             Signal::DragScroll(on) => (DRAG_SCROLL, u8::from(*on), vec![]),
-            Signal::Asleep(palette) => (SLEEP, 1, palette.bytes()),
+            Signal::Asleep(sleep) => (SLEEP, 1, sleep.bytes()),
             Signal::Awake { is_demo: false } => (SLEEP, 0, vec![]),
             Signal::Awake { is_demo: true } => (LAYER_STATE, 0, vec![0, 0, 0, 0, 0, IS_DEMO]),
             Signal::Screensaver => (SCREENSAVER, 0, vec![]),
@@ -396,7 +419,7 @@ mod tests {
             Signal::Mouse(Mouse::Off(650)),
             Signal::DragScroll(true),
             Signal::DragScroll(false),
-            Signal::Asleep(palette),
+            Signal::Asleep(Sleep { palette, replace_ms: 10_000, wake_ms: 2000 }),
             Signal::Awake { is_demo: false },
             Signal::Awake { is_demo: true },
             Signal::Screensaver,
@@ -435,7 +458,14 @@ mod tests {
         assert_eq!(Signal::read(&look), Some(read));
         let palette = Palette { is_rainbow: false, colours: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] };
         let asleep = packet(&[0xF0, 0x22, 0x14, 0, 0, 0, 0, 2, 0, 5, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-        assert_eq!(Signal::read(&asleep), Some(Signal::Asleep(palette)));
+        let mut sleep = Sleep { palette, replace_ms: 0, wake_ms: 0 };
+        assert_eq!(Signal::read(&asleep), Some(Signal::Asleep(sleep)), "firmware before 6.4");
+        let mut timed = asleep;
+        timed[24..28].copy_from_slice(&[0x27, 0x10, 0x07, 0xD0]);
+        (sleep.replace_ms, sleep.wake_ms) = (10_000, 2000);
+        assert_eq!(Signal::read(&timed), Some(Signal::Asleep(sleep)));
+        // the same from both packets, or WLED would be told twice
+        assert_eq!(Signal::read(&Signal::Asleep(sleep).packet()), Some(Signal::Asleep(sleep)));
         // in a demo, with its animation in the same place
         let awake = packet(&[0xF0, 0x22, 0x14, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
         assert_eq!(Signal::read(&awake), Some(Signal::Awake { is_demo: true }));

@@ -70,6 +70,7 @@ What a person notices:
 - **The app in front:** macOS says when it changes. For Chrome, the site is read before anything is pushed, so its layer is the first one, and then every 100 ms while Chrome is in front.
 - **The service never makes macOS ask for a permission** until an app or the user asks for it (`allow` below). The local network is the exception, as nobody can ask about that one (`macos-permissions.md`).
 - **WLED's address is the one on the keyboard,** in the old host's settings there. The strip shows the keyboard in use only.
+- **It sleeps with the keyboard, over the same time.** From firmware 6.4 the keyboard says how long falling asleep and waking take. The sparkle then replaces the strip's look led by led (WLED's blending style 1, from its version 16; an older one fades). With older firmware both take 2 s.
 - **How WLED is** comes from what it answered last: fine, a warning if it was slow or has just started again, or trouble with the reason.
 - **For WLED the newest wins.** One thread keeps what the strip should show and what it hasn't been told. What fails is tried again every second. Each second it also looks whether WLED has started again, or lost the meeting keys' colours.
 - **The meeting keys** are worked by the old host's helper, `arc-meeting`. It's started again if it ends. Without Accessibility it only finds a Google Meet.

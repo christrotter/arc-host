@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use engine::{Level, Tag, write_whole};
 use model::Effect;
 use serde_json::{Map, Value, json};
-use wire::signals::{LayerLook, Meeting, Mouse, OnOff, Palette, Signal};
+use wire::signals::{LayerLook, Meeting, Mouse, OnOff, Palette, Signal, Sleep};
 
 use crate::http::Address;
 use crate::hub::Heard;
@@ -106,8 +106,10 @@ pub struct Lights {
     faster: u32,
     at: Option<Address>,
     is_asleep: bool,
-    /// whether the keyboard sleeps, and in which colours
-    sleep: Part<Option<Palette>>,
+    /// whether the keyboard sleeps, and how
+    sleep: Part<Option<Sleep>>,
+    /// how long waking takes, in tenths of a second
+    wake_fade: u16,
     layer: Part<LayerLook>,
     mouse: Part<Mouse>,
     drag_scroll: Part<bool>,
@@ -197,7 +199,12 @@ fn drag_scroll_body(is_on: &bool) -> Value {
     }
 }
 
+/// In tenths of a second, if the keyboard doesn't say how long it takes itself.
 const SLEEP_FADE: u16 = 20;
+/// How WLED gets from one look to the next, from its version 16: all of a segment fades, or its leds change one by one,
+/// in no order. An older one always fades.
+const FADES: u8 = 0;
+const ONE_BY_ONE: u8 = 1;
 /// What the sparkle changes, and so what's saved before it.
 const SLEEP_FIELDS: [&str; 9] = ["id", "on", "bri", "col", "fx", "sx", "ix", "pal", "o1"];
 
@@ -213,6 +220,19 @@ fn sleep_body(palette: &Palette) -> Value {
             "o1": true})
     };
     json!({"tt": SLEEP_FADE, "seg": SEGMENTS.map(segment)})
+}
+
+fn tenths(ms: u16) -> u16 {
+    if ms == 0 { SLEEP_FADE } else { ms.div_ceil(100) }
+}
+
+/// The sparkle replaces what the strip shows led by led, in the time that the keyboard takes for its own leds.
+fn fall_asleep_body(sleep: &Sleep) -> Value {
+    let mut body = sleep_body(&sleep.palette);
+    if sleep.replace_ms > 0 {
+        (body["tt"], body["bs"]) = (json!(tenths(sleep.replace_ms)), json!(ONE_BY_ONE));
+    }
+    body
 }
 
 /// Red for off, green for live, and a dim white without a meeting, as on the keys.
@@ -271,6 +291,7 @@ impl Lights {
             at: None,
             is_asleep,
             sleep: Part::default(),
+            wake_fade: SLEEP_FADE,
             layer: Part::default(),
             mouse: Part::default(),
             drag_scroll: Part::default(),
@@ -337,7 +358,7 @@ impl Lights {
             Tell::Said(Signal::Layer(look)) => self.layer.set(look),
             Tell::Said(Signal::Mouse(mouse)) => self.mouse.set(mouse),
             Tell::Said(Signal::DragScroll(is_on)) => self.drag_scroll.set(is_on),
-            Tell::Said(Signal::Asleep(palette)) => self.sleep.set(Some(palette)),
+            Tell::Said(Signal::Asleep(sleep)) => self.sleep.set(Some(sleep)),
             Tell::Said(Signal::Awake { .. }) => self.sleep.set(None),
             Tell::Said(_) => {}
             Tell::Stripes(are_on) => {
@@ -399,7 +420,7 @@ impl Lights {
         }
         if self.sleep.is_due {
             match self.sleep.shows.flatten() {
-                Some(palette) => self.fall_asleep(&at, &palette)?,
+                Some(sleep) => self.fall_asleep(&at, &sleep)?,
                 None => self.wake(&at)?,
             }
             self.sleep.is_due = false;
@@ -428,7 +449,10 @@ impl Lights {
         Ok(())
     }
 
-    fn fall_asleep(&mut self, at: &Address, palette: &Palette) -> Result<()> {
+    fn fall_asleep(&mut self, at: &Address, sleep: &Sleep) -> Result<()> {
+        self.wake_fade = tenths(sleep.wake_ms);
+        // it may have started again since, and then there's nothing left to replace
+        let mut body = sleep_body(&sleep.palette);
         if !self.is_asleep {
             let state = at.get("/state", ANSWER)?;
             let kept = |id| {
@@ -444,8 +468,9 @@ impl Lights {
             write_whole(&self.saved, json!(segments).to_string().as_bytes())
                 .map_err(|why| format!("couldn't save what it shows, so it stays awake: {why}"))?;
             self.is_asleep = true;
+            body = fall_asleep_body(sleep);
         }
-        at.post("/state", &sleep_body(palette), ANSWER).map(|_| ())
+        at.post("/state", &body, ANSWER).map(|_| ())
     }
 
     /// Puts back what it showed before, if it still sleeps. It doesn't if its power went, or another computer woke it.
@@ -459,9 +484,9 @@ impl Lights {
             // WLED would fade a segment out as it sparkles, so the ones that were off go off at once
             let (off, on): (Vec<_>, Vec<_>) =
                 saved.unwrap_or_default().into_iter().partition(|segment| segment["on"] == false);
-            for (fade, segments) in [(0, off), (SLEEP_FADE, on)] {
+            for (fade, segments) in [(0, off), (self.wake_fade, on)] {
                 if !segments.is_empty() {
-                    at.post("/state", &json!({"tt": fade, "seg": segments}), ANSWER)?;
+                    at.post("/state", &json!({"tt": fade, "bs": FADES, "seg": segments}), ANSWER)?;
                 }
             }
         }
@@ -512,7 +537,7 @@ impl Lights {
     fn start_over(&mut self, at: &Address) -> Result<()> {
         self.log(Level::Info, "another computer left WLED asleep, so it shows what it starts with");
         let preset = &at.get("/cfg", ANSWER)?["def"]["ps"];
-        at.post("/state", &json!({"ps": preset}), ANSWER)?;
+        at.post("/state", &json!({"bs": FADES, "ps": preset}), ANSWER)?;
         self.tell_again();
         // WLED takes a moment to put it there
         self.not_before = Instant::now() + PAUSE / self.faster;
@@ -646,6 +671,11 @@ mod tests {
             "sx": 76, "ix": 32, "pal": 5, "o1": true});
         assert_eq!(asleep["seg"][5], segment);
         assert_eq!(sleep_body(&Palette { is_rainbow: true, ..palette })["seg"][0]["pal"], 11);
+        let sleep = Sleep { palette, replace_ms: 10_000, wake_ms: 2000 };
+        let falling = fall_asleep_body(&sleep);
+        assert_eq!((&falling["tt"], &falling["bs"], &falling["seg"]), (&json!(100), &json!(1), &asleep["seg"]));
+        assert_eq!(fall_asleep_body(&Sleep { replace_ms: 0, ..sleep }), asleep, "firmware before 6.4");
+        assert_eq!([0, 1, 2000, 65_535].map(tenths), [20, 1, 20, 656]);
 
         let [mic, camera] = meeting_segments([OnOff::Off, OnOff::Live], false);
         assert_eq!(mic, json!({"id": 4, "on": true, "bri": 255, "fx": 0, "col": [[255, 0, 0]]}));

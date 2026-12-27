@@ -127,6 +127,8 @@ On the Devices page, with "Keyboard" picked.
 - [ ] **A41. The demo.** Not tried on a real keyboard yet. Click "Start it": the leds go through the animations. Press a key: they stop, and the button says "Start it" again.
 - [ ] **A47. What a firmware file would do.** Only if somebody gave you a file that ends in `.arcfirmware`. On the Devices page, under "Firmware", click "Open a file…" and pick it. Its version is in the list, and what you should know before it goes on your keyboard is under it. Click "Not now", then "Remove": it's off the list. Don't click "Install it": that's not part of these checks.
 - [ ] **A42. A later template.** Only if there's an "Upgrade to" button. Click it and look at the list at the bottom left. Your own changes aren't in it, unless you picked "The new one" for them.
+- [ ] **A83. It falls asleep slowly.** Only with keyboard firmware 6.4 or newer on both halves. Press the key that has `UI_SLEEP`, and let go of all keys (on the layers that the keyboard is made with, it's where S is on the `_MGMT` layer). The screens go dark at once. Over about 10 seconds the leds of both halves go out one by one, here and there, each fading softly, and slow twinkles take their place. No led jumps or flashes. Wait until all have changed, and press a key: the normal lights fade in over about 2 seconds. Do it again and press a key after about 5 seconds: the leds that had gone come back, and the others stay as they are.
+- [ ] **A84. The pedals fall asleep with it.** Only with pedal firmware 2.2 or newer on both feet, and keyboard firmware 6.4 or newer. Do A83 and look at the pedals: their leds change one by one in the same 10 seconds, and fade in again when you press a key on the keyboard.
 
 ## Logs and settings
 
@@ -161,6 +163,7 @@ Only with a WLED strip.
 - [ ] **A46. Its address.** On the Devices page, click "WLED". Type a wrong address and click "Test": it says why it doesn't work. Type the right one and click "Test": it says what it found. Save, and it says "It answers" at the top. "Open" shows the strip's own page in your browser.
 
 - [ ] **A30. It follows the keyboard.** Switch layers: the strip changes with the keyboard. When the keyboard goes to sleep and wakes up, so does the strip.
+- [ ] **A85. The strip falls asleep slowly.** Only with keyboard firmware 6.4 or newer and WLED 16 or newer. Put the keyboard to sleep as in A83. Over about 10 seconds the strip's lights change one by one to slow twinkles. Wait until they all have, and press a key: what the strip showed before fades in over about 2 seconds.
 - [ ] **A31. It comes back.** Unplug the strip's power for a minute and plug it in. Within a few seconds of starting, it shows the layer again.
 
 ## When you're done

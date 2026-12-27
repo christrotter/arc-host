@@ -1,11 +1,12 @@
 //! What the strip shows.
 
 use sim::Power;
-use wire::signals::{LayerLook, Mouse, Palette, Signal};
+use wire::signals::{LayerLook, Mouse, Palette, Signal, Sleep};
 
 use crate::*;
 
 const PALETTE: Palette = Palette { is_rainbow: false, colours: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] };
+const SLEEP: Sleep = Sleep { palette: PALETTE, replace_ms: 10_000, wake_ms: 3000 };
 const TWINKLES: [u64; 6] = [80; 6];
 
 fn look(colour: [u8; 3]) -> Signal {
@@ -21,8 +22,8 @@ fn say(bench: &Bench, keyboard: Place, signals: &[Signal]) {
     bench.say(keyboard, signals.iter().map(Signal::packet).collect());
 }
 
-fn sleep_in(bench: &Bench, keyboard: Place, palette: Option<Palette>) {
-    let said = bench.keyboard(keyboard, |keyboard| keyboard.sleep(palette));
+fn sleep_in(bench: &Bench, keyboard: Place, sleep: Option<Sleep>) {
+    let said = bench.keyboard(keyboard, |keyboard| keyboard.sleep(sleep));
     bench.say(keyboard, said);
 }
 
@@ -54,7 +55,7 @@ fn it_sleeps_with_the_keyboard() {
     machine.plug(&bench, keyboard);
     wled.set(3, "col", json!([[42, 42, 42], [0, 0, 0], [0, 0, 0]]));
     let before = others(&wled);
-    sleep_in(&bench, keyboard, Some(PALETTE));
+    sleep_in(&bench, keyboard, Some(SLEEP));
     wait_until("all of it sparkles", || wled.effects() == TWINKLES);
     assert_eq!(wled.segment(3)["col"], json!([[1, 2, 3], [0, 0, 0], [7, 8, 9]]));
     wait_until("the app can say so", || machine.status()["wled"]["why"] == "it's asleep, as the keyboard is");
@@ -71,6 +72,29 @@ fn it_sleeps_with_the_keyboard() {
     let posts = wled.state().posts.clone();
     let off = posts.iter().find(|post| post["seg"][0]["id"] == 2 && post["seg"][1]["id"] == 5).unwrap();
     assert_eq!(off["tt"], 0, "those that were off go off at once");
+    // as long as on the keyboard: led by led in 10 s, and back with a fade of 3 s
+    let how = |sleeps: bool| {
+        let is_it =
+            |post: &&Value| post["seg"][0]["fx"] == 80 && sleeps || post["bs"] == 0 && post["tt"] != 0 && !sleeps;
+        posts.iter().filter(is_it).map(|post| (post["tt"].clone(), post["bs"].clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(how(true), [(json!(100), json!(1))], "once, though the keyboard says it twice");
+    assert_eq!(how(false), [(json!(30), json!(0))]);
+}
+
+/// Firmware before 6.4 doesn't say how long it takes, as it does it at once.
+#[test]
+fn it_sleeps_with_older_firmware() {
+    let (bench, keyboard, wled) = bench_with_wled();
+    let machine = Machine::new(&bench);
+    machine.plug(&bench, keyboard);
+    sleep_in(&bench, keyboard, Some(Sleep { replace_ms: 0, wake_ms: 0, ..SLEEP }));
+    wait_until("it sparkles", || wled.effects() == TWINKLES);
+    let posts = wled.state().posts.clone();
+    let asleep = posts.iter().find(|post| post["seg"][0]["fx"] == 80).unwrap();
+    assert_eq!((&asleep["tt"], &asleep["bs"]), (&json!(20), &Value::Null));
+    sleep_in(&bench, keyboard, None);
+    wait_until("it's awake", || !wled.effects().contains(&80));
 }
 
 /// The old host's strip stayed asleep until the keyboard next slept and woke.
@@ -79,7 +103,7 @@ fn a_wake_that_gets_lost_doesnt_matter() {
     let (bench, keyboard, wled) = bench_with_wled();
     let machine = Machine::new(&bench);
     machine.plug(&bench, keyboard);
-    sleep_in(&bench, keyboard, Some(PALETTE));
+    sleep_in(&bench, keyboard, Some(SLEEP));
     wait_until("it sparkles", || wled.effects() == TWINKLES);
     // it wakes, and nobody hears that
     bench.keyboard(keyboard, |keyboard| _ = keyboard.sleep(None));
@@ -94,7 +118,7 @@ fn it_wakes_after_the_service_was_away() {
     machine.plug(&bench, keyboard);
     wled.set(3, "col", json!([[42, 42, 42], [0, 0, 0], [0, 0, 0]]));
     let before = others(&wled);
-    sleep_in(&bench, keyboard, Some(PALETTE));
+    sleep_in(&bench, keyboard, Some(SLEEP));
     wait_until("it sparkles", || wled.effects() == TWINKLES);
     machine.stop();
     assert_eq!(wled.effects(), TWINKLES);
@@ -111,7 +135,7 @@ fn another_computer_can_wake_it() {
     let (bench, keyboard, wled) = bench_with_wled();
     let first = Machine::new(&bench);
     first.plug(&bench, keyboard);
-    sleep_in(&bench, keyboard, Some(PALETTE));
+    sleep_in(&bench, keyboard, Some(SLEEP));
     wait_until("it sparkles", || wled.effects() == TWINKLES);
     bench.unplug(keyboard, Power::Goes);
     let second = Machine::new(&bench);
@@ -148,7 +172,7 @@ fn a_strip_that_started_again_is_told_everything() {
     wait_until("that's only worth a word for a while", || state() == "fine");
 
     // asleep, it sparkles again
-    sleep_in(&bench, keyboard, Some(PALETTE));
+    sleep_in(&bench, keyboard, Some(SLEEP));
     wait_until("it sparkles", || wled.effects() == TWINKLES);
     wled.state().uptime = 1000;
     sleep(Duration::from_millis(100));

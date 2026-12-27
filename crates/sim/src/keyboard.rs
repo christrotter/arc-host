@@ -15,7 +15,7 @@ use wire::layer_files::{KEYCODES, RESET, SETUP};
 use wire::memory::Memory;
 use wire::packet::{Kind, Packet, crc32};
 use wire::push::Push;
-use wire::signals::{Copy, LayerLook, Meeting, OnOff, Palette, Signal, Telemetry};
+use wire::signals::{Copy, LayerLook, Meeting, OnOff, Signal, Sleep, Telemetry};
 
 use crate::overlay::{Files, Overlay};
 use crate::storage::{Desk, NO_STORAGE, Storage};
@@ -143,7 +143,7 @@ struct Running {
     waiting: Option<Push>,
     is_key_down: bool,
     layers: BTreeSet<u8>,
-    asleep: Option<Palette>,
+    asleep: Option<Sleep>,
     heartbeat: Option<Instant>,
     inactive: Option<Instant>,
     said_layers: Instant,
@@ -487,12 +487,12 @@ impl Keyboard {
         vec![]
     }
 
-    /// Goes to sleep in these colours, or wakes, and gives what it says then.
-    pub fn sleep(&mut self, palette: Option<Palette>) -> Vec<Packet> {
+    /// Goes to sleep in this way, or wakes, and gives what it says then.
+    pub fn sleep(&mut self, sleep: Option<Sleep>) -> Vec<Packet> {
         let running = self.on.as_mut().expect("it has power");
-        (running.asleep, running.is_demo) = (palette, false);
-        match palette {
-            Some(palette) => vec![Signal::Asleep(palette).packet(), self.layer_state()],
+        (running.asleep, running.is_demo) = (sleep, false);
+        match sleep {
+            Some(sleep) => vec![Signal::Asleep(sleep).packet(), self.layer_state()],
             None => vec![Signal::Awake { is_demo: false }.packet(), self.layer_look(), self.layer_state()],
         }
     }
@@ -503,10 +503,9 @@ impl Keyboard {
         let state = on.fold(0u32, |state, layer| state | 1 << layer);
         let flags = 1 | u8::from(self.running().is_demo) << 1;
         let mut rest = [&state.to_be_bytes()[..], &[0, flags, 0, 0, 0, 0]].concat();
-        if let Some(Palette { is_rainbow, colours }) = self.running().asleep {
+        if let Some(sleep) = self.running().asleep {
             rest[5] |= 4;
-            rest.push(u8::from(is_rainbow));
-            rest.extend(colours.concat());
+            rest.extend(sleep.bytes());
         }
         from_board(Product::Keyboard, 0x14, 0, &rest)
     }

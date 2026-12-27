@@ -1,0 +1,53 @@
+/* Behind the boards: the machine itself, far out of focus. Two pictures that are only see-through or not, in the palette's
+   colours: its shapes, and its lights. tools/theme-art-thinking-machines.swift draws them. They're faint, so that they stay
+   in the background, and lie behind everything without taking up room. */
+.main:has(.boards)::before, .main:has(.boards)::after {
+  content: '';
+  position: fixed;
+  inset: 44px 0 44px 236px;
+  z-index: -1;
+  pointer-events: none;
+}
+.main:has(.boards)::before {
+  background: var(--text);
+  opacity: 0.09;
+  -webkit-mask: url("machine.png") center / cover;
+  mask: url("machine.png") center / cover;
+}
+.main:has(.boards)::after {
+  background: var(--main);
+  opacity: 0.2;
+  -webkit-mask: url("lights.png") center / cover;
+  mask: url("lights.png") center / cover;
+}
+
+/* On a light page red discs look like stains: there the machine is a grey shape, and its lights are bright spots in it */
+[data-mode='light'] .main:has(.boards)::before {
+  opacity: 0.14;
+}
+[data-mode='light'] .main:has(.boards)::after {
+  background: color-mix(in srgb, var(--main) 14%, var(--window));
+  opacity: 0.8;
+}
+
+/* The name and the titles are in lights too */
+.top .name, h1 {
+  font-family: Doto, Archivo, sans-serif;
+  font-weight: 900;
+}
+h1 small {
+  font-family: var(--font);
+}
+
+/* What's picked has a light on */
+.item.on {
+  box-shadow: inset 3px 0 0 var(--spark);
+}
+.item.on .words {
+  opacity: 1;
+}
+
+/* A box that opens is a smaller cube: lit at its top edge */
+.popover {
+  border-top: 2px solid var(--accent);
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "../theme.schema.json",
+  "name": "Thinking Machines supercomputer",
+  "about": "The Connection Machine: a black cube made of cubes, with thousands of small red lights behind its doors",
+  "fonts": {
+    "Archivo": "Archivo.ttf",
+    "Doto": "Doto.ttf"
+  },
+  "both": {
+    "font": "Archivo, 'Apple Symbols', sans-serif",
+    "text-size": "13px",
+    "title-size": "17px",
+    "small-size": "12px",
+    "leading": "1.25",
+    "bold": "650",
+    "radius": "0px",
+    "border": "1px",
+    "raised": "none",
+    "shadow": "0 0 0 1px var(--window), 0 18px 44px rgb(0 0 0 / 55%)"
+  },
+  "palettes": {
+    "cm-2": {
+      "name": "CM-2",
+      "about": "Black acrylic and red lights",
+      "base": "#101012",
+      "main": "#e3241b",
+      "spark": "#ff5a3c",
+      "paper": "#ececea"
+    },
+    "front-end": {
+      "name": "Front end",
+      "about": "The terminal next to the cube: green phosphor in a warm grey case",
+      "base": "#141a16",
+      "main": "#36b558",
+      "spark": "#a6f07a",
+      "paper": "#ebe8dd"
+    },
+    "frame-buffer": {
+      "name": "Frame buffer",
+      "about": "What it worked out, in false colours: violet, magenta and yellow",
+      "base": "#17122b",
+      "main": "#d6408f",
+      "spark": "#ffd23e",
+      "paper": "#efecf5"
+    },
+    "hypercube": {
+      "name": "Hypercube",
+      "about": "The wiring as a blueprint: light blue and orange on dark blue",
+      "base": "#0f2140",
+      "main": "#4f93e6",
+      "spark": "#ff8b3d",
+      "paper": "#e9eef5"
+    }
+  }
+}

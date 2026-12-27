@@ -109,7 +109,6 @@ A font has to be free to pass on. For a theme in this repo, put its licence next
 Every rule in it wins over the app's own, however short. `[data-mode='dark'] .button` is for dark only. Colours are there as `var(--accent)`, and a file in the folder is `url("back.png")`. Nothing is loaded from the internet, `@import` does nothing, and fonts go in `theme.json`. A colour like `#ff2a6d` stays the same in every palette, so the tool says where there's one.
 
 ```css
-.top { background: linear-gradient(var(--sidebar), var(--window)); }
 .main { background: url("grid.png"); }
 .button.main-one { box-shadow: 0 0 12px var(--accent); }
 ```
@@ -130,7 +129,31 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 `app/ui/src/style.css` has the rest. The tool says if a class isn't there.
 
 - **Change how things look, not where they are:** colours, borders, shadows, backgrounds. Don't hide or move anything, or change `display`, `position` or a height.
+- **Backgrounds stay in the background** (the user, 2026-12-27): only very subtle patterns, in colours close to what they're on. Mix them from it, such as `color-mix(in srgb, var(--main) 15%, var(--window))`, and keep every part under about 1.5:1 against it, in light and in dark. Full `--main` or `--spark` is for small things that mean something, such as what's picked. If a pattern is what you see first in the pictures, it's too strong.
+- **A picture as a background** can follow the palette too: make it only see-through or not, use it as a `mask`, and give what's behind it a colour. `thinking-machines` does it, with pictures that a script draws. Look at it in light and in dark, as what glows in one can look like a stain in the other. Use only pictures that are free to pass on.
+- **Leave the top bar plain:** no lights or patterns behind the app's name and the pages.
 - **Don't animate much.** The window can be open all day.
+
+## Trying one of the app's before the next build
+
+A theme that was made in this repo's `themes/` isn't in the installed app until it's built again. To try it before that, **copy it into your own themes folder, and delete the copy when you're done.** An LLM that made one there does the copying as its last step, and says how to delete it.
+
+1. **Copy it,** with the same folder name:
+
+   ```sh
+   cp -R themes/neon-night ~/Library/Application\ Support/arc-host/themes/
+   ```
+
+   If there's one with that name already, look at what it is first: it may be somebody's own.
+2. **Pick it** in Arc Host, on the Settings page. It's there without a restart.
+3. **Change it in one place.** While the copy is there, it wins over the one in the repo, in the app and also in `tools/theme.mjs`, unless that's given a path: `tools/theme.mjs look themes/neon-night`. So change the one in the repo, and copy its files over again.
+4. **Delete the copy** once it's been judged, and before the build that has the theme. Otherwise the app goes on using the old copy:
+
+   ```sh
+   rm -r ~/Library/Application\ Support/arc-host/themes/neon-night
+   ```
+
+   Pick another theme first if the installed app doesn't have this one yet.
 
 ## Giving it away
 

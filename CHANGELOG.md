@@ -9,6 +9,7 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 - A theme and its colours are two choices now: Settings, "Look", "Palette". Any palette goes with any theme, light and dark. "Customize…" makes one of your own, also from colours that you paste. "Keyboard palette" is one of them now, as "The keyboard’s own".
 - There's a new theme, "Art deco locomotives", with four palettes.
 - And another, "Industrial supercomputer": a machine room with perforated doors and status lights, also with four palettes.
+- And "Thinking Machines supercomputer": behind the keyboard, faint and out of focus, stand black cubes full of small lights. It has four palettes too.
 - You can have themes of your own, with your fonts, pictures and palettes: Settings, "Look", "Show the folder". What you change in one shows at once. How to make one, also with an LLM from a picture, is in [docs/themes.md](https://github.com/christrotter/arc-host/blob/main/docs/themes.md).
 - The Settings page starts with "Service", which has "Start", "Stop" and "Restart", and whether it starts at login. "This app", with the updates, is right below it.
 - A keyboard with ERM haptic motors can be set to them: Devices, the keyboard, "Haptics", "Motors". It needs firmware 5.50 on both halves.

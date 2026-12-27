@@ -1,0 +1,40 @@
+/* The top of the rack: steel, with a row of status lights along its lower edge. */
+.top {
+  background:
+    repeating-linear-gradient(90deg, var(--main) 0 4px, transparent 4px 56px) 0 100% / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 16px, var(--main) 16px 20px, transparent 20px 88px) 0 100% / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 40px, var(--spark) 40px 44px, transparent 44px 232px) 0 100% / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--main) 30%, var(--sidebar)) 0 4px, transparent 4px 8px) 0 100% / 100% 3px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--text) 7%, var(--sidebar)), var(--sidebar));
+}
+
+/* The doors: perforated steel. The holes are faint, as there's text on them. */
+.side, .foot {
+  background: radial-gradient(circle, color-mix(in srgb, var(--text) 6%, var(--sidebar)) 1.1px, transparent 1.5px) 0 0 / 6px 6px var(--sidebar);
+}
+
+/* Nameplates */
+.top .name, h1 {
+  font-family: Michroma, Saira, sans-serif;
+  font-weight: 400;
+}
+h1 small {
+  font-family: var(--font);
+}
+h2 {
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* What's picked has a light on */
+.item.on {
+  box-shadow: inset 4px 0 0 var(--spark);
+}
+.item.on .words {
+  opacity: 1;
+}
+
+/* A box that opens is a module, with a bright edge at its top */
+.popover {
+  border-top: 3px solid var(--accent);
+}

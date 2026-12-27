@@ -274,7 +274,7 @@ State:
 
 | | |
 |---|---|
-| Keyboard firmware 6.0.0 to 6.3.0 | on two keyboards, and the user's checks passed (the user, 2026-12-26). In the log after that, no second under 1,200 scans once a keyboard had started, with four saves among them. `layer-files.md` ends with what to check on a board, and `release.md` has the rest per version |
+| Keyboard firmware 6.0.0 to 6.3.0 | on two keyboards, and the user's checks passed (the user, 2026-12-26). In the log after that, no second under 1,200 scans once a keyboard had started, with four saves among them. `layer-files.md` ends with what to check on a board, and `release.md` has the rest per version. 6.3.1 (no false faults in the log) is built, not on a board yet |
 | The pedals' firmware 2.0.0 and 2.1.0 | on the pedals, and the user's checks passed (the user, 2026-12-26). What to check is at the end of `layers-on-pedals.md` |
 | Arc Host with these and with older firmware | built, and tested on pretend boards with new and old firmware in every combination. On this Mac with keyboards on 5.48, 5.50 and 6.3 (the user, 2026-12-26) |
 | What's there only for the old host | looked at, and it stays for now. The rules for its files are also how firmware 5.50 gets the same bytes as before, which is the way back. They go together with that firmware (`docs/core.md`, the end). The look whether the old app runs goes once its login item is gone from both Macs |

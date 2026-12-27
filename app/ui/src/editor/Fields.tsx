@@ -82,20 +82,30 @@ function Section({ title, tabs, onTab }: { title: string; tabs: Tab[]; onTab(tab
   );
 }
 
-/** Lets the user feel each change of a field, once it rests. */
+/**
+ * Lets the user feel each change that they make to a field, once it rests. It gives what to call with one. Other changes
+ * aren't played: new firmware, a save or another computer can bring them.
+ */
 function useFeel(feel: Value) {
   const { store, shell } = useHere();
   const { board } = useStore();
   const now = JSON.stringify(feel);
   const last = useRef(now);
+  const isTheirs = useRef(false);
   useEffect(() => {
     if (last.current === now) return;
+    if (!isTheirs.current) {
+      last.current = now;
+      return;
+    }
     const rest = setTimeout(() => {
       last.current = now;
+      isTheirs.current = false;
       if (feel !== null && board?.id && store.isThere()) shell.ask({ do: 'play', board: board.id, motor: feel }).catch(() => {});
     }, REST);
     return () => clearTimeout(rest);
   }, [now]);
+  return () => void (isTheirs.current = true);
 }
 
 /** `isSaidNext`: the field after it says the same about why it can't be changed. */
@@ -106,9 +116,10 @@ function FieldView({ field, isSaidNext }: { field: Field; isSaidNext: boolean })
   /** the row whose list is open, where there are a few of them */
   const [open, setOpen] = useState<string | null>(null);
   const isOne = rows.length === 1 && !rows[0]!.title;
-  useFeel(field.feel);
+  const onEdit = useFeel(field.feel);
   const isFolded = rows.filter(({ input }) => input.type === 'keycode').length > 1;
   const set = (row: Row, now: Value, stroke?: string) => {
+    onEdit();
     if (row.input.type === 'name') store.edit({ do: 'rename', at, to: now });
     else store.edit({ do: 'set', at, path: row.path, now }, stroke && `${JSON.stringify(at)} ${row.path} ${stroke}`);
   };

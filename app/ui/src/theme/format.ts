@@ -1,10 +1,13 @@
-// What a theme is: a folder with `theme.json`, and if it needs them `theme.css`, fonts and pictures. This reads one and says
-// what's wrong with it, without a page, so that the app, the tests and `tools/theme.mjs` all go by the same rules.
-// `docs/themes.md` is the guide to making one, and `themes/theme.schema.json` lists every name that it can set.
+// What a theme is: a folder with `theme.json`, and if it needs them `theme.css`, fonts and pictures. It's a look, and its
+// colours come from a palette (`palette.ts`): one of its own, the app's or the user's. This reads both and says what's wrong
+// with them, without a page, so that the app, the tests and `tools/theme.mjs` all go by the same rules. `docs/themes.md` is
+// the guide to making one, and `themes/theme.schema.json` lists every name that it can set.
 
 import schema from '../../../../themes/theme.schema.json' with { type: 'json' };
 
-export type Mode = 'light' | 'dark';
+import { type Colours, type Mode, PARTS, type Palette, coloursFor, isColour as isPlain, plain } from './palette.ts';
+
+export type { Mode, Palette } from './palette.ts';
 export const MODES: Mode[] = ['light', 'dark'];
 
 /** A theme's folder: the text of `theme.json` and `theme.css`, and for any other file an address that the page can load. */
@@ -15,18 +18,32 @@ export interface Folder {
   files: Record<string, string>;
 }
 
-type Names = Record<string, string>;
+export type Names = Record<string, string>;
 
 /** What `theme.json` has. */
 interface Written {
   name: string;
   from?: string;
   board?: { pixels?: boolean; legend?: number };
+  trim?: Trim;
   fonts?: Names;
   both?: Names;
   light?: Names;
   dark?: Names;
+  palettes: Palette[];
 }
+
+/** A shape that's drawn on a board's case, under its keys. */
+export interface TrimShape {
+  /** a path, in the numbers of the board's file (`devices/`), for its right half. The left one mirrors it */
+  d: string;
+  fill?: string;
+  stroke?: string;
+  /** the line's, in the same numbers */
+  width?: number;
+}
+
+export type Trim = Partial<Record<'keyboard' | 'pedals', TrimShape[]>>;
 
 /** A theme that can be worn, with all that it takes from the one it starts from. */
 export interface Theme {
@@ -41,8 +58,11 @@ export interface Theme {
   };
   /** where the fonts are, by the family that they're for */
   fonts: Names;
+  trim: Trim;
   light: Names;
   dark: Names;
+  /** the palettes that come with it, by their keys. The first is what it has until the user picks one */
+  palettes: string[];
   /** style rules, over the app's own */
   css: string;
 }
@@ -61,13 +81,15 @@ interface About {
 
 /** Every name that a theme can set, with what it is. */
 export const TOKENS: Record<string, About> = schema.$defs.names.properties;
-/** Those that nothing can be worked out for. */
+/** Those that a palette always gives. */
 export const NEEDED: string[] = schema.$defs.names['x-needed'];
 const KEYS = Object.keys(schema.properties);
 const BOARD = schema.properties.board.properties;
+const SHAPE = Object.keys(schema.$defs.shape.properties);
+const PALETTE = Object.keys(schema.$defs.palette.properties);
 
 /** What's written on a colour goes with that colour. */
-const ON: Names = { 'on-accent': 'accent', 'on-selection': 'selection' };
+const ON: Names = { 'on-accent': 'accent', 'on-selection': 'selection', 'on-danger': 'danger' };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -109,9 +131,50 @@ export function classesIn(css: string): Set<string> {
   return new Set([...selectors.matchAll(/\.(-?[a-z_][\w-]*)/gi)].map(([, name]) => name!));
 }
 
-/** Reads what's in the folders. A theme with a fatal problem isn't among the themes. */
-export function readThemes(folders: Folder[], checks: Checks = {}): { themes: Theme[]; problems: Problem[] } {
+/** Palettes that aren't in a theme: the text of each file, by its name without `.json`. */
+export interface PaletteFiles {
+  app?: Names;
+  yours?: Names;
+}
+
+/** What a palette's file is called where there's something wrong with it. */
+export const fileOf = (id: string) => `palettes/${id}.json`;
+
+export interface Read {
+  themes: Theme[];
+  palettes: Palette[];
+  problems: Problem[];
+}
+
+/** Puts names over others. What's written on a colour that's another now goes too, unless it's set as well. */
+function putOver(names: Names, more: Names) {
+  for (const [on, under] of Object.entries(ON)) if (under in more && !(on in more)) delete names[on];
+  Object.assign(names, more);
+}
+
+/** Every name for the page: what the palette's colours give, then what the theme says, then what the palette says exactly. */
+export function namesFor(theme: Theme, palette: Palette, mode: Mode, keyboard: string[]): Names {
+  const names = coloursFor(plain(palette.colours, keyboard), mode);
+  putOver(names, theme[mode]);
+  putOver(names, palette[mode]);
+  return names;
+}
+
+/** Reads what's in the folders and the palettes' files. A theme with a fatal problem isn't among the themes. */
+export function readThemes(folders: Folder[], checks: Checks = {}, files: PaletteFiles = {}): Read {
   const problems: Problem[] = [];
+  const palettes: Palette[] = [];
+  for (const from of ['app', 'yours'] as const) {
+    for (const [id, text] of Object.entries(files[from] ?? {})) {
+      const say = (words: string, isFatal = false) => problems.push({ id: fileOf(id), words, isFatal });
+      try {
+        const its = paletteOf(`${from}:${id}`, JSON.parse(text), checks, say);
+        if (its) palettes.push(its);
+      } catch (why) {
+        say(`it isn’t JSON: ${why instanceof Error ? why.message : why}`, true);
+      }
+    }
+  }
   const written = new Map<string, { folder: Folder; its: Written }>();
   for (const folder of folders) {
     const its = readOne(folder, checks, (words, isFatal = false) => problems.push({ id: folder.id, words, isFatal }));
@@ -136,22 +199,25 @@ export function readThemes(folders: Folder[], checks: Checks = {}): { themes: Th
       from = next.its.from;
     }
     if (!isWhole) continue;
-    const theme: Theme = { id, name: its.name, isOwn: folder.isOwn, board: { pixels: false, legend: 11 }, fonts: {}, light: {}, dark: {}, css: '' };
+    const theme: Theme = { id, name: its.name, isOwn: folder.isOwn, board: { pixels: false, legend: 11 }, trim: {}, fonts: {}, light: {}, dark: {}, palettes: [], css: '' };
     for (const one of chain) {
       Object.assign(theme.board, one.its.board);
+      Object.assign(theme.trim, one.its.trim);
       for (const [family, file] of Object.entries(one.its.fonts ?? {})) theme.fonts[family] = one.folder.files[file] ?? '';
       for (const mode of MODES) {
-        const own = { ...one.its.both, ...one.its[mode] };
-        for (const [on, under] of Object.entries(ON)) if (under in own && !(on in own)) delete theme[mode][on];
-        Object.assign(theme[mode], own);
+        putOver(theme[mode], { ...one.its.both, ...one.its[mode] });
       }
+      // its own go before those of the one that it starts from
+      theme.palettes.unshift(...one.its.palettes.map(({ key }) => key));
       theme.css += withFiles(one.folder);
     }
-    const missing = MODES.flatMap((mode) => NEEDED.filter((name) => !(name in theme[mode])).map((name) => `"${name}" in "${mode}"`));
-    if (missing.length > 0) fatal(`it needs ${missing.join(', ')}. Set them, or start from another theme with "from"`);
-    else themes.push(theme);
+    if (theme.palettes.length === 0) fatal('it needs a palette in "palettes", or another theme to start from with "from"');
+    else {
+      themes.push(theme);
+      palettes.push(...its.palettes);
+    }
   }
-  return { themes, problems };
+  return { themes, palettes, problems };
 }
 
 /** The style sheet, with the addresses of the theme's own files in it. */
@@ -162,7 +228,7 @@ function withFiles({ files }: Folder): string {
   }) + '\n';
 }
 
-function readOne({ files }: Folder, checks: Checks, say: (words: string, isFatal?: boolean) => void): Written | null {
+function readOne({ id, files }: Folder, checks: Checks, say: (words: string, isFatal?: boolean) => void): Written | null {
   const text = files['theme.json'];
   if (text === undefined) return say('there’s no theme.json in its folder', true), null;
   let its: unknown;
@@ -173,7 +239,7 @@ function readOne({ files }: Folder, checks: Checks, say: (words: string, isFatal
   }
   if (!isObject(its) || typeof its.name !== 'string' || !its.name.trim()) return say('theme.json needs a "name", which is what the app calls it', true), null;
 
-  const known: Record<string, unknown> = { name: its.name };
+  const known: Record<string, unknown> = { name: its.name, palettes: [] };
   for (const [key, value] of Object.entries(its)) {
     if (key === '$schema' || key === 'name') continue;
     if (!KEYS.includes(key)) say(`theme.json: there's no "${key}".${orDidYouMean(key, KEYS)}`);
@@ -181,6 +247,10 @@ function readOne({ files }: Folder, checks: Checks, say: (words: string, isFatal
       if (typeof value === 'string') known[key] = value;
       else say(`theme.json: "${key}" has to be a text`);
     } else if (!isObject(value)) say(`theme.json: "${key}" has to be a list of names, in { }`);
+    else if (key === 'palettes') {
+      known.palettes = Object.entries(value).flatMap(([name, one]) =>
+        paletteOf(`theme:${id}/${name}`, one, checks, (words) => say(`"palettes": "${name}": ${words}`)) ?? []);
+    } else if (key === 'trim') known.trim = trim(value, say);
     else known[key] = key === 'board' ? board(value, say) : names(key, value, files, checks, say);
   }
   checkCss(files, checks, say);
@@ -206,10 +276,75 @@ function names(key: string, value: Record<string, unknown>, files: Names, checks
       if (one in files) kept[name] = one;
       else say(`"fonts": there's no file "${one}" in its folder`);
     } else if (!(name in TOKENS)) say(`"${key}": there's no "${name}".${orDidYouMean(name, Object.keys(TOKENS))}`);
-    else if (TOKENS[name]!.format === 'color' && checks.isColour && !checks.isColour(one)) say(`"${key}": "${name}" isn't a colour: ${one}`);
+    else if (TOKENS[name]!.format === 'color' && !one.includes('var(--')) {
+      say(`"${key}": "${name}" is a colour, so it goes in a palette. Here it can only be made from others, as "var(--accent)" is`);
+    } else if (TOKENS[name]!.format === 'color' && checks.isColour && !checks.isColour(one)) say(`"${key}": "${name}" isn't a colour: ${one}`);
     else kept[name] = one;
   }
   return kept;
+}
+
+/** A palette, or null if it can't be used. */
+export function paletteOf(key: string, its: unknown, checks: Checks, say: (words: string, isFatal?: boolean) => void): Palette | null {
+  if (!isObject(its)) return say('a palette has to be a list of names, in { }', true), null;
+  const { name } = its;
+  if (typeof name !== 'string' || !name.trim()) return say('it needs a "name"', true), null;
+  const palette: Palette = { key, name: name.trim(), colours: {} as Colours, light: {}, dark: {} };
+  let isWhole = true;
+  for (const { part, isNeeded } of PARTS) {
+    const colour = its[part];
+    if (isPlain(colour)) palette.colours[part] = colour;
+    else if (colour !== undefined || isNeeded) {
+      say(colour === undefined ? `it needs "${part}"` : `"${part}" has to be a colour such as "#1f3d36"`, isNeeded);
+      isWhole &&= !isNeeded;
+    }
+  }
+  for (const [word, value] of Object.entries(its)) {
+    if (!PALETTE.includes(word)) say(`there's no "${word}".${orDidYouMean(word, PALETTE)}`);
+    if (word !== 'light' && word !== 'dark') continue;
+    if (!isObject(value)) say(`"${word}" has to be a list of names, in { }`);
+    else palette[word] = exact(word, value, checks, say);
+  }
+  return isWhole ? palette : null;
+}
+
+/** The colours that a palette sets by themselves. */
+function exact(key: string, value: Record<string, unknown>, checks: Checks, say: (words: string) => void): Names {
+  const kept: Names = {};
+  const all = Object.keys(TOKENS).filter((name) => TOKENS[name]!.format === 'color');
+  for (const [name, one] of Object.entries(value)) {
+    if (!all.includes(name)) say(name in TOKENS ? `"${key}": "${name}" isn't a colour, so it goes in a theme` : `"${key}": there's no "${name}".${orDidYouMean(name, all)}`);
+    else if (typeof one !== 'string' || (checks.isColour && !checks.isColour(one))) say(`"${key}": "${name}" isn't a colour: ${one}`);
+    else kept[name] = one;
+  }
+  return kept;
+}
+
+/** A palette as its file has it. */
+export const textOf = ({ name, colours, light, dark }: Palette) =>
+  JSON.stringify({ name, ...colours, ...(Object.keys(light).length && { light }), ...(Object.keys(dark).length && { dark }) }, null, 2) + '\n';
+
+function trim(value: Record<string, unknown>, say: (words: string) => void): Trim {
+  const kept: Trim = {};
+  for (const [board, shapes] of Object.entries(value)) {
+    if (board !== 'keyboard' && board !== 'pedals') say(`"trim": there's no "${board}", only "keyboard" and "pedals"`);
+    else if (!Array.isArray(shapes)) say(`"trim": "${board}" has to be a list, in [ ]`);
+    else {
+      kept[board] = shapes.filter((shape): shape is TrimShape => {
+        const isRight = isObject(shape) && typeof shape.d === 'string' && Object.entries(shape).every(([name, one]) =>
+          SHAPE.includes(name) && typeof one === (name === 'width' ? 'number' : 'string'));
+        if (!isRight) say(`"trim": "${board}": a shape has "d", a path, and "fill", "stroke" or "width"`);
+        return isRight;
+      });
+    }
+  }
+  return kept;
+}
+
+/** Colours in a style sheet that stay the same whatever the palette is. Black and white are left out, as for shadows. */
+export function fixedColours(css: string): string[] {
+  const found = withoutComments(css).replace(URLS, '').match(/#[0-9a-f]{3,8}\b(?=[^{}]*\})|(rgb|hsl|hwb|oklch|oklab|lab|lch)a?\((?!from)[^()]*\)/gi) ?? [];
+  return [...new Set(found)].filter((one) => !/^#(0+|f+)$/i.test(one) && !/^rgba?\(\s*(0[ ,]+0[ ,]+0|255[ ,]+255[ ,]+255)\b/.test(one));
 }
 
 function checkCss(files: Names, { classes }: Checks, say: (words: string) => void) {

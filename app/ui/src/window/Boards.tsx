@@ -37,13 +37,13 @@ export function Boards({ look, worn, ...more }: Props) {
   const tall = ([width, height]: [number, number]) => height / width;
   const both = tall(sizeOf(keyboard)) + PEDALS_SHARE * tall(sizeOf(pedals));
   const width = Math.floor(Math.max(LEAST, Math.min(room.width, (room.height - GAP) / both)));
-  const { pixels, legend } = worn.theme.board;
+  const { board: { pixels, legend }, trim } = worn.theme;
   const shapes = useMemo(() => {
     const art = pixels ? artPixel(keyboard, width, window.devicePixelRatio) : null;
     return [geometry(keyboard, width, art, legend), geometry(pedals, width * PEDALS_SHARE, art, legend)] as const;
   }, [width, pixels, legend]);
   const board = (device: Device, i: 0 | 1) => (
-    <Board title={device.title} shapes={shapes[i]} look={look} font={worn.font} room={room} {...more} />
+    <Board title={device.title} shapes={shapes[i]} look={look} font={worn.font} room={room} trim={i === 0 ? trim.keyboard : trim.pedals} {...more} />
   );
   return (
     <div className="boards" ref={box}>

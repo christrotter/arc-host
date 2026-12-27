@@ -8,7 +8,7 @@
 | `app/ui` | the page (TypeScript, React). `shell.ts` is its only way out, and `store.ts` has its state |
 | `crates/view` | what the page shows, in words and colours, and what each edit means. It's part of the core, and the service runs it |
 | `crates/client` | the way to the service, for the app and for `arc` |
-| `devices/`, `themes/` | where a board's parts are, and how everything looks (`themes.md`) |
+| `devices/`, `themes/`, `palettes/` | where a board's parts are, and how everything looks (`themes.md`) |
 
 ## Its pages
 
@@ -40,12 +40,12 @@
 - **Quitting hides the window at once, and ends a little later:** after a save that's still running, and 0.7 s for WebKit, which writes what a page keeps up to half a second late. Without that, the last change was lost in 4 of 14 tries. Opening the app again meanwhile brings it back.
 - **The window shows once there's something in it,** after 1.5 s at the latest.
 - **"Add an app" asks the computer:** which apps run, and whose window was clicked. Neither needs a permission. Sites and recent apps come from the service.
-- **Its own settings are in the service's `settings.json`,** under `app`: the theme, the user's own colours, the last haptics.
+- **Its own settings are in the service's `settings.json`,** under `app`: the theme, the palette for each theme, the user's own colours for leds, the last haptics.
 - **What goes wrong in it is in the service's log,** as "the app: …".
 
-## A theme
+## A theme and a palette
 
-A folder with no code, in `themes/` or in the user's own folder, where it needs no build either. `docs/themes.md` is how to make one, also with an LLM.
+A theme is a folder with no code, in `themes/` or in the user's own folder, where it needs no build either. A palette is a file with three to five colours, in `palettes/`, in a theme or in the user's own folder. `docs/themes.md` is how to make one, also with an LLM.
 
 ## A device file
 

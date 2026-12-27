@@ -90,7 +90,7 @@ crates/   model     layers, parts, keycodes, templates            (no I/O)
           cli       the command line, arc
           sim       pretend keyboards and pedals
 app/      Tauri shell and web UI
-devices/   themes/   docs/
+devices/   themes/   palettes/   docs/
 ```
 
 **The app is Tauri 2 with TypeScript and React.** Its own process is Rust, themes are easy, and the board, forms and popovers are routine web work. The logic is in the core, so the UI can be replaced. The board is SVG, drawn as in `docs/board-view.md`.
@@ -174,8 +174,9 @@ Decided on the way:
 
 The board view, the one layer list, the key editor, the app picker (crosshair, running apps, recent apps), themes. How it works, how to build it and how to look at it are in `docs/app.md`, and the board in `docs/board-view.md`.
 
-- Themes are data: colours, fonts, shapes, and whether the board is on the pixel grid, each with light and dark. It starts with System, 8-bit and Keyboard palette. A new theme is a new folder with no code.
+- Themes are data: fonts, shapes, and how the board is drawn. A new theme is a new folder with no code.
 - **From 2026-12-26 they work as Winamp's skins did** (the user): a folder can also have style rules and pictures, and start from another theme. The user's own are read while the app runs, so an LLM can make one from a picture while the user watches. `docs/themes.md` is the guide, and `tools/theme.mjs` takes the pictures and finds text that's hard to read. 8-bit was the first: VT323 was ragged at every size it had, so it has Departure Mono now.
+- **From 2026-12-27 the look is three choices** (the user): a base theme, then light or dark, then a palette. A palette has a name and three colours, `base`, `main` and `spark`, with `paper` and `second` if they're wanted. Every other colour is worked out from them so that it can be read. A theme comes with palettes of its own, any palette goes with any theme, and the user's own are files that the Settings page makes. Art deco locomotives is the theme that shows it. "Keyboard palette" was a theme before and is a palette now, and who had it on gets 8-bit with that palette.
 - Carried over, as it worked: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
 - White is offered as numbers, never as the name `WHITE`: by name it shows the base effect (`docs/core.md`, "Led numbers that aren't a colour").
 - Closing the window hides it.

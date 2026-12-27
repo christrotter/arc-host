@@ -215,6 +215,16 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
             answer(NSNull())
         case "themes":
             answer(more["seen"] as? String == "" ? themes() : NSNull())
+        case "save_palette", "delete_palette":
+            guard let folder = palettes else { return replyHandler(json(["error": "there's no ARC_HOST_THEMES"]), nil) }
+            let file = folder.appendingPathComponent((more["id"] as! String) + ".json")
+            if let text = more["text"] as? String {
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? text.write(to: file, atomically: true, encoding: .utf8)
+            } else {
+                try? FileManager.default.removeItem(at: file)
+            }
+            answer(NSNull())
         case "ready", "state":
             answer(NSNull())
         case "build":
@@ -241,6 +251,11 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
         }
     }
 
+    /// Next to the themes, as the app has them.
+    private var palettes: URL? {
+        environment["ARC_HOST_THEMES"].map { URL(fileURLWithPath: $0).deletingLastPathComponent().appendingPathComponent("palettes") }
+    }
+
     /// The user's own, as `app/src/themes.rs` has them, but only once and only from `ARC_HOST_THEMES`: a look can't depend on
     /// what's on this computer.
     private func themes() -> Any {
@@ -264,7 +279,10 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
             }
             return ["id": theme.lastPathComponent, "isOwn": true, "files": files]
         }
-        return ["stamp": "once", "themes": all]
+        let files = within(palettes!).filter { $0.pathExtension == "json" }.map { file in
+            (file.deletingPathExtension().lastPathComponent, (try? String(contentsOf: file, encoding: .utf8)) ?? "")
+        }
+        return ["stamp": "once", "themes": all, "palettes": Dictionary(files) { one, _ in one }] as [String: Any]
     }
 
     private func app(_ app: NSRunningApplication) -> [String: Any]? {

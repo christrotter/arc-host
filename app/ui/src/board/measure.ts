@@ -9,6 +9,8 @@ export interface Font {
 }
 
 const SIZE = 100;
+/** The most room that a line gets: legends are short, and some fonts keep far more free above and below their letters. */
+const TALLEST = 1.3;
 const fonts = new Map<string, Font>();
 
 /** What's measured from now on may be another font under the same name. */
@@ -23,6 +25,7 @@ export function fontOf(weight: string, families: string): Font {
     pen.font = name;
     const widths = new Map<string, number>();
     const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: below } = pen.measureText('x');
+    const spare = Math.max(0, up + below - TALLEST * SIZE);
     font = {
       measure(text) {
         let width = widths.get(text);
@@ -33,8 +36,8 @@ export function fontOf(weight: string, families: string): Font {
         }
         return width;
       },
-      tall: (up + below) / SIZE,
-      down: up / SIZE,
+      tall: (up + below - spare) / SIZE,
+      down: (up - spare / 2) / SIZE,
     };
     fonts.set(name, font);
   }

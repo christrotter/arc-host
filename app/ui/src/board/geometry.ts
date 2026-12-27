@@ -133,6 +133,8 @@ export interface Geometry {
   hatch: number;
   /** the case, from back to front */
   case: Shape[];
+  /** where a theme's trim goes: before which of the case's shapes, from the device's numbers to a half, and what cuts it off */
+  trim: { before: number; halves: string[]; clip: string } | null;
   /** what's lit in a layer's colour, on both halves: the fins from front to back, and the pedals' posts */
   fins: { body: string; edge: string }[];
   posts: { light: string; glow: string } | null;
@@ -215,9 +217,19 @@ export function geometry(device: Device, width: number, art: number | null, lege
     if (edge) shapes.push({ name: `line ${edge}`, path: both((side) => line(outline(side), clips[side])) });
   };
   const parts = device.case;
+  let trim: Geometry['trim'] = null;
+  const trimmed = (outline: (side: Side) => Outline) => {
+    const down = (device.titleBar - extentTop) * scale;
+    const halves = [[-scale, half + extentLeft], [scale, half + device.gap - extentLeft]].map(([across, from]) =>
+      `matrix(${across} 0 0 ${scale} ${from! * scale} ${down})`);
+    if (!art) trim = { before: shapes.length, halves, clip: both((side) => outlinePath(outline(side))) };
+  };
   if (parts.wing) cased('under', polygon(parts.wing, 40), 'under-edge');
   if (parts.housing) cased('under', disc(parts.housing), 'under-edge');
-  if (parts.shell) cased('shell', polygon(parts.shell, 60), 'shell-edge');
+  if (parts.shell) {
+    cased('shell', polygon(parts.shell, 60), 'shell-edge');
+    trimmed(polygon(parts.shell, 60));
+  }
   if (parts.face) cased('face-plate', polygon(parts.face, 24));
   if (parts.bowl) cased('face-plate', disc(parts.bowl));
   if (parts.display) {
@@ -227,6 +239,7 @@ export function geometry(device: Device, width: number, art: number | null, lege
   parts.rails?.forEach((rail) => cased('under', rect(rail, 60), 'under-edge'));
   if (parts.plate) {
     cased('shell', rect(parts.plate, 20), 'shell-edge');
+    trimmed(rect(parts.plate, 20));
     for (const { kind, rect: button } of device.parts) {
       if (kind === 'side' || !button) continue;
       const [x, y, w, h] = button as Four;
@@ -403,6 +416,7 @@ export function geometry(device: Device, width: number, art: number | null, lege
     bar: Math.ceil(device.titleBar * scale - 0.02),
     hatch: HATCH * scale,
     case: shapes,
+    trim,
     fins,
     posts: posts ?? null,
     balls,

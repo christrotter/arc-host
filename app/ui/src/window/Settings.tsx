@@ -6,10 +6,12 @@ import { useAnswer, useHere, useStore } from '../context.ts';
 import { Button, Chips, Segments } from '../controls.tsx';
 import { sizeOf } from '../logs/read.ts';
 import type { Log, Login } from '../shell.ts';
+import { pickedOf } from '../theme/wear.ts';
 import type { Allowed, AppSettings, Debug, Status } from '../types.ts';
 import { alone } from '../words.ts';
 import type { Condition } from './conditions.ts';
 import { Block, Page, State } from './Page.tsx';
+import { Palettes } from './Palettes.tsx';
 
 export function SettingsPage() {
   const { service } = useStore();
@@ -36,20 +38,21 @@ const APPEARANCES: { value: NonNullable<AppSettings['appearance']>; title: strin
 function Looks() {
   const { store, shell } = useHere();
   const { status, themes: all } = useStore();
-  const { theme, appearance = 'auto' } = status?.settings.app ?? {};
+  const { appearance = 'auto' } = status?.settings.app ?? {};
   const { themes, problems } = all ?? { themes: [], problems: [] };
-  const on = themes.find(({ id }) => id === theme) ?? themes[0];
+  const on = all && pickedOf(all, status?.settings.app);
   return (
     <Block title="Look">
       <ul className="rows">
         <li>
           <span className="what">Theme</span>
-          <Chips label="Theme" options={themes.map(({ id, name }) => ({ value: id, title: name }))} on={on?.id ?? null} onPick={(value) => store.set({ theme: value })} />
+          <Chips label="Theme" options={themes.map(({ id, name }) => ({ value: id, title: name }))} on={on?.theme.id ?? null} onPick={(value) => store.set({ theme: value })} />
         </li>
         <li>
           <span className="what">Light or dark</span>
           <Segments label="Light or dark" options={APPEARANCES} on={appearance} onPick={(value) => store.set({ appearance: value })} />
         </li>
+        {all && on && <Palettes all={all} {...on} />}
         <li>
           <span className="what">Your own themes</span>
           <span className="note">Each folder in there is one, and what’s changed in it shows at once</span>

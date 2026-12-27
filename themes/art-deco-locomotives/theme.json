@@ -1,0 +1,111 @@
+{
+  "$schema": "../theme.schema.json",
+  "name": "Art deco locomotives",
+  "about": "Streamliners of the 1930s: enamel, brass lines and speed stripes",
+  "board": {
+    "pixels": false,
+    "legend": 12
+  },
+  "fonts": {
+    "Jost": "Jost.ttf",
+    "Limelight": "Limelight-Regular.ttf"
+  },
+  "trim": {
+    "keyboard": [
+      {
+        "d": "M905 800H1345M935 824H1345M965 848H1345",
+        "stroke": "var(--main)",
+        "width": 7
+      },
+      {
+        "d": "M560 108L640 134L800 156L1000 166L1276 184Q1300 190 1318 226",
+        "stroke": "var(--main)",
+        "width": 5
+      },
+      {
+        "d": "M500 84L545 108L520 128L484 100Z",
+        "fill": "var(--spark)"
+      },
+      {
+        "d": "M1295 280a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 372a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 464a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 556a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 648a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM1295 740a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z",
+        "fill": "var(--main)"
+      },
+      {
+        "d": "M655 1080L700 1016M676 1096L722 1034",
+        "stroke": "var(--main)",
+        "width": 6
+      }
+    ],
+    "pedals": [
+      {
+        "d": "M358 215V905M374 215V905M776 215V905M792 215V905",
+        "stroke": "var(--main)",
+        "width": 5
+      },
+      {
+        "d": "M400 236H750M430 254H720M460 272H690",
+        "stroke": "var(--main)",
+        "width": 6
+      }
+    ]
+  },
+  "both": {
+    "font": "Jost, 'Apple Symbols', sans-serif",
+    "text-size": "14px",
+    "title-size": "18px",
+    "small-size": "12px",
+    "leading": "1.25",
+    "weight": "500",
+    "bold": "600",
+    "radius": "3px",
+    "border": "1px",
+    "raised": "inset 0 0 0 2px var(--button), inset 0 0 0 3px color-mix(in srgb, var(--accent) 45%, var(--button))",
+    "shadow": "0 12px 30px rgb(0 0 0 / 45%)",
+    "line": "color-mix(in srgb, var(--accent) 60%, var(--window))",
+    "shell-edge": "var(--main)",
+    "cap-edge": "color-mix(in srgb, var(--main) 60%, var(--cap))",
+    "face-plate": "color-mix(in srgb, var(--base) 40%, black)",
+    "under": "color-mix(in srgb, var(--base) 28%, black)",
+    "under-edge": "color-mix(in srgb, var(--main) 45%, black)"
+  },
+  "light": {
+    "shell": "var(--base)"
+  },
+  "dark": {
+    "shell": "color-mix(in srgb, var(--base) 84%, white)"
+  },
+  "palettes": {
+    "brunswick-green": {
+      "name": "Brunswick green",
+      "about": "Dark green enamel, brass and a red buffer beam",
+      "base": "#1b3a2f",
+      "main": "#c8963e",
+      "spark": "#a4312a",
+      "paper": "#f3ead6"
+    },
+    "garter-blue": {
+      "name": "Garter blue",
+      "about": "Blue enamel, red wheels and polished steel",
+      "base": "#1d3f72",
+      "main": "#c8352f",
+      "spark": "#c3cad3",
+      "paper": "#eef0f2"
+    },
+    "daylight": {
+      "name": "Daylight",
+      "about": "Black, with orange and red along its side",
+      "base": "#1c1a19",
+      "main": "#e8601c",
+      "spark": "#c2261f",
+      "paper": "#f7eee0"
+    },
+    "silver-streamliner": {
+      "name": "Silver streamliner",
+      "about": "Greys, bright metal and a blue line",
+      "base": "#3a4048",
+      "main": "#5f8fc0",
+      "spark": "#d5dbe2",
+      "paper": "#eceff1"
+    }
+  }
+}

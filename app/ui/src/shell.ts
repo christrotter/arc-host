@@ -1,6 +1,6 @@
 // The page's way to the window that it's in, and through that to the service and the computer.
 
-import type { Folder } from './theme/format.ts';
+import type { Folder, Names } from './theme/format.ts';
 import type { App } from './types.ts';
 
 interface Tauri {
@@ -29,10 +29,12 @@ export interface Log {
   changed: number;
 }
 
-/** The user's own themes. Another `stamp` means that something in them has changed. */
+/** The user's own themes and palettes. Another `stamp` means that something in them has changed. */
 export interface OwnThemes {
   stamp: string;
   themes: Folder[];
+  /** the text of each palette's file, by its name without `.json` */
+  palettes: Names;
 }
 
 /** A newer app. */
@@ -91,10 +93,13 @@ export interface Shell {
   logs(): Promise<Log[]>;
   /** What has been written to one since then. If it has started again meanwhile, that's from 0. */
   log(name: string, from: number): Promise<{ text: string; from: number; to: number }>;
-  /** The user's own themes. Null if they're still what they were at the stamp that was `seen`. */
+  /** The user's own themes and palettes. Null if they're still what they were at the stamp that was `seen`. */
   themes(seen: string): Promise<OwnThemes | null>;
   /** Shows the folder that they're in. */
   showThemes(): Promise<void>;
+  /** Writes a palette of the user's own, in place of one with the same `id`. */
+  savePalette(id: string, text: string): Promise<void>;
+  deletePalette(id: string): Promise<void>;
   /** Shows an address in the browser. */
   browse(address: string): Promise<void>;
   /** Puts something in the service's log that only the page knows. */
@@ -138,6 +143,8 @@ export function tauriShell(): Shell {
     log: (name, from) => call('log', { name, from }),
     themes: (seen) => call('themes', { seen }),
     showThemes: () => call('show_themes'),
+    savePalette: (id, text) => call('save_palette', { id, text }),
+    deletePalette: (id) => call('delete_palette', { id }),
     browse: (address) => call('browse', { address }),
     note: (text) => call('note', { text }),
     ready: () => call('ready'),

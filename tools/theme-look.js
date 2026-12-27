@@ -1,4 +1,4 @@
-// What tools/theme.mjs runs in the page: every page with THEME, light and dark. It takes the pictures, and finds the text that's
+// What tools/theme.mjs runs in the page: every page with THEME in PALETTE, light and dark. It takes the pictures, and finds the text that's
 // hard to read or cut off by asking the page itself, so a theme's own rules count too.
 
 const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
@@ -99,7 +99,7 @@ const measure = (mode, page) => {
 await until('.board', 30000);
 let problems = [];
 for (const mode of ['light', 'dark']) {
-  await invoke('ask', { request: { do: 'settings', change: { app: { theme: THEME, appearance: mode } } } });
+  await invoke('ask', { request: { do: 'settings', change: { app: { theme: THEME, appearance: mode, palettes: { [THEME]: PALETTE } } } } });
   await until(() => document.documentElement.dataset.mode === mode);
   await wait(300);
   const seen = async (page) => {
@@ -120,6 +120,7 @@ for (const mode of ['light', 'dark']) {
   }
   const on = all('[aria-label="Theme"] [aria-checked="true"]').length;
   if (on !== 1) problems.push('the app didn’t put it on');
+  if (all('[aria-label="Palette"] [aria-checked="true"]').length !== 1) problems.push('the app didn’t put its palette on');
   await click('Keyboard');
 }
-return { theme: THEME, problems, unreadable: [...unreadable.values()], cut: [...cut.values()] };
+return { theme: THEME, palette: PALETTE, problems, unreadable: [...unreadable.values()], cut: [...cut.values()] };

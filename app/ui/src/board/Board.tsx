@@ -5,6 +5,7 @@ import {
 } from 'react';
 
 import { names } from '../controls.tsx';
+import type { TrimShape } from '../theme/format.ts';
 import { inkOnHex } from '../theme/wear.ts';
 import type { Ball, Led, Look, Open, Part } from '../types.ts';
 import { inOrder, isWay, nearest } from './focus.ts';
@@ -23,12 +24,14 @@ interface Props {
   turn: number;
   /** what the board has around it: another one, and it may be somewhere else */
   room: object;
+  /** what the theme draws on the case */
+  trim?: TrimShape[];
   onOpen(open: Open): void;
   /** where what's open is in the window */
   onAnchor(anchor: DOMRect): void;
 }
 
-export function Board({ title, shapes, look, font, open, turn, room, onOpen, onAnchor }: Props) {
+export function Board({ title, shapes, look, font, open, turn, room, trim, onOpen, onAnchor }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -128,7 +131,7 @@ export function Board({ title, shapes, look, font, open, turn, room, onOpen, onA
             </linearGradient>
           ))}
         </defs>
-        <Case shapes={shapes} />
+        <Case shapes={shapes} trim={trim} id={`${id}-case`} />
         {shapes.fins.map((fin, i) => {
           const led = look.fins[i] ?? null;
           return (
@@ -164,8 +167,24 @@ export function Board({ title, shapes, look, font, open, turn, room, onOpen, onA
 
 const lit = (led: Led | null | undefined) => (led?.colour ? ({ '--led': led.colour } as React.CSSProperties) : undefined);
 
-const Case = memo(function Case({ shapes }: { shapes: Geometry }) {
-  return <g className="case">{shapes.case.map(({ name, path }, i) => <path key={i} className={name} d={path} />)}</g>;
+const Case = memo(function Case({ shapes, trim, id }: { shapes: Geometry; trim?: TrimShape[]; id: string }) {
+  const place = trim?.length ? shapes.trim : null;
+  const drawn = shapes.case.map(({ name, path }, i) => <path key={i} className={name} d={path} />);
+  if (!place) return <g className="case">{drawn}</g>;
+  return (
+    <g className="case">
+      <clipPath id={id}><path d={place.clip} /></clipPath>
+      {drawn.slice(0, place.before)}
+      <g className="trim" clipPath={`url(#${id})`}>
+        {place.halves.map((half) => (
+          <g key={half} transform={half}>
+            {trim!.map(({ d, fill = 'none', stroke = 'none', width = 6 }, i) => <path key={i} d={d} style={{ fill, stroke, strokeWidth: width }} />)}
+          </g>
+        ))}
+      </g>
+      {drawn.slice(place.before)}
+    </g>
+  );
 });
 
 const BallView = memo(function BallView({ shapes, ball, isOpen }: { shapes: BallShapes; ball: Ball; isOpen: boolean }) {

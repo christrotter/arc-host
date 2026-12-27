@@ -513,6 +513,46 @@ ol {
   flex: 1 0 100%;
 }
 
+/* palettes: each with its colours, in groups */
+.palettes {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rows li.top-down {
+  align-items: flex-start;
+}
+
+.palettes .colours {
+  display: flex;
+  border: 1px solid var(--line);
+}
+
+.palettes .colours i {
+  width: 9px;
+  height: 12px;
+}
+
+.palette-colour input[type='color'] {
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: none;
+}
+
+.palette-colour .field-text {
+  width: 100px;
+}
+
+.palette-colour .note,
+.palette-words .field-text {
+  flex: 1;
+  min-width: 0;
+}
+
 /* an install: what it does now, or how the last one ended */
 .install {
   margin-bottom: 14px;

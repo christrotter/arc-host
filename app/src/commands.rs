@@ -248,6 +248,16 @@ pub async fn themes(seen: String) -> Result<Option<Themes>, String> {
     aside(move || themes::read(&seen)).await
 }
 
+#[tauri::command]
+pub async fn save_palette(id: String, text: String) -> Result<(), String> {
+    aside(move || themes::save_palette(&id, &text)).await?
+}
+
+#[tauri::command]
+pub async fn delete_palette(id: String) -> Result<(), String> {
+    aside(move || themes::delete_palette(&id)).await?
+}
+
 /// Shows the folder for the user's own themes.
 #[tauri::command]
 pub async fn show_themes() -> Result<(), String> {

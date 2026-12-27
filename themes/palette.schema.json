@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An Arc Host palette",
+  "description": "A file in palettes/. docs/themes.md is the guide.",
+  "$ref": "theme.schema.json#/$defs/palette"
+}

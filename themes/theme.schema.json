@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "An Arc Host theme",
-  "description": "theme.json in a theme's folder. docs/themes.md is the guide.",
+  "description": "theme.json in a theme's folder: a look, and the palettes that come with it. docs/themes.md is the guide.",
   "type": "object",
   "required": [
     "name"
@@ -13,7 +13,7 @@
     },
     "name": { "type": "string", "description": "What the app calls it." },
     "about": { "type": "string", "description": "A line about where the look comes from. Only for people who read the file." },
-    "from": { "type": "string", "description": "The folder's name of a theme that this one starts from. It has all of that one's, fonts and theme.css too, but for what's set here." },
+    "from": { "type": "string", "description": "The folder's name of a theme that this one starts from. It has all of that one's, fonts, palettes and theme.css too, but for what's set here." },
     "board": {
       "type": "object",
       "additionalProperties": false,
@@ -28,6 +28,20 @@
         }
       }
     },
+    "trim": {
+      "type": "object",
+      "description": "Shapes drawn on the boards' cases, under the keys, and cut off at the case's edge: lines, rivets, bands. For the right half, and the left one mirrors it. A keyboard's is from 74,15 to 1532,1212 and a pedal's from 130,95 to 1040,905, as in devices/. Not for boards that are drawn in big pixels.",
+      "additionalProperties": false,
+      "properties": {
+        "keyboard": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
+        "pedals": { "type": "array", "items": { "$ref": "#/$defs/shape" } }
+      }
+    },
+    "palettes": {
+      "type": "object",
+      "description": "The palettes that come with the theme, by a short name each. The first is the one that it starts with.",
+      "additionalProperties": { "$ref": "#/$defs/palette" }
+    },
     "fonts": {
       "type": "object",
       "description": "The theme's own fonts: the family's name, and its file in the folder (ttf, otf, woff2).",
@@ -37,7 +51,7 @@
     },
     "both": {
       "$ref": "#/$defs/names",
-      "description": "For light and dark."
+      "description": "For light and dark. A colour here can only be made from others, such as var(--accent) or var(--base): colours are a palette's."
     },
     "light": {
       "$ref": "#/$defs/names",
@@ -49,6 +63,35 @@
     }
   },
   "$defs": {
+    "colour": { "type": "string", "pattern": "^(#[0-9a-fA-F]{6}|keyboard-[1-3])$" },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["d"],
+      "properties": {
+        "d": { "type": "string", "description": "A path, as SVG has it." },
+        "fill": { "type": "string", "description": "What it's filled with, such as var(--accent). Nothing if left out." },
+        "stroke": { "type": "string", "description": "Its line's colour. None if left out." },
+        "width": { "type": "number", "description": "How wide the line is, in the same numbers as the path. About 6 to the mm." }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "base", "main", "spark"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "name": { "type": "string", "description": "What the app calls it." },
+        "about": { "type": "string", "description": "A line about where it comes from. Only for people who read the file." },
+        "base": { "$ref": "#/$defs/colour", "description": "Tints the backgrounds, the lines and the text. A dark one is the background itself when it's dark. #rrggbb, or keyboard-1 to keyboard-3 for the keyboard's own colours." },
+        "main": { "$ref": "#/$defs/colour", "description": "The main button, sliders, and what's picked if there's no second." },
+        "spark": { "$ref": "#/$defs/colour", "description": "On the boards: what's changed, pointed at or open." },
+        "paper": { "$ref": "#/$defs/colour", "description": "The background when it's light, and the tint of the text when it's dark. A light one. A tint of base if left out." },
+        "second": { "$ref": "#/$defs/colour", "description": "What's picked: the page, the layer, a segment. As main if left out." },
+        "light": { "$ref": "#/$defs/names", "description": "Colours that are exactly this when it's light, in place of what's worked out. Only colours, and it's up to you that they can be read." },
+        "dark": { "$ref": "#/$defs/names", "description": "The same when it's dark." }
+      }
+    },
     "names": {
       "type": "object",
       "additionalProperties": false,
@@ -66,19 +109,19 @@
         "highlight"
       ],
       "properties": {
-        "window": { "type": "string", "description": "Behind everything. Needed.", "format": "color" },
-        "sidebar": { "type": "string", "description": "The bars at the top and bottom, and the list at the left. Needed.", "format": "color" },
-        "panel": { "type": "string", "description": "Buttons, fields and boxes that open. Needed.", "format": "color" },
-        "text": { "type": "string", "description": "Ordinary text. Needed.", "format": "color" },
-        "secondary": { "type": "string", "description": "Less important text, on window, sidebar and panel. Needed. It's still read, so 4.5:1.", "format": "color" },
-        "faint": { "type": "string", "description": "Hints in empty fields, scrollbars. Needed. At least 3:1.", "format": "color" },
-        "line": { "type": "string", "description": "Lines and borders. Needed.", "format": "color" },
-        "accent": { "type": "string", "description": "The main button, what has the keyboard's focus, sliders. Needed.", "format": "color" },
+        "window": { "type": "string", "description": "Behind everything.", "format": "color" },
+        "sidebar": { "type": "string", "description": "The bars at the top and bottom, and the list at the left.", "format": "color" },
+        "panel": { "type": "string", "description": "Buttons, fields and boxes that open.", "format": "color" },
+        "text": { "type": "string", "description": "Ordinary text.", "format": "color" },
+        "secondary": { "type": "string", "description": "Less important text, on window, sidebar and panel. It's still read, so 4.5:1.", "format": "color" },
+        "faint": { "type": "string", "description": "Hints in empty fields, scrollbars. At least 3:1.", "format": "color" },
+        "line": { "type": "string", "description": "Lines and borders.", "format": "color" },
+        "accent": { "type": "string", "description": "The main button, what has the keyboard's focus, sliders.", "format": "color" },
         "on-accent": { "type": "string", "description": "Text on accent. Black or white if left out, whichever can be read.", "format": "color" },
-        "selection": { "type": "string", "description": "What's picked: the page, the layer, a segment. Needed.", "format": "color" },
+        "selection": { "type": "string", "description": "What's picked: the page, the layer, a segment.", "format": "color" },
         "on-selection": { "type": "string", "description": "Text on selection. Black or white if left out.", "format": "color" },
-        "changed": { "type": "string", "description": "On the boards: the corner of a part that this layer changes. Needed.", "format": "color" },
-        "highlight": { "type": "string", "description": "On the boards: the edge of the part that's pointed at or open. Needed.", "format": "color" },
+        "changed": { "type": "string", "description": "On the boards: the corner of a part that this layer changes.", "format": "color" },
+        "highlight": { "type": "string", "description": "On the boards: the edge of the part that's pointed at or open.", "format": "color" },
         "good": { "type": "string", "description": "Connected, running, done.", "format": "color" },
         "on-good": { "type": "string", "description": "Text on good.", "format": "color" },
         "warn": { "type": "string", "description": "Something to look at.", "format": "color" },

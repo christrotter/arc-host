@@ -3,6 +3,7 @@
 
 import { share } from './share.ts';
 import { Failed, type Heard, type Newer, type Shell } from './shell.ts';
+import type { Palette } from './theme/format.ts';
 import type { Themes } from './theme/wear.ts';
 import type { About, AppSettings, At, Board, Change, Edit, Look, Match, Open, Status } from './types.ts';
 import { alone } from './words.ts';
@@ -72,6 +73,8 @@ export interface State {
   update: { newer: Newer | null; look: 'none yet' | 'looking' | 'done' | { why: string } };
   /** what the window can look like, once that's been read */
   themes: Themes | null;
+  /** a palette that's being made, which is on the page until it's saved or left */
+  draft: Palette | null;
   /** something to tell the user until they've seen it */
   notice: { text: string; isBad: boolean } | null;
 }
@@ -141,7 +144,7 @@ export class Store {
   #state: State = {
     service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, keycode: null, device: null,
     page: null, trouble: null, wrong: null, about: null, told: 0, canUndo: false, canRedo: false, isSaving: false,
-    progress: 0, written: 0, notice: null, themes: null, update: { newer: null, look: 'none yet' },
+    progress: 0, written: 0, notice: null, themes: null, draft: null, update: { newer: null, look: 'none yet' },
   };
   #listeners = new Set<() => void>();
   #desks = new Map<string, Desk>();
@@ -504,6 +507,8 @@ export class Store {
   tell = (text: string, isBad = true) => this.#set({ notice: { text: alone(text), isBad } });
   dismiss = () => this.#set({ notice: null });
   setThemes = (themes: Themes) => this.#set({ themes });
+
+  setDraft = (draft: Palette | null) => this.#set({ draft });
 
   // ---- asking
 

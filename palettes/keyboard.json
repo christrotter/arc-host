@@ -1,0 +1,9 @@
+{
+  "$schema": "../themes/palette.schema.json",
+  "name": "The keyboard’s own",
+  "about": "What the keyboard sparkles in now. It changes with it",
+  "base": "keyboard-1",
+  "main": "keyboard-2",
+  "spark": "keyboard-3",
+  "second": "keyboard-1"
+}

@@ -9,30 +9,45 @@
     "font": "system-ui, sans-serif",
     "text-size": "13px",
     "title-size": "15px",
-    "small-size": "11px",
-    "accent": "AccentColor",
-    "selection": "AccentColor"
+    "small-size": "11px"
   },
-  "light": {
-    "window": "#ececec",
-    "sidebar": "#e2e2e4",
-    "panel": "#ffffff",
-    "text": "#1f1f1f",
-    "secondary": "#5f5f63",
-    "faint": "#8c8c91",
-    "line": "#c9c9cd",
-    "changed": "#ffb340",
-    "highlight": "#0a6cff"
-  },
-  "dark": {
-    "window": "#1e1e20",
-    "sidebar": "#28282b",
-    "panel": "#2c2c2f",
-    "text": "#ececee",
-    "secondary": "#a8a8ad",
-    "faint": "#77777c",
-    "line": "#47474b",
-    "changed": "#ffb340",
-    "highlight": "#ffffff"
+  "palettes": {
+    "macos": {
+      "name": "macOS",
+      "about": "Greys, and the accent colour from the computer's own settings",
+      "base": "#8e8e93",
+      "main": "#007aff",
+      "spark": "#ffb340",
+      "light": {
+        "window": "#ececec",
+        "sidebar": "#e2e2e4",
+        "panel": "#ffffff",
+        "text": "#1f1f1f",
+        "secondary": "#5f5f63",
+        "faint": "#8c8c91",
+        "line": "#c9c9cd",
+        "changed": "#ffb340",
+        "highlight": "#0a6cff",
+        "accent": "AccentColor",
+        "selection": "AccentColor",
+        "danger": "#d63a31",
+        "on-danger": "#ffffff"
+      },
+      "dark": {
+        "window": "#1e1e20",
+        "sidebar": "#28282b",
+        "panel": "#2c2c2f",
+        "text": "#ececee",
+        "secondary": "#a8a8ad",
+        "faint": "#77777c",
+        "line": "#47474b",
+        "changed": "#ffb340",
+        "highlight": "#ffffff",
+        "accent": "AccentColor",
+        "selection": "AccentColor",
+        "danger": "#d63a31",
+        "on-danger": "#ffffff"
+      }
+    }
   }
 }

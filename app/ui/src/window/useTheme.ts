@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import { type Font, fontOf } from '../board/measure.ts';
 import { useHere, useStore } from '../context.ts';
-import type { Mode, Theme } from '../theme/format.ts';
-import { loadFonts, modeOf, onSystemMode, themesWith, wear } from '../theme/wear.ts';
+import type { Mode, Palette, Theme } from '../theme/format.ts';
+import { FIRST_COLOURS, loadFonts, modeOf, onSystemMode, pickedOf, themesWith, wear } from '../theme/wear.ts';
 
 /** The theme that's on the page, and its font for the legends. */
 export interface Worn {
   theme: Theme;
+  palette: Palette;
   mode: Mode;
   font: Font;
 }
@@ -19,8 +20,8 @@ const LOOK = 1000;
 function useOwnThemes() {
   const { shell, store } = useHere();
   const { status, tab, themes } = useStore();
-  const worn = status?.settings.app.theme;
-  const isFollowed = tab === 'settings' || !!themes?.themes.find(({ id }) => id === worn)?.isOwn;
+  const on = themes && pickedOf(themes, status?.settings.app);
+  const isFollowed = tab === 'settings' || !!on && (on.theme.isOwn || on.palette.key.startsWith('yours:'));
   const seen = useRef('');
   useEffect(() => {
     let isOver = false;
@@ -30,7 +31,7 @@ function useOwnThemes() {
         const own = await shell.themes(seen.current).catch(() => null);
         if (isOver) return;
         if (own) seen.current = own.stamp;
-        if (own || !store.get().themes) store.setThemes(themesWith(own?.themes ?? [], store.get().themes?.themes));
+        if (own || !store.get().themes) store.setThemes(themesWith(own, store.get().themes));
       }
       if (isFollowed) timer = window.setTimeout(look, LOOK);
     };
@@ -42,12 +43,19 @@ function useOwnThemes() {
   }, [shell, store, isFollowed]);
 }
 
+/** The keyboard's own colours, or some to go on with until it has said them. */
+export function useKeyboardColours(): string[] {
+  const { status, board } = useStore();
+  const colours = status?.boards.find(({ id }) => id === board?.id)?.palette?.colours;
+  return colours?.length ? colours : FIRST_COLOURS;
+}
+
 /** Puts the theme that the user picked on the page. Null until its font is there. */
 export function useTheme(): Worn | null {
   useOwnThemes();
-  const { status, board, service, themes } = useStore();
-  const { theme: wanted, appearance } = status?.settings.app ?? {};
-  const colours = status?.boards.find(({ id }) => id === board?.id)?.palette?.colours.join();
+  const { status, service, themes, draft } = useStore();
+  const { appearance } = status?.settings.app ?? {};
+  const colours = useKeyboardColours().join();
   const [worn, setWorn] = useState<Worn | null>(null);
   const [mode, setMode] = useState(modeOf(appearance));
 
@@ -58,20 +66,22 @@ export function useTheme(): Worn | null {
   }, [appearance]);
 
   const isKnown = status !== null || service === 'gone';
-  const theme = themes && (themes.themes.find(({ id }) => id === wanted) ?? themes.themes[0]!);
+  const picked = themes && pickedOf(themes, status?.settings.app);
+  const theme = picked?.theme;
+  const palette = draft ?? picked?.palette;
   useEffect(() => {
     // before the service has said which one it is, any would only flash by
-    if (!isKnown || !theme) return;
+    if (!isKnown || !theme || !palette) return;
     let isOver = false;
     void loadFonts(theme).then(() => {
       if (isOver) return;
-      wear(theme, mode, colours?.split(',').filter(Boolean));
+      wear(theme, palette, mode, colours.split(','));
       const style = getComputedStyle(document.documentElement);
-      setWorn({ theme, mode, font: fontOf(style.getPropertyValue('--weight'), style.getPropertyValue('--legend-font')) });
+      setWorn({ theme, palette, mode, font: fontOf(style.getPropertyValue('--weight'), style.getPropertyValue('--legend-font')) });
     });
     return () => {
       isOver = true;
     };
-  }, [isKnown, theme, mode, colours]);
+  }, [isKnown, theme, palette, mode, colours]);
   return worn;
 }

@@ -123,6 +123,8 @@ export interface Bare {
 export interface AppSettings {
   theme?: string;
   appearance?: 'auto' | 'light' | 'dark';
+  /** the palette that was picked for each theme, by the theme's id */
+  palettes?: Record<string, string>;
   /** colours of the user's own, next to the named ones */
   colours?: Value[];
   /** haptics that were picked, the last first */

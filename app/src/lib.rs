@@ -197,6 +197,8 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::log,
             commands::themes,
             commands::show_themes,
+            commands::save_palette,
+            commands::delete_palette,
             commands::browse,
             commands::note,
             commands::ready,

@@ -1,7 +1,7 @@
 {
   "$schema": "../theme.schema.json",
   "name": "8-bit",
-  "about": "An old handheld when light, an amber terminal when dark",
+  "about": "An old computer: one pixel font, square corners and hard shadows",
   "board": {
     "pixels": true,
     "legend": 13
@@ -23,37 +23,63 @@
     "box-width": "470px",
     "shadow": "6px 6px 0 rgb(0 0 0 / 35%)"
   },
-  "light": {
-    "window": "#e0f8d0",
-    "sidebar": "#d0eebe",
-    "panel": "#e8fbdc",
-    "text": "#081820",
-    "secondary": "#346856",
-    "faint": "#5a8a6e",
-    "line": "#346856",
-    "accent": "#081820",
-    "on-accent": "#e0f8d0",
-    "selection": "#346856",
-    "on-selection": "#e0f8d0",
-    "changed": "#88c070",
-    "highlight": "#081820",
-    "danger": "#a8261f"
-  },
-  "dark": {
-    "window": "#0a0804",
-    "sidebar": "#110d06",
-    "panel": "#16110a",
-    "text": "#ffb000",
-    "secondary": "#c98e1a",
-    "faint": "#8a6414",
-    "line": "#8a6414",
-    "accent": "#ffb000",
-    "on-accent": "#0a0804",
-    "selection": "#ffb000",
-    "on-selection": "#0a0804",
-    "changed": "#5a4210",
-    "highlight": "#ffe08a",
-    "danger": "#ff6f5c",
-    "on-danger": "#0a0804"
+  "palettes": {
+    "classic": {
+      "name": "Classic",
+      "about": "An old handheld when light, an amber terminal when dark",
+      "base": "#346856",
+      "main": "#ffb000",
+      "spark": "#88c070",
+      "light": {
+        "window": "#e0f8d0",
+        "sidebar": "#d0eebe",
+        "panel": "#e8fbdc",
+        "text": "#081820",
+        "secondary": "#346856",
+        "faint": "#5a8a6e",
+        "line": "#346856",
+        "accent": "#081820",
+        "on-accent": "#e0f8d0",
+        "selection": "#346856",
+        "on-selection": "#e0f8d0",
+        "changed": "#88c070",
+        "highlight": "#081820",
+        "danger": "#a8261f",
+        "on-danger": "#ffffff"
+      },
+      "dark": {
+        "window": "#0a0804",
+        "sidebar": "#110d06",
+        "panel": "#16110a",
+        "text": "#ffb000",
+        "secondary": "#c98e1a",
+        "faint": "#8a6414",
+        "line": "#8a6414",
+        "accent": "#ffb000",
+        "on-accent": "#0a0804",
+        "selection": "#ffb000",
+        "on-selection": "#0a0804",
+        "changed": "#5a4210",
+        "highlight": "#ffe08a",
+        "danger": "#ff6f5c",
+        "on-danger": "#0a0804"
+      }
+    },
+    "handheld": {
+      "name": "Handheld",
+      "about": "Four greens, as an old handheld's screen",
+      "base": "#0f2a1d",
+      "main": "#346856",
+      "spark": "#88c070",
+      "paper": "#e0f8d0"
+    },
+    "amber": {
+      "name": "Amber",
+      "about": "An amber terminal, and its printout when light",
+      "base": "#1a1206",
+      "main": "#ffb000",
+      "spark": "#ffe08a",
+      "paper": "#fff1cc"
+    }
   }
 }

@@ -1,8 +1,10 @@
-// Finds the themes, the app's in `themes/` and the user's own, and puts one on the page. What a theme doesn't say is worked
-// out from what it does, in the style sheet.
+// Finds the themes and palettes, the app's in `themes/` and `palettes/` and the user's own, and puts one of each on the page.
+// What neither says is worked out from what they do, in the style sheet.
 
 import { forgetFonts } from '../board/measure.ts';
-import { type Folder, type Mode, type Problem, type Theme, classesIn, readThemes } from './format.ts';
+import type { AppSettings } from '../types.ts';
+import { type Folder, type Mode, type Names, type Palette, type Read, type Theme, classesIn, fileOf, namesFor, readThemes } from './format.ts';
+import { plain } from './palette.ts';
 import style from '../style.css?raw';
 
 const texts = {
@@ -10,6 +12,8 @@ const texts = {
   ...import.meta.glob<string>('../../../../themes/*/theme.css', { eager: true, import: 'default', query: '?raw' }),
 };
 const others = import.meta.glob<string>('../../../../themes/*/*.{ttf,otf,woff2,png,jpg,gif,webp,svg}', { eager: true, import: 'default', query: '?url' });
+
+const palettes = import.meta.glob<string>('../../../../palettes/*.json', { eager: true, import: 'default', query: '?raw' });
 
 function folders(): Folder[] {
   const all = new Map<string, Folder>();
@@ -22,24 +26,40 @@ function folders(): Folder[] {
 }
 
 const FOLDERS = folders();
+const PALETTES: Names = Object.fromEntries(Object.entries(palettes).map(([path, text]) => [path.split('/').at(-1)!.replace('.json', ''), text]));
 const checks = { isColour: (value: string) => CSS.supports('color', value), classes: classesIn(style) };
 
-export interface Themes {
-  themes: Theme[];
-  problems: Problem[];
-}
+export type Themes = Read;
 
-/** The app's themes with the user's own. One of theirs with the same folder name takes the place of the app's. */
-export function themesWith(own: Folder[], before: Theme[] = []): Themes {
-  const { themes, problems } = readThemes([...FOLDERS, ...own], checks);
+/** The app's themes and palettes with the user's own. A theme of theirs with the same folder name takes the place of the app's. */
+export function themesWith(own: { themes: Folder[]; palettes: Names } | null, before: Themes | null = null): Themes {
+  const { themes, palettes, problems } = readThemes([...FOLDERS, ...(own?.themes ?? [])], checks, { app: PALETTES, yours: own?.palettes ?? {} });
   // one that's being worked on stays as it was while there's a mistake in it
   const isBroken = (id: string) => problems.some((one) => one.id === id && one.isFatal);
-  for (const old of before) if (isBroken(old.id) && !themes.some(({ id }) => id === old.id)) themes.push(old);
+  for (const old of before?.themes ?? []) if (isBroken(old.id) && !themes.some(({ id }) => id === old.id)) themes.push(old);
+  for (const old of before?.palettes ?? []) {
+    const [from, id] = old.key.split(/[:/]/) as [string, string];
+    const isWrong = problems.some((one) => one.id === (from === 'theme' ? id : fileOf(id)));
+    if (isWrong && !palettes.some(({ key }) => key === old.key)) palettes.push(old);
+  }
   themes.sort((a, b) => Number(b.id === 'system') - Number(a.id === 'system') || a.name.localeCompare(b.name));
   // two that are called the same can still be told apart
   const count = (name: string) => themes.filter((one) => one.name === name).length;
   const named = themes.map((one) => (count(one.name) > 1 ? { ...one, name: `${one.name} (${one.isOwn ? 'yours' : one.id})` } : one));
-  return { themes: named, problems };
+  return { themes: named, palettes, problems };
+}
+
+/** What was a theme before there were palettes, and is one of them now. */
+const [OLD_THEME, ITS_LOOK, ITS_PALETTE] = ['keyboard-palette', '8-bit', 'app:keyboard'];
+
+/** The theme that the user has picked, and the palette that they've picked for it. */
+export function pickedOf({ themes, palettes }: Themes, app: AppSettings = {}): { theme: Theme; palette: Palette } {
+  const isOld = app.theme === OLD_THEME && !themes.some(({ id }) => id === OLD_THEME);
+  const wanted = isOld ? ITS_LOOK : app.theme;
+  const theme = themes.find(({ id }) => id === wanted) ?? themes[0]!;
+  const key = app.palettes?.[theme.id] ?? (isOld ? ITS_PALETTE : undefined);
+  const palette = palettes.find((one) => one.key === key) ?? palettes.find((one) => one.key === theme.palettes[0])!;
+  return { theme, palette };
 }
 
 /** The fonts that are on the page: where from, by family. */
@@ -53,7 +73,8 @@ export function loadFonts({ fonts }: Theme): Promise<unknown> {
   const load = ([family, url]: [string, string]) => {
     const before = loaded.get(family);
     if (before?.url === url) return before.done;
-    const face = new FontFace(family, url.startsWith('data:') ? bytesOf(url) : `url("${url}")`);
+    // for every weight, so a font that has them uses its own, and one that hasn't isn't made bold by smearing it
+    const face = new FontFace(family, url.startsWith('data:') ? bytesOf(url) : `url("${url}")`, { weight: '1 1000' });
     const done = face.load().then(() => {
       // two themes can have another font under the same name
       if (before) document.fonts.delete(before.face);
@@ -74,23 +95,25 @@ export const modeOf = (appearance: 'auto' | Mode = 'auto'): Mode =>
 export const onSystemMode = (changed: () => void) => lit.addEventListener('change', changed);
 
 /** Colours to go on with until the keyboard has said what its own are. */
-const FIRST_COLOURS = ['#001eff', '#90bdff', '#ffffff'];
+export const FIRST_COLOURS = ['#001eff', '#90bdff', '#ffffff'];
 
 /** Its names, then its own rules. */
 const [names, rules] = [new CSSStyleSheet(), new CSSStyleSheet()];
 
-/** Puts a theme on the page. */
-export function wear(theme: Theme, mode: Mode, keyboards: string[] = FIRST_COLOURS) {
+/** Puts a theme on the page, in a palette's colours. */
+export function wear(theme: Theme, palette: Palette, mode: Mode, keyboards: string[] = FIRST_COLOURS) {
   document.adoptedStyleSheets = [names, rules];
   document.documentElement.dataset.mode = mode;
   names.replaceSync(':root {}');
   const { style: root } = names.cssRules[0] as CSSStyleRule;
   keyboards.forEach((colour, i) => root.setProperty(`--keyboard-${i + 1}`, colour));
-  for (const [name, value] of Object.entries(theme[mode])) root.setProperty(`--${name}`, value);
+  for (const [part, colour] of Object.entries(plain(palette.colours, keyboards))) root.setProperty(`--${part}`, colour);
+  const all = namesFor(theme, palette, mode, keyboards);
+  for (const [name, value] of Object.entries(all)) root.setProperty(`--${name}`, value);
   rules.replaceSync(theme.css);
   // white for as long as it can be read, as macOS has it
   for (const name of ['accent', 'selection']) {
-    if (!(`on-${name}` in theme[mode])) root.setProperty(`--on-${name}`, inkOn(resolved(`var(--${name})`), 0.36));
+    if (!(`on-${name}` in all)) root.setProperty(`--on-${name}`, inkOn(resolved(`var(--${name})`), 0.36));
   }
 }
 

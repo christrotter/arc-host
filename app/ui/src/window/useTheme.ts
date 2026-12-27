@@ -1,17 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { type Font, fontOf } from '../board/measure.ts';
 import { useHere, useStore } from '../context.ts';
-import type { Mode, Palette, Theme } from '../theme/format.ts';
 import { FIRST_COLOURS, loadFonts, modeOf, onSystemMode, pickedOf, themesWith, wear } from '../theme/wear.ts';
-
-/** The theme that's on the page, and its font for the legends. */
-export interface Worn {
-  theme: Theme;
-  palette: Palette;
-  mode: Mode;
-  font: Font;
-}
 
 /** How often the user's own themes are looked at, while one of them can be seen or picked. */
 const LOOK = 1000;
@@ -50,13 +40,13 @@ export function useKeyboardColours(): string[] {
   return colours?.length ? colours : FIRST_COLOURS;
 }
 
-/** Puts the theme that the user picked on the page. Null until its font is there. */
-export function useTheme(): Worn | null {
+/** Puts the theme that the user picked on the page. False until its font is there. */
+export function useTheme(): boolean {
   useOwnThemes();
   const { status, service, themes, draft } = useStore();
   const { appearance } = status?.settings.app ?? {};
   const colours = useKeyboardColours().join();
-  const [worn, setWorn] = useState<Worn | null>(null);
+  const [isWorn, setIsWorn] = useState(false);
   const [mode, setMode] = useState(modeOf(appearance));
 
   useEffect(() => {
@@ -76,12 +66,11 @@ export function useTheme(): Worn | null {
     void loadFonts(theme).then(() => {
       if (isOver) return;
       wear(theme, palette, mode, colours.split(','));
-      const style = getComputedStyle(document.documentElement);
-      setWorn({ theme, palette, mode, font: fontOf(style.getPropertyValue('--weight'), style.getPropertyValue('--legend-font')) });
+      setIsWorn(true);
     });
     return () => {
       isOver = true;
     };
   }, [isKnown, theme, palette, mode, colours]);
-  return worn;
+  return isWorn;
 }

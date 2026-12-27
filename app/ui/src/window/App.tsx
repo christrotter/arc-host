@@ -13,34 +13,34 @@ import { Layers } from './Layers.tsx';
 import { SettingsPage } from './Settings.tsx';
 import { TABS, Top } from './Top.tsx';
 import { Welcome } from './Welcome.tsx';
-import { type Worn, useTheme } from './useTheme.ts';
+import { useTheme } from './useTheme.ts';
 
 export function App() {
   const { shell } = useHere();
   const state = useStore();
-  const worn = useTheme();
+  const isWorn = useTheme();
   useKeys();
   // it's off only before the first time, or once the user has turned it off
   const [isNew, setIsNew] = useState(false);
   useEffect(() => void shell.login().then((login) => setIsNew(login === 'off'), () => {}), [shell]);
   // a page that's on the way comes at once
-  const isReady = !!worn && !(!state.page && isOnTheWay(state));
+  const isReady = isWorn && !(!state.page && isOnTheWay(state));
   useEffect(() => {
     if (isReady) void shell.ready();
   }, [isReady, shell]);
 
-  if (!worn) return null;
+  if (!isWorn) return null;
   return (
     <div className="window">
       <Top />
-      {isNew && state.tab === 'keyboard' ? <Welcome onDone={() => setIsNew(false)} /> : <Shown tab={state.tab} state={state} worn={worn} />}
+      {isNew && state.tab === 'keyboard' ? <Welcome onDone={() => setIsNew(false)} /> : <Shown tab={state.tab} state={state} />}
       <Foot />
     </div>
   );
 }
 
 /** The list at the left, and what's picked in it. */
-function Shown({ tab, state, worn }: { tab: TabName; state: State; worn: Worn }) {
+function Shown({ tab, state }: { tab: TabName; state: State }) {
   const { page } = state;
   const layer = page?.layers.find(({ name }) => name === page.layer);
   const empty = <main className="main"><Empty state={state} /></main>;
@@ -54,7 +54,7 @@ function Shown({ tab, state, worn }: { tab: TabName; state: State; worn: Worn })
     case 'settings':
       return <SettingsPage />;
     default:
-      return <><Layers />{page && layer ? <Keyboard page={page} layer={layer} worn={worn} /> : empty}</>;
+      return <><Layers />{page && layer ? <Keyboard page={page} layer={layer} /> : empty}</>;
   }
 }
 

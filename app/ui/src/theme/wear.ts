@@ -1,7 +1,6 @@
 // Finds the themes and palettes, the app's in `themes/` and `palettes/` and the user's own, and puts one of each on the page.
 // What neither says is worked out from what they do, in the style sheet.
 
-import { forgetFonts } from '../board/measure.ts';
 import type { AppSettings } from '../types.ts';
 import { type Folder, type Mode, type Names, type Palette, type Read, type Theme, classesIn, fileOf, namesFor, readThemes } from './format.ts';
 import { plain } from './palette.ts';
@@ -68,7 +67,7 @@ const loaded = new Map<string, { url: string; face: FontFace; done: Promise<unkn
 /** What a data address has. The page may not load a font from one, so its bytes are given. */
 const bytesOf = (url: string) => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (letter) => letter.charCodeAt(0));
 
-/** Loads what a theme's text is set in. Until it's there, legends can't be measured. */
+/** Loads what a theme's text is set in. */
 export function loadFonts({ fonts }: Theme): Promise<unknown> {
   const load = ([family, url]: [string, string]) => {
     const before = loaded.get(family);
@@ -79,7 +78,6 @@ export function loadFonts({ fonts }: Theme): Promise<unknown> {
       // two themes can have another font under the same name
       if (before) document.fonts.delete(before.face);
       document.fonts.add(face);
-      forgetFonts();
     }, () => {});
     loaded.set(family, { url, face, done });
     return done;
@@ -103,14 +101,16 @@ const [names, rules] = [new CSSStyleSheet(), new CSSStyleSheet()];
 /** Puts a theme on the page, in a palette's colours. */
 export function wear(theme: Theme, palette: Palette, mode: Mode, keyboards: string[] = FIRST_COLOURS) {
   document.adoptedStyleSheets = [names, rules];
-  document.documentElement.dataset.mode = mode;
+  // on both, as in a scope a rule is only for what's in it
+  for (const one of [document.documentElement, document.body]) one.dataset.mode = mode;
   names.replaceSync(':root {}');
   const { style: root } = names.cssRules[0] as CSSStyleRule;
   keyboards.forEach((colour, i) => root.setProperty(`--keyboard-${i + 1}`, colour));
   for (const [part, colour] of Object.entries(plain(palette.colours, keyboards))) root.setProperty(`--${part}`, colour);
   const all = namesFor(theme, palette, mode, keyboards);
   for (const [name, value] of Object.entries(all)) root.setProperty(`--${name}`, value);
-  rules.replaceSync(theme.css);
+  // for all but the picture of the boards. A WebKit from before 2024 has no scopes
+  rules.replaceSync('CSSScopeRule' in window ? `@scope (:root) to (.board svg) {\n${theme.css}\n}` : theme.css);
   // white for as long as it can be read, as macOS has it
   for (const name of ['accent', 'selection']) {
     if (!(`on-${name}` in all)) root.setProperty(`--on-${name}`, inkOn(resolved(`var(--${name})`), 0.36));

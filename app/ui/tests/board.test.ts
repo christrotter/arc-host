@@ -3,48 +3,42 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { inOrder, isWay, nearest } from '../src/board/focus.ts';
-import { type Device, type Geometry, artPixel, geometry, PEDALS_SHARE } from '../src/board/geometry.ts';
+import { type Device, type Geometry, geometry, PEDALS_SHARE } from '../src/board/geometry.ts';
 import { fit } from '../src/board/legend.ts';
 import { colourAt, phaseAt } from '../src/board/moves.ts';
-import { box, circle } from '../src/board/outline.ts';
-import { fillRuns, hatchRuns, runsPath, strokeRuns, zigzagRuns } from '../src/board/pixels.ts';
 
 const device = (name: string): Device =>
   JSON.parse(readFileSync(new URL(`../../../devices/${name}.json`, import.meta.url), 'utf8'));
 const [keyboard, pedals] = [device('arcboard_mk22'), device('arcpedals_mk2')];
 
 /** Both boards as they are in a window this wide. */
-function drawn(width: number, isPixels: boolean): Geometry[] {
-  const art = isPixels ? artPixel(keyboard, width, 2) : null;
-  return [geometry(keyboard, width, art, 11), geometry(pedals, width * PEDALS_SHARE, art, 11)];
-}
+const drawn = (width: number): Geometry[] => [geometry(keyboard, width), geometry(pedals, width * PEDALS_SHARE)];
 
-/** The pixels of a path, as `runsPath` writes them. */
+/** The points whose middle is in a path, as `outlinePath` writes them. */
 function cells(path: string): Set<string> {
+  const rings = path.split('z').filter(Boolean).map((ring) => [...ring.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const));
   const all = new Set<string>();
-  for (const [, x, y, w, h] of path.matchAll(/M(\d+) (\d+)h(\d+)v(\d+)h-\d+z/g)) {
-    for (let row = +y!; row < +y! + +h!; row++) for (let at = +x!; at < +x! + +w!; at++) all.add(`${at},${row}`);
+  const rows = rings.flat().map(([, y]) => y);
+  for (let row = Math.floor(Math.min(...rows)); row < Math.max(...rows); row++) {
+    const middle = row + 0.5;
+    const crossed: number[] = [];
+    for (const ring of rings) {
+      ring.forEach(([bx, by], i) => {
+        const [ax, ay] = ring.at(i - 1)!;
+        if (ay <= middle !== by <= middle) crossed.push(ax + ((middle - ay) / (by - ay)) * (bx - ax));
+      });
+    }
+    crossed.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < crossed.length; i += 2) {
+      for (let at = Math.ceil(crossed[i]! - 0.5); at + 0.5 < crossed[i + 1]!; at++) all.add(`${at},${row}`);
+    }
   }
   return all;
 }
 
-test('a shape fills every pixel that it touches', () => {
-  const clip = [0, 0, 20, 20] as [number, number, number, number];
-  assert.deepEqual(fillRuns(box(1.5, 1.5, 2, 1), clip), [1, 1, 4, 2, 1, 4]);
-  assert.deepEqual(fillRuns(box(2, 2, 3, 1), clip), [2, 2, 5], 'one that ends on a pixel does not go over it');
-  assert.deepEqual(fillRuns(box(-5, 18, 10, 10), clip), [18, 0, 5, 19, 0, 5], 'what is outside is cut off');
-  assert.equal(runsPath([1, 1, 4, 2, 1, 4]), 'M1 1h3v2h-3z', 'rows under each other are one box');
-  const ring = strokeRuns(circle(10, 10, 6), clip);
-  const whole = cells(runsPath(fillRuns(circle(10, 10, 6.6), clip)));
-  assert.ok([...cells(runsPath(ring))].every((cell) => whole.has(cell)));
-  const hatched = hatchRuns(fillRuns(box(0, 0, 8, 8), clip), 4);
-  assert.equal(cells(runsPath(hatched)).size, 16, 'a quarter of it');
-  assert.deepEqual(zigzagRuns([2.5, 5.5], [9.5, 5.5]), [4, 4, 6, 4, 8, 10, 5, 2, 4, 5, 6, 8]);
-});
-
 test('every part is inside its board, and has its own place to click', () => {
   for (const width of [560, 860, 1400]) {
-    for (const board of drawn(width, true)) {
+    for (const board of drawn(width)) {
       const owner = new Map<string, string>();
       for (const part of board.parts) {
         const mine = cells(part.hit ?? part.body);
@@ -66,22 +60,8 @@ test('every part is inside its board, and has its own place to click', () => {
   }
 });
 
-test('the smooth look has the same parts in the same places', () => {
-  const [pixels, smooth] = [drawn(1000, true), drawn(1000, false)];
-  smooth.forEach((board, i) => {
-    const grid = pixels[i]!;
-    board.parts.forEach((part, at) => {
-      const other = grid.parts[at]!;
-      assert.equal(part.name, other.name);
-      part.bounds.forEach((side, n) => assert.ok(Math.abs(side - other.bounds[n]! * grid.unit) < 0.01, part.name));
-      assert.equal(!part.light, !other.light);
-      assert.ok(!part.light || part.light.hatch().length > 0);
-    });
-  });
-});
-
 test('the arrow keys reach every part, and Tab goes through each once', () => {
-  for (const board of drawn(860, true)) {
+  for (const board of drawn(860)) {
     const all = inOrder(board.parts);
     assert.equal(new Set(all.map((part) => part.name)).size, board.parts.length);
     const seen = new Set([all[0]!]);
@@ -94,7 +74,7 @@ test('the arrow keys reach every part, and Tab goes through each once', () => {
     const missed = all.filter((part) => !seen.has(part)).map((part) => part.name);
     assert.deepEqual(missed, []);
   }
-  const [board] = drawn(860, true) as [Geometry, Geometry];
+  const [board] = drawn(860) as [Geometry, Geometry];
   const part = (name: string) => board.parts.find((one) => one.name === name)!;
   assert.equal(nearest(board.parts, part('L_R1_C1'), 'ArrowRight')?.name, 'L_R1_C2');
   assert.equal(nearest(board.parts, part('L_R1_C1'), 'ArrowDown')?.name, 'L_R2_C1');

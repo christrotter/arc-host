@@ -5,6 +5,7 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 ## Next
 
 - The 8-bit theme has new lettering that's easy to read.
+- The keyboard and the pedals look the same in every theme and palette, as in System. 8-bit doesn't draw them in big pixels any more.
 - A theme and its colours are two choices now: Settings, "Look", "Palette". Any palette goes with any theme, light and dark. "Customize…" makes one of your own, also from colours that you paste. "Keyboard palette" is one of them now, as "The keyboard’s own".
 - There's a new theme, "Art deco locomotives", with four palettes.
 - And another, "Industrial supercomputer": a machine room with perforated doors and status lights, also with four palettes.

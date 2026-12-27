@@ -6,10 +6,9 @@ import { Editor } from '../editor/Editor.tsx';
 import type { LayerRow, Look, Open } from '../types.ts';
 import { Boards } from './Boards.tsx';
 import { useWhen } from './Layers.tsx';
-import type { Worn } from './useTheme.ts';
 
 /** A layer on the boards, and the editor for what's open on it. */
-export function Keyboard({ page, layer, worn }: { page: Look; layer: LayerRow; worn: Worn }) {
+export function Keyboard({ page, layer }: { page: Look; layer: LayerRow }) {
   const { store } = useHere();
   const { open } = useStore();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -34,7 +33,7 @@ export function Keyboard({ page, layer, worn }: { page: Look; layer: LayerRow; w
           The layer’s settings
         </Button>
       </header>
-      <Boards look={page} worn={worn} open={open} turn={turn} onOpen={store.openEditor} onAnchor={setAnchor} />
+      <Boards look={page} open={open} turn={turn} onOpen={store.openEditor} onAnchor={setAnchor} />
       {open && page.editor && anchor && (
         <Editor
           key={`${page.layer} ${JSON.stringify(open)}`} editor={page.editor} open={open} anchor={anchor}

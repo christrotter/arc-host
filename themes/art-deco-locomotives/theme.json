@@ -2,10 +2,6 @@
   "$schema": "../theme.schema.json",
   "name": "Art deco locomotives",
   "about": "Streamliners of the 1930s: enamel, brass lines and speed stripes",
-  "board": {
-    "pixels": false,
-    "legend": 12
-  },
   "fonts": {
     "Jost": "Jost.ttf",
     "Limelight": "Limelight-Regular.ttf"
@@ -16,24 +12,12 @@
     "title-size": "18px",
     "small-size": "12px",
     "leading": "1.25",
-    "weight": "500",
     "bold": "600",
     "radius": "3px",
     "border": "1px",
     "raised": "inset 0 0 0 2px var(--button), inset 0 0 0 3px color-mix(in srgb, var(--accent) 45%, var(--button))",
     "shadow": "0 12px 30px rgb(0 0 0 / 45%)",
-    "line": "color-mix(in srgb, var(--accent) 60%, var(--window))",
-    "shell-edge": "var(--main)",
-    "cap-edge": "color-mix(in srgb, var(--main) 60%, var(--cap))",
-    "face-plate": "color-mix(in srgb, var(--base) 40%, black)",
-    "under": "color-mix(in srgb, var(--base) 28%, black)",
-    "under-edge": "color-mix(in srgb, var(--main) 45%, black)"
-  },
-  "light": {
-    "shell": "var(--base)"
-  },
-  "dark": {
-    "shell": "color-mix(in srgb, var(--base) 84%, white)"
+    "line": "color-mix(in srgb, var(--accent) 60%, var(--window))"
   },
   "palettes": {
     "brunswick-green": {

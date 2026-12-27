@@ -1,0 +1,145 @@
+/* The picture of the keyboard and the pedals. It's the same in every theme and palette (the user, 2026-12-27), and only differs
+   in light and dark. So its colours and its font are here and not a theme's, "!important" keeps what a theme sets round it
+   out, and `theme/wear.ts` keeps a theme's own rules off it. The title bar over a board isn't part of it: that's in style.css. */
+
+.board svg {
+  --window: #ececec !important;
+  --text: #1f1f1f !important;
+  --line: #c9c9cd !important;
+  --danger: #d63a31 !important;
+  --cap: color-mix(in srgb, var(--window) 19%, black) !important;
+  --cap-edge: color-mix(in srgb, var(--text) 44%, var(--cap)) !important;
+  --cap-face: color-mix(in srgb, var(--legend) 8%, var(--cap)) !important;
+  --legend: color-mix(in srgb, white 61%, var(--window)) !important;
+  --legend-faint: color-mix(in srgb, var(--cap) 49%, var(--legend)) !important;
+  --cap-accent: #ffb340 !important;
+  --cap-highlight: #ffb340 !important;
+  --shell: color-mix(in srgb, var(--text) 30%, var(--window)) !important;
+  --shell-edge: color-mix(in srgb, var(--text) 39%, var(--shell)) !important;
+  --under: color-mix(in srgb, black 80%, var(--window)) !important;
+  --under-edge: color-mix(in srgb, var(--shell-edge) 33%, var(--under)) !important;
+  --face-plate: color-mix(in srgb, black 55%, var(--shell)) !important;
+  --well: color-mix(in srgb, black 48%, var(--shell)) !important;
+  --unlit: color-mix(in srgb, white 37%, var(--shell)) !important;
+  --unlit-edge: color-mix(in srgb, black 43%, var(--unlit)) !important;
+  --shine: color-mix(in srgb, white 41%, var(--unlit)) !important;
+  font-family: system-ui, sans-serif !important;
+  font-weight: 500 !important;
+  font-style: normal !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  -webkit-font-smoothing: auto !important;
+}
+
+:root[data-mode='dark'] .board svg {
+  --window: #1e1e20 !important;
+  --text: #ececee !important;
+  --line: #47474b !important;
+  --cap: color-mix(in srgb, var(--text) 10%, color-mix(in srgb, black 85%, var(--window))) !important;
+  --cap-edge: color-mix(in srgb, var(--text) 53%, var(--cap)) !important;
+  --legend: var(--text) !important;
+  --cap-accent: AccentColor !important;
+  --cap-highlight: #ffffff !important;
+  --shell: color-mix(in srgb, var(--text) 35%, var(--window)) !important;
+  --shell-edge: color-mix(in srgb, var(--text) 48%, var(--shell)) !important;
+  --under: color-mix(in srgb, black 60%, var(--window)) !important;
+  --under-edge: color-mix(in srgb, var(--shell-edge) 36%, var(--under)) !important;
+  --face-plate: color-mix(in srgb, black 68%, var(--shell)) !important;
+}
+
+.board svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.board path {
+  fill: var(--paint);
+}
+
+/* a line round something */
+.board .line {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 1;
+}
+
+.under { --paint: var(--under); }
+.under-edge { --paint: var(--under-edge); }
+.shell { --paint: var(--shell); }
+.shell-edge { --paint: var(--shell-edge); }
+.face-plate { --paint: var(--face-plate); }
+.well { --paint: var(--well); }
+.post { --paint: var(--unlit); }
+.glass { --paint: black; }
+.plain-edge { --paint: var(--line); }
+
+.fin .light { --paint: var(--unlit); }
+.fin .edge { --paint: var(--unlit-edge); }
+.fin.lit .light { --paint: var(--led); }
+.fin.lit .edge { --paint: color-mix(in srgb, var(--led), black); }
+
+.posts .light { --paint: var(--unlit-edge); }
+.posts.lit .light { --paint: var(--led); }
+.posts .glow { opacity: 0; }
+.posts.lit .glow { --paint: var(--led); opacity: 0.35; }
+
+.part {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+  /* a colour that's the layer below's, halfway to grey */
+  --shown: var(--led);
+}
+
+.part.below { --shown: color-mix(in srgb, var(--led), #4d4d4d); }
+stop { stop-color: var(--led); }
+stop.dimmed { stop-color: color-mix(in srgb, var(--led), #4d4d4d); }
+
+.part .hit { fill: transparent; }
+.part .body { --paint: var(--cap); }
+.part .face { --paint: var(--cap-face); }
+.part .edge { --paint: var(--cap-edge); }
+.part .light { --paint: var(--shown); }
+.part .glow { --paint: var(--shown); opacity: 0.35; }
+.part .ridges { --paint: color-mix(in srgb, black 18%, var(--shown)); }
+.part .hatch { --paint: rgb(115 115 115 / 85%); }
+.hatch-line { fill: rgb(115 115 115 / 85%); }
+
+.ring.lit .light { --paint: color-mix(in srgb, white 15%, var(--shown)); }
+.ring .edge { --paint: var(--line); }
+.wheel.lit .edge, .ring.lit .edge, .panel.lit .edge { --paint: color-mix(in srgb, black, var(--shown)); }
+
+/* a dpad's direction is an arrow on its cap, which has no edge of its own until it's pointed at */
+.arrow .body { --paint: var(--legend); opacity: 0.35; }
+.arrow.faint .body { --paint: var(--legend-faint); }
+.arrow.lit .body { opacity: 0; }
+.arrow .edge { --paint: transparent; }
+.dpad:not(.arrow) .body { --paint: var(--cap-face); }
+
+.ball .body { --paint: var(--unlit); }
+.ball .shine { --paint: var(--shine); }
+.ball .edge { --paint: var(--shell-edge); }
+.ball .dpad-cap { --paint: var(--cap); }
+.ball .dpad-edge { --paint: var(--cap-edge); }
+.ball.changed .edge { --paint: var(--cap-accent); }
+
+.part text { fill: var(--legend); pointer-events: none; }
+.part.faint text { fill: var(--legend-faint); }
+.wheel.lit text { fill: var(--ink); }
+.wheel.lit.faint text { fill: color-mix(in srgb, var(--shown) 45%, var(--ink)); }
+
+/* signs: changed, doesn't work, not saved, has a haptic of its own */
+.part .notch { --paint: var(--cap-accent); }
+.part .notch.bad { --paint: var(--danger); }
+.part .dot { --paint: var(--cap-highlight); stroke: var(--cap); stroke-width: 0.5; }
+.part .squiggle { --paint: var(--cap-accent); }
+
+.part:hover .edge, .part.open .edge { --paint: var(--cap-highlight); }
+.part:hover .edge, .part.open .edge { stroke-width: 2.5; }
+.part:focus-visible .edge { --paint: var(--cap-accent); }
+.part:focus-visible .edge { stroke-width: 2.5; }

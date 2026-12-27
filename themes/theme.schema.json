@@ -14,29 +14,6 @@
     "name": { "type": "string", "description": "What the app calls it." },
     "about": { "type": "string", "description": "A line about where the look comes from. Only for people who read the file." },
     "from": { "type": "string", "description": "The folder's name of a theme that this one starts from. It has all of that one's, fonts, palettes and theme.css too, but for what's set here." },
-    "board": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "pixels": {
-          "type": "boolean",
-          "description": "Draws the boards on a grid of big pixels. Only for 8-bit: leave it false in a new theme, as a theme doesn't change the picture of the boards."
-        },
-        "legend": {
-          "type": "number",
-          "description": "The size of the letters on the keys, in points, 6 to 40. They get smaller by themselves where they don't fit."
-        }
-      }
-    },
-    "trim": {
-      "type": "object",
-      "description": "Don't use it: a theme doesn't change the picture of the boards (docs/themes.md, \"The boards stay as they are\"). Shapes drawn on the boards' cases, under the keys, and cut off at the case's edge: lines, rivets, bands. For the right half, and the left one mirrors it. A keyboard's is from 74,15 to 1532,1212 and a pedal's from 130,95 to 1040,905, as in devices/. Not for boards that are drawn in big pixels.",
-      "additionalProperties": false,
-      "properties": {
-        "keyboard": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
-        "pedals": { "type": "array", "items": { "$ref": "#/$defs/shape" } }
-      }
-    },
     "palettes": {
       "type": "object",
       "description": "The palettes that come with the theme, by a short name each. The first is the one that it starts with.",
@@ -64,17 +41,6 @@
   },
   "$defs": {
     "colour": { "type": "string", "pattern": "^(#[0-9a-fA-F]{6}|keyboard-[1-3])$" },
-    "shape": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["d"],
-      "properties": {
-        "d": { "type": "string", "description": "A path, as SVG has it." },
-        "fill": { "type": "string", "description": "What it's filled with, such as var(--accent). Nothing if left out." },
-        "stroke": { "type": "string", "description": "Its line's colour. None if left out." },
-        "width": { "type": "number", "description": "How wide the line is, in the same numbers as the path. About 6 to the mm." }
-      }
-    },
     "palette": {
       "type": "object",
       "additionalProperties": false,
@@ -85,7 +51,7 @@
         "about": { "type": "string", "description": "A line about where it comes from. Only for people who read the file." },
         "base": { "$ref": "#/$defs/colour", "description": "Tints the backgrounds, the lines and the text. A dark one is the background itself when it's dark. #rrggbb, or keyboard-1 to keyboard-3 for the keyboard's own colours." },
         "main": { "$ref": "#/$defs/colour", "description": "The main button, sliders, and what's picked if there's no second." },
-        "spark": { "$ref": "#/$defs/colour", "description": "On the boards: what's changed, pointed at or open." },
+        "spark": { "$ref": "#/$defs/colour", "description": "Small accents, where the theme's own rules use it: var(--spark). Not on the boards, which look the same in every palette." },
         "paper": { "$ref": "#/$defs/colour", "description": "The background when it's light, and the tint of the text when it's dark. A light one. A tint of base if left out." },
         "second": { "$ref": "#/$defs/colour", "description": "What's picked: the page, the layer, a segment. As main if left out." },
         "light": { "$ref": "#/$defs/names", "description": "Colours that are exactly this when it's light, in place of what's worked out. Only colours, and it's up to you that they can be read." },
@@ -104,9 +70,7 @@
         "faint",
         "line",
         "accent",
-        "selection",
-        "changed",
-        "highlight"
+        "selection"
       ],
       "properties": {
         "window": { "type": "string", "description": "Behind everything.", "format": "color" },
@@ -120,8 +84,6 @@
         "on-accent": { "type": "string", "description": "Text on accent. Black or white if left out, whichever can be read.", "format": "color" },
         "selection": { "type": "string", "description": "What's picked: the page, the layer, a segment.", "format": "color" },
         "on-selection": { "type": "string", "description": "Text on selection. Black or white if left out.", "format": "color" },
-        "changed": { "type": "string", "description": "On the boards: the corner of a part that this layer changes.", "format": "color" },
-        "highlight": { "type": "string", "description": "On the boards: the edge of the part that's pointed at or open.", "format": "color" },
         "good": { "type": "string", "description": "Connected, running, done.", "format": "color" },
         "on-good": { "type": "string", "description": "Text on good.", "format": "color" },
         "warn": { "type": "string", "description": "Something to look at.", "format": "color" },
@@ -132,12 +94,10 @@
         "field": { "type": "string", "description": "Fields and lists. As panel.", "format": "color" },
         "button": { "type": "string", "description": "Buttons. As panel.", "format": "color" },
         "font": { "type": "string", "description": "Families for all text, the first that's there: \"Departure Mono, monospace\". One of the theme's own is named in fonts." },
-        "legend-font": { "type": "string", "description": "Families for what's on the keys, which are narrow. As font." },
         "text-size": { "type": "string", "description": "Ordinary text, in px. 13px as macOS has it. Boxes get wider with it." },
         "title-size": { "type": "string", "description": "Titles, in px." },
         "small-size": { "type": "string", "description": "Small text, in px." },
         "leading": { "type": "string", "description": "A line's height, as a number: 1.25." },
-        "weight": { "type": "string", "description": "The weight of the letters on the keys, 100 to 900." },
         "bold": { "type": "string", "description": "The weight of titles and strong words. The font's own weight, if it has only one, as a made-up bold smears." },
         "smoothing": { "type": "string", "description": "auto, antialiased (thinner), or none: hard edges, only for a pixel font at exactly the size that it's drawn for." },
         "radius": { "type": "string", "description": "Corners, in px. 0px for square ones." },
@@ -153,23 +113,7 @@
         "log-info": { "type": "string", "description": "The same for info.", "format": "color" },
         "on-log-info": { "type": "string", "description": "Text on it.", "format": "color" },
         "log-debug": { "type": "string", "description": "The same for debug.", "format": "color" },
-        "on-log-debug": { "type": "string", "description": "Text on it.", "format": "color" },
-        "cap": { "type": "string", "description": "A key. Dark in every look, as its led has to be seen on it.", "format": "color" },
-        "cap-edge": { "type": "string", "description": "A key's edge.", "format": "color" },
-        "cap-face": { "type": "string", "description": "The top of a key, inside its edge.", "format": "color" },
-        "legend": { "type": "string", "description": "What's written on a key.", "format": "color" },
-        "legend-faint": { "type": "string", "description": "The same, where it comes from the layer below.", "format": "color" },
-        "cap-accent": { "type": "string", "description": "The sign on a key that's changed. As changed, or accent when dark.", "format": "color" },
-        "cap-highlight": { "type": "string", "description": "The edge of the key that's pointed at. As changed, or highlight when dark.", "format": "color" },
-        "shell": { "type": "string", "description": "The board's case.", "format": "color" },
-        "shell-edge": { "type": "string", "description": "Its edge.", "format": "color" },
-        "under": { "type": "string", "description": "The part of the case that's lower.", "format": "color" },
-        "under-edge": { "type": "string", "description": "Its edge.", "format": "color" },
-        "face-plate": { "type": "string", "description": "The plate that the keys are in.", "format": "color" },
-        "well": { "type": "string", "description": "Hollows in the case.", "format": "color" },
-        "unlit": { "type": "string", "description": "A led that's off, and the trackball.", "format": "color" },
-        "unlit-edge": { "type": "string", "description": "Its edge.", "format": "color" },
-        "shine": { "type": "string", "description": "The light on the trackball.", "format": "color" }
+        "on-log-debug": { "type": "string", "description": "Text on it.", "format": "color" }
       }
     }
   }

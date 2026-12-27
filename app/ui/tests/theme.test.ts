@@ -7,6 +7,7 @@ import { type Colours, coloursFor, coloursIn, contrast, inkFor, plain, withColou
 
 const at = (path: string) => new URL(`../../../${path}`, import.meta.url);
 const style = readFileSync(at('app/ui/src/style.css'), 'utf8');
+const boards = readFileSync(at('app/ui/src/board/board.css'), 'utf8');
 
 const folder = (id: string, files: Record<string, string | object>): Folder => ({
   id, isOwn: true, files: Object.fromEntries(Object.entries(files).map(([name, has]) => [name, typeof has === 'string' ? has : JSON.stringify(has)])),
@@ -38,6 +39,21 @@ test('the names that a theme can set are the ones that the style sheet has', () 
   for (const [, name] of style.matchAll(/var\(--([\w-]+)/g)) assert.ok(own.test(name!) || name! in TOKENS, name);
 });
 
+test('the picture of the boards has colours of its own', () => {
+  const start = boards.slice(0, boards.indexOf('.board path'));
+  const set = [...start.matchAll(/^ {2}--([\w-]+): .*;$/gm)];
+  assert.ok(set.length > 20 && set.every(([line]) => line.endsWith(' !important;')), 'nothing that a theme sets round it gets in');
+  // what the led shows, and what the board's own rules work out from that
+  const names = new Set([...set.map(([, name]) => name!), 'led', 'shown', 'paint', 'ink']);
+  for (const [, name] of boards.matchAll(/var\(--([\w-]+)/g)) assert.ok(names.has(name!), name);
+  // they're System's own
+  const { light, dark } = JSON.parse(readFileSync(at('themes/system/theme.json'), 'utf8')).palettes.macos;
+  const [inLight, inDark] = start.split(':root[data-mode') as [string, string];
+  for (const name of ['window', 'text', 'line']) {
+    assert.ok(inLight.includes(`--${name}: ${light[name]} !`) && inDark.includes(`--${name}: ${dark[name]} !`), name);
+  }
+});
+
 test('a palette gives every colour that a theme needs', () => {
   for (const mode of ['light', 'dark'] as const) {
     const names = coloursFor(three, mode);
@@ -63,7 +79,7 @@ test('whatever the colours are, they can be read', () => {
       const right = (over: string, under: string, least: number) =>
         assert.ok(contrast(over, under) >= least - 0.05, `${over} on ${under} needs ${least}: ${JSON.stringify(colours)}, ${mode}`);
       for (const under of [names.window!, names.sidebar!, names.panel!]) {
-        for (const [name, least] of [['text', 7], ['secondary', 4.5], ['danger', 4.5], ['faint', 3], ['accent', 3], ['highlight', 3]] as const) right(names[name]!, under, least);
+        for (const [name, least] of [['text', 7], ['secondary', 4.5], ['danger', 4.5], ['faint', 3], ['accent', 3]] as const) right(names[name]!, under, least);
       }
       for (const name of ['accent', 'selection', 'danger']) right(names[`on-${name}`]!, names[name]!, 4.5);
       // the second line of what's picked is a little see-through
@@ -88,8 +104,8 @@ test('what is set goes over what is worked out: the theme, then the palette', ()
 });
 
 test('changing a colour takes what was exact with it, and nothing else', () => {
-  const palette = { key: 'yours:a', name: 'A', colours: three, light: { window: 'red', accent: 'red', selection: 'red', changed: 'red' }, dark: {} };
-  assert.deepEqual(withColour(palette, 'main', '#111111'), { ...palette, colours: { ...three, main: '#111111' }, light: { window: 'red', changed: 'red' } });
+  const palette = { key: 'yours:a', name: 'A', colours: three, light: { window: 'red', accent: 'red', selection: 'red', line: 'red' }, dark: {} };
+  assert.deepEqual(withColour(palette, 'main', '#111111'), { ...palette, colours: { ...three, main: '#111111' }, light: { window: 'red', line: 'red' } });
   assert.deepEqual(withColour({ ...palette, colours: { ...three, paper: '#ffffff' } }, 'paper', null).colours, three);
   // it's the same after it was written and read
   assert.deepEqual(paletteOf(palette.key, JSON.parse(textOf(palette)), {}, assert.fail), palette);
@@ -108,20 +124,20 @@ test('colours are found in any text', () => {
 
 test('a theme has what the one it starts from has', () => {
   const base = folder('base', {
-    'theme.json': { name: 'Base', board: { pixels: true, legend: 13 }, fonts: { One: 'one.ttf' }, light: { cap: 'var(--base)' }, palettes },
+    'theme.json': { name: 'Base', fonts: { One: 'one.ttf' }, light: { field: 'var(--base)' }, palettes },
     'theme.css': '.main { background: url("a.png") }', 'one.ttf': 'base-font', 'a.png': 'base-picture',
   });
   const like = folder('like', {
-    'theme.json': { name: 'Like', from: 'base', board: { legend: 9 }, both: { cap: 'var(--main)' }, dark: { line: 'var(--spark)' }, palettes: { two: palettes.one } },
+    'theme.json': { name: 'Like', from: 'base', both: { field: 'var(--main)' }, dark: { line: 'var(--spark)' }, palettes: { two: palettes.one } },
     'theme.css': '.side { background: url(a.png) }', 'a.png': 'own-picture',
   });
   // the order that they're found in doesn't matter
   const { themes, problems } = readThemes([like, base]);
   assert.deepEqual(problems, []);
   const theme = themes.find(({ id }) => id === 'like')!;
-  assert.deepEqual([theme.board, theme.fonts], [{ pixels: true, legend: 9 }, { One: 'base-font' }]);
+  assert.deepEqual(theme.fonts, { One: 'base-font' });
   // what's for both wins over what the other one has only for light
-  assert.deepEqual([theme.light.cap, theme.dark.cap, theme.light.line, theme.dark.line], ['var(--main)', 'var(--main)', undefined, 'var(--spark)']);
+  assert.deepEqual([theme.light.field, theme.dark.field, theme.light.line, theme.dark.line], ['var(--main)', 'var(--main)', undefined, 'var(--spark)']);
   assert.deepEqual(theme.palettes, ['theme:like/two', 'theme:base/one']);
   assert.match(theme.css, /url\("base-picture"\)[^]*url\("own-picture"\)/);
 });
@@ -132,11 +148,10 @@ test('what is wrong with a theme is said, and what to do', () => {
   assert.deepEqual(its({ both: { 'acent': 'var(--x)' } }), ['x: "both": there\'s no "acent". Did you mean "accent"?']);
   assert.deepEqual(its({ both: { radius: 4 } }), ['x: "both": "radius" has to be a text, in quotes']);
   assert.deepEqual(its({ fonts: { A: 'a.ttf' } }), ['x: "fonts": there\'s no file "a.ttf" in its folder']);
-  assert.deepEqual(its({ board: { legend: 400 } }), ['x: "board": "legend" has to be from 6 to 40']);
+  assert.deepEqual(its({ trim: {}, board: {}, both: { shell: 'var(--main)' } }), ['x: theme.json: there\'s no "trim". Did you mean "from"?', 'x: theme.json: there\'s no "board".', 'x: "both": there\'s no "shell".'], 'the boards are no theme\'s');
   assert.deepEqual(its({ from: 'y' }), ['fatal x: "from" is "y", and there\'s no such theme.']);
   assert.deepEqual(its({ from: 'x' }), ['fatal x: "from" goes round in a circle: x']);
   assert.match(its({ both: { accent: 'red' } }).join(), /^x: "both": "accent" is a colour, so it goes in a palette/);
-  assert.match(its({ trim: { keyboard: [{ fill: 'red' }] } }).join(), /^x: "trim": "keyboard": a shape has "d"/);
   assert.match(words(folder('x', { 'theme.json': { name: 'X' } })).join(), /^fatal x: it needs a palette/);
   const inPalette = (its: object) => words(folder('x', { 'theme.json': { name: 'X', palettes: { ...palettes, a: { name: 'A', ...three, ...its } } } }));
   assert.deepEqual(inPalette({ main: undefined }), ['x: "palettes": "a": it needs "main"']);
@@ -152,6 +167,7 @@ test('what is wrong with a theme is said, and what to do', () => {
     'x: theme.css: there\'s no file "no.png" in its folder',
     'x: theme.css: nothing has the class "buton". Did you mean "button"?',
   ]);
+  assert.deepEqual(its({}, { 'theme.css': '.shell { opacity: 0 }' }), ['x: theme.css: nothing has the class "shell". Did you mean "cell"?']);
 });
 
 test('one of the user’s own takes the place of one with its name', () => {

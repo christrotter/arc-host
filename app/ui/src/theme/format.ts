@@ -24,8 +24,6 @@ export type Names = Record<string, string>;
 interface Written {
   name: string;
   from?: string;
-  board?: { pixels?: boolean; legend?: number };
-  trim?: Trim;
   fonts?: Names;
   both?: Names;
   light?: Names;
@@ -33,32 +31,13 @@ interface Written {
   palettes: Palette[];
 }
 
-/** A shape that's drawn on a board's case, under its keys. */
-export interface TrimShape {
-  /** a path, in the numbers of the board's file (`devices/`), for its right half. The left one mirrors it */
-  d: string;
-  fill?: string;
-  stroke?: string;
-  /** the line's, in the same numbers */
-  width?: number;
-}
-
-export type Trim = Partial<Record<'keyboard' | 'pedals', TrimShape[]>>;
-
 /** A theme that can be worn, with all that it takes from the one it starts from. */
 export interface Theme {
   id: string;
   name: string;
   isOwn: boolean;
-  board: {
-    /** whether the boards are drawn on a grid of big pixels */
-    pixels: boolean;
-    /** the size of the legends, in points */
-    legend: number;
-  };
   /** where the fonts are, by the family that they're for */
   fonts: Names;
-  trim: Trim;
   light: Names;
   dark: Names;
   /** the palettes that come with it, by their keys. The first is what it has until the user picks one */
@@ -84,8 +63,6 @@ export const TOKENS: Record<string, About> = schema.$defs.names.properties;
 /** Those that a palette always gives. */
 export const NEEDED: string[] = schema.$defs.names['x-needed'];
 const KEYS = Object.keys(schema.properties);
-const BOARD = schema.properties.board.properties;
-const SHAPE = Object.keys(schema.$defs.shape.properties);
 const PALETTE = Object.keys(schema.$defs.palette.properties);
 
 /** What's written on a colour goes with that colour. */
@@ -199,10 +176,8 @@ export function readThemes(folders: Folder[], checks: Checks = {}, files: Palett
       from = next.its.from;
     }
     if (!isWhole) continue;
-    const theme: Theme = { id, name: its.name, isOwn: folder.isOwn, board: { pixels: false, legend: 11 }, trim: {}, fonts: {}, light: {}, dark: {}, palettes: [], css: '' };
+    const theme: Theme = { id, name: its.name, isOwn: folder.isOwn, fonts: {}, light: {}, dark: {}, palettes: [], css: '' };
     for (const one of chain) {
-      Object.assign(theme.board, one.its.board);
-      Object.assign(theme.trim, one.its.trim);
       for (const [family, file] of Object.entries(one.its.fonts ?? {})) theme.fonts[family] = one.folder.files[file] ?? '';
       for (const mode of MODES) {
         putOver(theme[mode], { ...one.its.both, ...one.its[mode] });
@@ -250,22 +225,10 @@ function readOne({ id, files }: Folder, checks: Checks, say: (words: string, isF
     else if (key === 'palettes') {
       known.palettes = Object.entries(value).flatMap(([name, one]) =>
         paletteOf(`theme:${id}/${name}`, one, checks, (words) => say(`"palettes": "${name}": ${words}`)) ?? []);
-    } else if (key === 'trim') known.trim = trim(value, say);
-    else known[key] = key === 'board' ? board(value, say) : names(key, value, files, checks, say);
+    } else known[key] = names(key, value, files, checks, say);
   }
   checkCss(files, checks, say);
   return known as unknown as Written;
-}
-
-function board(value: Record<string, unknown>, say: (words: string) => void) {
-  const kept: Record<string, unknown> = {};
-  for (const [name, one] of Object.entries(value)) {
-    if (!(name in BOARD)) say(`"board": there's no "${name}".${orDidYouMean(name, Object.keys(BOARD))}`);
-    else if (typeof one !== BOARD[name as keyof typeof BOARD].type) say(`"board": "${name}" has to be a ${BOARD[name as keyof typeof BOARD].type}`);
-    else if (name === 'legend' && !((one as number) >= 6 && (one as number) <= 40)) say('"board": "legend" has to be from 6 to 40');
-    else kept[name] = one;
-  }
-  return kept;
 }
 
 function names(key: string, value: Record<string, unknown>, files: Names, checks: Checks, say: (words: string) => void): Names {
@@ -323,23 +286,6 @@ function exact(key: string, value: Record<string, unknown>, checks: Checks, say:
 /** A palette as its file has it. */
 export const textOf = ({ name, colours, light, dark }: Palette) =>
   JSON.stringify({ name, ...colours, ...(Object.keys(light).length && { light }), ...(Object.keys(dark).length && { dark }) }, null, 2) + '\n';
-
-function trim(value: Record<string, unknown>, say: (words: string) => void): Trim {
-  const kept: Trim = {};
-  for (const [board, shapes] of Object.entries(value)) {
-    if (board !== 'keyboard' && board !== 'pedals') say(`"trim": there's no "${board}", only "keyboard" and "pedals"`);
-    else if (!Array.isArray(shapes)) say(`"trim": "${board}" has to be a list, in [ ]`);
-    else {
-      kept[board] = shapes.filter((shape): shape is TrimShape => {
-        const isRight = isObject(shape) && typeof shape.d === 'string' && Object.entries(shape).every(([name, one]) =>
-          SHAPE.includes(name) && typeof one === (name === 'width' ? 'number' : 'string'));
-        if (!isRight) say(`"trim": "${board}": a shape has "d", a path, and "fill", "stroke" or "width"`);
-        return isRight;
-      });
-    }
-  }
-  return kept;
-}
 
 /** Colours in a style sheet that stay the same whatever the palette is. Black and white are left out, as for shadows. */
 export function fixedColours(css: string): string[] {

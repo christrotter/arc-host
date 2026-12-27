@@ -11,7 +11,7 @@ export type Part = 'base' | 'main' | 'spark' | 'paper' | 'second';
 export const PARTS: { part: Part; title: string; words: string; isNeeded: boolean }[] = [
   { part: 'base', title: 'Base', words: 'Tints the backgrounds, the lines and the text', isNeeded: true },
   { part: 'main', title: 'Main', words: 'The main button, sliders and what’s picked', isNeeded: true },
-  { part: 'spark', title: 'Spark', words: 'Keys that are changed or pointed at', isNeeded: true },
+  { part: 'spark', title: 'Spark', words: 'Small accents, in the themes that have them', isNeeded: true },
   { part: 'paper', title: 'Paper', words: 'The background when it’s light, and the text when it’s dark', isNeeded: false },
   { part: 'second', title: 'Second', words: 'What’s picked, if it’s to be another colour than Main', isNeeded: false },
 ];
@@ -31,15 +31,14 @@ export interface Palette {
 
 /** What goes with a colour of the palette when that's changed, so that an exact one doesn't stay behind. */
 const FROM_BASE = [
-  'sidebar', 'panel', 'window', 'text', 'secondary', 'faint', 'line', 'field', 'button', 'danger', 'on-danger', 'cap', 'cap-edge',
-  'cap-face', 'legend', 'legend-faint', 'shell', 'shell-edge', 'under', 'under-edge', 'face-plate', 'well', 'unlit', 'unlit-edge', 'shine',
+  'sidebar', 'panel', 'window', 'text', 'secondary', 'faint', 'line', 'field', 'button', 'danger', 'on-danger',
 ];
 const FED: Record<Part, string[]> = {
   base: FROM_BASE,
   paper: FROM_BASE,
-  main: ['accent', 'on-accent', 'cap-accent'],
+  main: ['accent', 'on-accent'],
   second: ['selection', 'on-selection'],
-  spark: ['changed', 'highlight', 'cap-accent', 'cap-highlight'],
+  spark: [],
 };
 
 /** The same palette with another colour in it, or without one that can be left out. */
@@ -136,14 +135,11 @@ function moved(hex: string, mode: Mode, isRight: (hex: string) => boolean): stri
   return mode === 'dark' ? '#ffffff' : '#000000';
 }
 
-/** About as light as a key without a led is at most. */
-const KEY = '#30302e';
-
 /** How much of the second line shows on what's picked. As `.item.on .words` in `style.css` */
 const WORDS = 0.8;
 
 /** Every colour that a theme needs, from a palette's few. They're plain ones here, not the keyboard's names. */
-export function coloursFor({ base, main, spark, paper, second = main }: Colours, mode: Mode): Names {
+export function coloursFor({ base, main, paper, second = main }: Colours, mode: Mode): Names {
   const isDark = mode === 'dark';
   const [ground, sheet] = [toneOf(base), toneOf(paper ?? base)];
   const between = (least: number, value: number, most: number) => Math.min(most, Math.max(least, value));
@@ -169,9 +165,6 @@ export function coloursFor({ base, main, spark, paper, second = main }: Colours,
     line: moved(tint(ground, isDark ? 0.45 : 0.72, 0.06), mode, (hex) => contrast(hex, window) >= 1.6),
     accent, 'on-accent': inkFor(accent),
     selection, 'on-selection': inkFor(selection),
-    // it's seen on a key, which is dark in every look
-    changed: moved(spark, 'dark', (hex) => contrast(hex, KEY) >= 3),
-    highlight: moved(spark, mode, onAll(3)),
     danger, 'on-danger': inkFor(danger),
   };
 }

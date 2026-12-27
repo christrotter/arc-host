@@ -2,10 +2,6 @@
   "$schema": "../theme.schema.json",
   "name": "Industrial supercomputer",
   "about": "A machine room: racks with perforated doors and rows of status lights",
-  "board": {
-    "pixels": false,
-    "legend": 12
-  },
   "fonts": {
     "Saira": "Saira.ttf",
     "Michroma": "Michroma-Regular.ttf"
@@ -16,23 +12,11 @@
     "title-size": "15px",
     "small-size": "12px",
     "leading": "1.25",
-    "weight": "600",
     "bold": "650",
     "radius": "2px",
     "border": "1px",
     "raised": "inset 0 1px 0 color-mix(in srgb, white 16%, transparent), inset 0 -2px 0 color-mix(in srgb, black 16%, transparent)",
-    "shadow": "0 0 0 3px color-mix(in srgb, var(--base) 70%, black), 0 14px 32px rgb(0 0 0 / 50%)",
-    "face-plate": "color-mix(in srgb, var(--base) 35%, black)",
-    "under": "color-mix(in srgb, var(--base) 45%, black)",
-    "under-edge": "color-mix(in srgb, var(--base) 70%, white)"
-  },
-  "light": {
-    "shell": "color-mix(in srgb, var(--base) 45%, var(--paper, white))",
-    "shell-edge": "color-mix(in srgb, var(--base) 75%, var(--paper, white))"
-  },
-  "dark": {
-    "shell": "color-mix(in srgb, var(--base) 80%, white)",
-    "shell-edge": "color-mix(in srgb, var(--base) 55%, white)"
+    "shadow": "0 0 0 3px color-mix(in srgb, var(--base) 70%, black), 0 14px 32px rgb(0 0 0 / 50%)"
   },
   "palettes": {
     "status-red": {

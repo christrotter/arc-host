@@ -5,12 +5,11 @@ import {
 } from 'react';
 
 import { names } from '../controls.tsx';
-import type { TrimShape } from '../theme/format.ts';
 import { inkOnHex } from '../theme/wear.ts';
 import type { Ball, Led, Look, Open, Part } from '../types.ts';
 import { inOrder, isWay, nearest } from './focus.ts';
 import type { BallShapes, Geometry, PartShapes, TextPlace } from './geometry.ts';
-import { type Font } from './measure.ts';
+import { boardFont } from './measure.ts';
 import { fit } from './legend.ts';
 import { type Moves, STRIPE, colourAt, phaseAt } from './moves.ts';
 
@@ -18,20 +17,17 @@ interface Props {
   title: string;
   shapes: Geometry;
   look: Look;
-  font: Font;
   open: Open | null;
   /** the leds of an encoder that are on show: while it's still, turned ⟲ or turned ⟳ */
   turn: number;
   /** what the board has around it: another one, and it may be somewhere else */
   room: object;
-  /** what the theme draws on the case */
-  trim?: TrimShape[];
   onOpen(open: Open): void;
   /** where what's open is in the window */
   onAnchor(anchor: DOMRect): void;
 }
 
-export function Board({ title, shapes, look, font, open, turn, room, trim, onOpen, onAnchor }: Props) {
+export function Board({ title, shapes, look, open, turn, room, onOpen, onAnchor }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -74,7 +70,7 @@ export function Board({ title, shapes, look, font, open, turn, room, trim, onOpe
     if (!own || !svg.current) return;
     svg.current.querySelector(`[data-part="${openName}"]`)?.scrollIntoView({ block: 'nearest' });
     const box = svg.current.getBoundingClientRect();
-    const [left, top, right, bottom] = own.anchor.map((n) => n * shapes.unit) as [number, number, number, number];
+    const [left, top, right, bottom] = own.anchor.map((n) => n) as [number, number, number, number];
     onAnchor(new DOMRect(box.left + left, box.top + top, right - left, bottom - top));
   }, [openName, shapes, room, onAnchor]);
   /** the one that Tab comes to first */
@@ -82,12 +78,12 @@ export function Board({ title, shapes, look, font, open, turn, room, trim, onOpe
 
   return (
     <div
-      className={names({ board: true, pixels: shapes.isPixels, smooth: !shapes.isPixels })}
-      style={{ width: shapes.width * shapes.unit, height: shapes.height * shapes.unit }}
+      className="board"
+      style={{ width: shapes.width, height: shapes.height }}
     >
       <div
         className="board-bar"
-        style={{ height: shapes.bar * shapes.unit, borderBottomWidth: shapes.unit, fontSize: `min(var(--small-size), ${shapes.bar * shapes.unit * 0.85}px)` }}
+        style={{ height: shapes.bar, fontSize: `min(var(--small-size), ${shapes.bar * 0.85}px)` }}
       >
         <span className="board-title">{title}  ·  {look.title}</span>
         {about && (
@@ -101,8 +97,8 @@ export function Board({ title, shapes, look, font, open, turn, room, trim, onOpe
       <svg
         ref={svg}
         viewBox={`0 0 ${shapes.width} ${shapes.height}`}
-        width={shapes.width * shapes.unit}
-        height={shapes.height * shapes.unit}
+        width={shapes.width}
+        height={shapes.height}
         onPointerOver={(event: PointerEvent) => setPointed(nameAt(event.target))}
         onPointerLeave={() => setPointed(null)}
         onFocus={(event) => setFocused(nameAt(event.target))}
@@ -131,7 +127,7 @@ export function Board({ title, shapes, look, font, open, turn, room, trim, onOpe
             </linearGradient>
           ))}
         </defs>
-        <Case shapes={shapes} trim={trim} id={`${id}-case`} />
+        <Case shapes={shapes} />
         {shapes.fins.map((fin, i) => {
           const led = look.fins[i] ?? null;
           return (
@@ -154,8 +150,8 @@ export function Board({ title, shapes, look, font, open, turn, room, trim, onOpe
           const shown = look.parts[part.name];
           return shown && (
             <PartView
-              key={part.name} shapes={part} part={shown} font={font} led={shown.leds[turn] ?? shown.leds[0] ?? null}
-              isOpen={openName === part.name} isFirst={part.name === first} hatch={shapes.isPixels ? null : `url(#${id}-hatch)`}
+              key={part.name} shapes={part} part={shown} led={shown.leds[turn] ?? shown.leds[0] ?? null}
+              isOpen={openName === part.name} isFirst={part.name === first} hatch={`url(#${id}-hatch)`}
               fill={stripeOf(stripes, shown.leds[turn] ?? shown.leds[0], id)}
             />
           );
@@ -167,24 +163,8 @@ export function Board({ title, shapes, look, font, open, turn, room, trim, onOpe
 
 const lit = (led: Led | null | undefined) => (led?.colour ? ({ '--led': led.colour } as React.CSSProperties) : undefined);
 
-const Case = memo(function Case({ shapes, trim, id }: { shapes: Geometry; trim?: TrimShape[]; id: string }) {
-  const place = trim?.length ? shapes.trim : null;
-  const drawn = shapes.case.map(({ name, path }, i) => <path key={i} className={name} d={path} />);
-  if (!place) return <g className="case">{drawn}</g>;
-  return (
-    <g className="case">
-      <clipPath id={id}><path d={place.clip} /></clipPath>
-      {drawn.slice(0, place.before)}
-      <g className="trim" clipPath={`url(#${id})`}>
-        {place.halves.map((half) => (
-          <g key={half} transform={half}>
-            {trim!.map(({ d, fill = 'none', stroke = 'none', width = 6 }, i) => <path key={i} d={d} style={{ fill, stroke, strokeWidth: width }} />)}
-          </g>
-        ))}
-      </g>
-      {drawn.slice(place.before)}
-    </g>
-  );
+const Case = memo(function Case({ shapes }: { shapes: Geometry }) {
+  return <g className="case">{shapes.case.map(({ name, path }, i) => <path key={i} className={name} d={path} />)}</g>;
 });
 
 const BallView = memo(function BallView({ shapes, ball, isOpen }: { shapes: BallShapes; ball: Ball; isOpen: boolean }) {
@@ -206,16 +186,15 @@ interface PartProps {
   shapes: PartShapes;
   part: Part;
   led: Led | null;
-  font: Font;
   isOpen: boolean;
   isFirst: boolean;
-  /** what a smooth board's hatch is filled with */
-  hatch: string | null;
+  /** what the hatch is filled with */
+  hatch: string;
   /** and what a led that's in stripes is */
   fill: string | undefined;
 }
 
-const PartView = memo(function PartView({ shapes, part, led, font, isOpen, isFirst, hatch, fill }: PartProps) {
+const PartView = memo(function PartView({ shapes, part, led, isOpen, isFirst, hatch, fill }: PartProps) {
   const { light } = shapes;
   const isLit = !!led?.colour && !!light;
   const isBelow = isLit && led.isBelow;
@@ -237,9 +216,9 @@ const PartView = memo(function PartView({ shapes, part, led, font, isOpen, isFir
       {isLit && light.glow && !isBelow && <path className="glow" d={light.glow} />}
       {isLit && <path className="light" d={light.path} style={fill ? { fill } : undefined} />}
       {isLit && light.ridges && <path className="ridges" d={light.ridges} />}
-      {isBelow && <path className="hatch" d={light.hatch()} style={hatch ? { fill: hatch } : undefined} />}
+      {isBelow && <path className="hatch" d={light.hatch()} style={{ fill: hatch }} />}
       <path className="edge line" d={shapes.edge} />
-      {shapes.text && text && <Legend text={text} place={shapes.text} font={font} />}
+      {shapes.text && text && <Legend text={text} place={shapes.text} />}
       {part.isChanged && !part.hasProblem && <path className="notch" d={shapes.notch()} />}
       {part.hasProblem && <path className="notch bad" d={shapes.notch()} />}
       {part.isEdited && <path className="dot" d={shapes.dot()} />}
@@ -255,7 +234,8 @@ function turns({ caps, label }: Part): string {
   return caps.some((cap) => cap.text) ? `⟲ ${back}  ⟳ ${on}` : '';
 }
 
-function Legend({ text, place, font }: { text: string; place: TextPlace; font: Font }) {
+function Legend({ text, place }: { text: string; place: TextPlace }) {
+  const font = boardFont();
   const { lines, size } = fit(text, { ...place, tall: font.tall }, font.measure);
   const top = place.y + (place.height - lines.length * size * font.tall) / 2 + size * font.down;
   return (

@@ -80,28 +80,34 @@ const measure = (mode, page) => {
       if ((isLost || isNarrow) && !cut.has(key)) cut.set(key, { mode, page, what: nameOf(element), words: element.textContent.trim().slice(0, 30) });
     }
   }
-  // what's written on the keys, on a key that has no led
-  const probe = document.body.appendChild(document.createElement('i'));
-  const colourOf = (name) => {
-    probe.style.color = `var(--${name})`;
-    return mixed([[getComputedStyle(probe).color, 1]]);
-  };
-  const cap = colourOf('cap-face');
-  for (const [name, needs] of [['legend', 4.5], ['legend-faint', 3]]) {
-    const [text, key] = [colourOf(name), [mode, name].join()];
-    const ratio = contrast(text, cap);
-    if (ratio < needs) unreadable.set(key, { mode, page: 'keyboard', what: `--${name}`, words: 'what’s on a key', ratio: Math.floor(ratio * 10) / 10, needs, text: hex(text), under: hex(cap) });
-  }
-  probe.remove();
+};
+
+/** How the boards are drawn, but for their size, which goes by the room, and for what's lit, as leds can move. */
+const drawing = () => all('.boards svg, .boards svg :is(g, path, text)').filter((one) => !one.closest('.lit')).map((one) => {
+  const has = getComputedStyle(one);
+  const how = ['fill', 'stroke', 'strokeWidth', 'opacity', 'filter', 'display', 'visibility', 'fontFamily', 'fontWeight', 'letterSpacing', 'textTransform'];
+  return [one.getAttribute('class') ?? one.localName, ...how.map((name) => `${name} ${has[name]}`)];
+});
+const wear = async (theme, palette, mode) => {
+  await invoke('ask', { request: { do: 'settings', change: { app: { theme, appearance: mode, palettes: { [theme]: palette } } } } });
+  await until(() => document.documentElement.dataset.mode === mode);
+  await wait(300);
 };
 
 // a pretend keyboard takes a few seconds to start, as a real one does
 await until('.board', 30000);
 let problems = [];
+const drawn = [];
 for (const mode of ['light', 'dark']) {
-  await invoke('ask', { request: { do: 'settings', change: { app: { theme: THEME, appearance: mode, palettes: { [THEME]: PALETTE } } } } });
-  await until(() => document.documentElement.dataset.mode === mode);
-  await wait(300);
+  await wear('system', 'theme:system/macos', mode);
+  const right = drawing();
+  await wear(THEME, PALETTE, mode);
+  const now = drawing();
+  const other = now.findIndex((one, i) => one.join() !== right[i]?.join());
+  if (right.length < 100 || now.length !== right.length || other >= 0) {
+    const how = other < 0 ? `${now.length} shapes, not ${right.length}` : `"${now[other][0]}" has ${now[other].filter((one, i) => one !== right[other]?.[i]).join(', ')}`;
+    drawn.push(`${THEME}: the boards don't look as in System, ${mode}: ${how}`);
+  }
   const seen = async (page) => {
     await wait(250);
     measure(mode, page);
@@ -123,4 +129,4 @@ for (const mode of ['light', 'dark']) {
   if (all('[aria-label="Palette"] [aria-checked="true"]').length !== 1) problems.push('the app didn’t put its palette on');
   await click('Keyboard');
 }
-return { theme: THEME, palette: PALETTE, problems, unreadable: [...unreadable.values()], cut: [...cut.values()] };
+return { theme: THEME, palette: PALETTE, problems: [...problems, ...drawn], unreadable: [...unreadable.values()], cut: [...cut.values()] };

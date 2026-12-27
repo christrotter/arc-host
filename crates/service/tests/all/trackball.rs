@@ -87,3 +87,35 @@ fn older_firmware_cant() {
     let refused = machine.ask(json!({"do": "save", "board": id, "changes": [change]}));
     assert!(refused["error"].as_str().unwrap().contains("6.6"), "{refused}");
 }
+
+#[test]
+fn how_it_rolls_against_clean_and_a_copy_of_that() {
+    let (bench, keyboard) = bench();
+    let mut machine = Machine::new(&bench);
+    let id = bench.keyboard(keyboard, |keyboard| keyboard.id());
+    let recordings = machine.folder.join("data/trackball").join(&id).join("recordings");
+    std::fs::create_dir_all(&recordings).unwrap();
+    for day in 1..=9 {
+        // the last two are harder
+        let hand = sim::rolling::Hand { friction: if day > 7 { 1.6 } else { 1.0 }, moves: 80, haste: 1.0 };
+        let date = format!("2026-12-{day:02}");
+        std::fs::write(recordings.join(format!("{date}.jsonl")), sim::rolling::recording(&date, day, false, &hand))
+            .unwrap();
+    }
+    assert_eq!(machine.plug(&bench, keyboard), id);
+    let wear = machine.ok(json!({"do": "wear", "board": id}));
+    let slowing = &wear["balls"][0]["measures"][0];
+    assert_eq!((&slowing["id"], &slowing["days"]), (&json!("slowing"), &json!(9)));
+    assert!(slowing["points"][8]["worse"].as_f64().unwrap() > 20.0, "{slowing}");
+    assert_eq!(wear["balls"][1]["measures"][0]["state"], "Nothing yet");
+
+    let to = machine.folder.join("copies-of-it");
+    std::fs::create_dir_all(&to).unwrap();
+    let copy = |recordings: bool| {
+        let request = json!({"do": "exportTrackball", "board": id, "folder": to, "recordings": recordings});
+        std::path::PathBuf::from(machine.ok(request)["folder"].as_str().unwrap())
+    };
+    assert!(copy(false).join("days.jsonl").is_file());
+    assert!(copy(true).join("recordings/2026-12-09.jsonl").is_file());
+    machine.stop();
+}

@@ -149,7 +149,7 @@ async function lookIn(path, key, pictures, files) {
   rmSync(join(pictures, 'report.json'), { force: true });
   // short, as a socket's address can't be long
   const folder = mkdtempSync(join(tmpdir(), 'arc-theme-'));
-  const pretend = spawn(join(REPO, 'target/debug/examples/pretend'), [folder, join(REPO, 'crates/wire/tests/cases/many-cells')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const pretend = spawn(join(REPO, 'target/debug/examples/pretend'), [folder, join(REPO, 'crates/wire/tests/cases/many-cells')], { env: { ...process.env, ARC_PRETEND_WEEKS: '1' }, stdio: ['pipe', 'pipe', 'inherit'] });
   let isOver = false;
   const end = () => {
     if (isOver) return;

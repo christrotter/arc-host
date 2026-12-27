@@ -109,6 +109,51 @@ export interface Trackball {
   reminder: number | null;
 }
 
+/** A day of one measure of a trackball. */
+export interface WearPoint {
+  date: string;
+  /** which cleaning it's after, from 1 on */
+  cycle: number;
+  /** how far the ball had rolled by then since the cleaning, and since the first recording, in mm */
+  rolled: number;
+  total: number;
+  /** in the measure's unit */
+  value: number;
+  /** percent worse than clean, that day and over 7 days */
+  worse: number;
+  line: number;
+}
+
+export interface Measure {
+  id: string;
+  title: string;
+  words: string;
+  unit: string;
+  /** on the graph from the start */
+  isShown: boolean;
+  days: number;
+  clean: number | null;
+  now: number | null;
+  /** how it is, in words */
+  state: string;
+  points: WearPoint[];
+}
+
+/** How much worse a trackball rolls than when it was clean. */
+export interface Wear {
+  ball: BallCare['ball'];
+  title: string;
+  cleanDays: number;
+  measures: Measure[];
+  /** what else could be taken for dirt */
+  changes: { date: string; words: string }[];
+  cleaned: string[];
+  needed: string[];
+  since: { date: string; rolled: number; total: number }[];
+  /** a typical flick's speed in percent of its top, every 10 ms, when it was clean and lately */
+  flick: { from: number; to: number; clean: number[] | null; now: number[] | null };
+}
+
 /** Firmware that can be installed on a board. */
 export interface Build {
   id: string;

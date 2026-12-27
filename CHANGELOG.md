@@ -6,6 +6,8 @@ Each version of the app, the newest first. `tools/release.sh` puts a version's p
 
 - There's a new page, "Trackball". A bearing with dirt in it makes a ball harder to move, so slowly that it's hard to notice. The page has when you cleaned each ball, how far it has rolled since, and a reminder after 45 days, or as many as you pick.
 - It can also record how the balls move, to find out later when a cleaning is really due: Devices, the keyboard, "Record trackball motion". It's off until you turn it on, stays on your computer, and has no places on the screen, apps or keys in it. It needs firmware 6.6 on both halves.
+- "Experiments" on that page has a graph of what's recorded: how quickly each ball loses speed, how far a flick goes, how much of the time it creeps, and how quickly it gets going, all against when it was clean. It needs a week to learn what clean is. Which of them show dirt has to be found out, over a cleaning or two.
+- "Export history…" there saves it all to a folder.
 - The 8-bit theme has new lettering that's easy to read.
 - The keyboard and the pedals look the same in every theme and palette, as in System. 8-bit doesn't draw them in big pixels any more.
 - A theme and its colours are two choices now: Settings, "Look", "Palette". Any palette goes with any theme, light and dark. "Customize…" makes one of your own, also from colours that you paste. "Keyboard palette" is one of them now, as "The keyboard’s own".

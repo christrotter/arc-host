@@ -14,10 +14,12 @@ mod hub;
 mod lights;
 mod log;
 mod meetings;
+mod motion;
 pub mod old_host;
 mod page;
 mod settings;
 mod trackball;
+mod wear;
 mod worker;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

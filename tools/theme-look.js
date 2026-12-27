@@ -122,6 +122,13 @@ for (const mode of ['light', 'dark']) {
     await click(page);
     if (page === 'Logs') await click('Info');
     await seen(page.toLowerCase());
+    if (page === 'Trackball') {
+      await click('Experiments');
+      await until('.wear .series');
+      await seen('experiments');
+      await click(() => byText('Open'));
+      await seen('measure');
+    }
     if (page === 'Settings') problems = all('[data-theme-problem]').map((one) => one.textContent).filter((words) => words.startsWith(THEME + ':'));
   }
   const on = all('[aria-label="Theme"] [aria-checked="true"]').length;

@@ -284,6 +284,7 @@ State:
 | The chips' diagnostics | keyboard 6.2.0: a line for each chip after each self-test, by chip in the log |
 | The haptic motor's values | keyboard 6.3.0: set in the app, tried without a restart. No value on the page is above what the motors on the list can take (`MOTORS` in `crates/model/src/haptic.rs`). Not changed on a board yet: **the first try is the user's,** as wrong values could overdrive a motor |
 | An encoder shows the computer's volume | an animation, `volume`, from keyboard 6.7.0 (`volume_leds.c`, effect 6, packet `0x19`), as a VU meter, with its three colours, its brightness and how dim the rest is in the layer (the user, 2026-12-27: green, yellow and red as 6 / 4 / 2, dim is 70% of bright). From 6.8.0 the leds after the volume can be one colour with its own brightness instead, which the user asked for the same day and which isn't on a board yet. 6.5.0 and 6.5.1 had it as a box with fixed colours, and the user saw the bar and its direction work (2026-12-27). As an animation it isn't on a board yet. The app turns the box into the animation. Only `watch_volume` is macOS's own (`docs/other-os.md`). It isn't in a template, as `layers.json` has no place for it |
+| Recording the trackballs | keyboard 6.6.0 (`motion.c`, packet `0x1A`, setting `motion_record`) and the app's Trackball page, built 2026-12-27: release 1 of `docs/trackball-care.md`. Its checks on a board, A90 to A97, are still to do. It records on the user's keyboard since that day. Release 2, the graph (`motion.rs` and `wear.rs` in `crates/service`), was built the same day, on the user's word, before there's a week to show |
 | The pedals' cleanup | pedals 2.1.0: the trackball's and its ring's code, and what nothing used, are out |
 
 What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".
@@ -294,6 +295,7 @@ What a person notices with 6.0.0: `docs/service.md`, "Firmware 6.0".
 
 ### Later ideas
 
+- The trackball's "oil change light" itself, after its recording and graph (above): release 3, once a cleaning or two have shown which measures are about dirt. `docs/trackball-care.md`.
 - App layers kept on the keyboard, with the computer only saying which app is in front. Any computer with a tiny helper would then have them. It needs a spike for speed and memory: about 57 KB of heap was free on 2026-12-18.
 - Flashing the half on USB with no bootloader drive, by staging the image on its own flash chip. That would remove the macOS permission prompt (old issue 31). Unproven and riskier than today's way.
 

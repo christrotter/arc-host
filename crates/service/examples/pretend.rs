@@ -9,15 +9,17 @@
 //! that), `bootloader pedals` for its button, `start console` and `stop console` as if somebody ran `qmk console`,
 //! `selftest keyboard` for a self-test in which a haptic chip doesn't answer, and `swap keyboard` to unplug it and plug its
 //! other half in. Ctrl-C ends it. `FOLDER/firmware/arcboard_mk22` is a pretend firmware folder, to install from and to
-//! build in.
+//! build in. With `ARC_PRETEND_WEEKS` set its trackballs have a made-up history: the right ball got 40% harder to roll in 42
+//! days, then was cleaned, and the left one stays as it is.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, io, process, thread};
 
 use engine::Timing;
 use service::{Config, Service, ThisComputer};
+use sim::rolling::{self, Hand};
 use sim::{Bench, Power, Times, firmware_folder, made_up};
 use wire::signals::{Moved, Roll};
 
@@ -50,6 +52,10 @@ fn main() {
     let factory = bench.keyboard(keyboard, |keyboard| keyboard.firmware.factory.clone());
     let firmware = folder.join("firmware");
     firmware_folder::write(&firmware, &factory).expect("the folder can be written");
+    if env::var_os("ARC_PRETEND_WEEKS").is_some() {
+        let id = bench.keyboard(keyboard, |keyboard| keyboard.id());
+        make_weeks(&folder.join("data/trackball").join(id)).expect("the folder can be written");
+    }
     let config = Config {
         data: folder.join("data"),
         logs: folder.join("logs"),
@@ -151,4 +157,21 @@ fn main() {
         }
     });
     os::watch_front(move |app, since| service.front(app, since));
+}
+
+/// 60 days of recordings, up to yesterday, and a cleaning.
+fn make_weeks(folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder.join("recordings"))?;
+    let today = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs() / 86_400);
+    let name = |day: u64| rolling::date(today - 60 + day);
+    for day in (0..60).filter(|day| day % 7 != 6) {
+        let friction = if day < 42 { 1.0 + 0.4 * day as f64 / 42.0 } else { 1.0 };
+        let of = |is_left, friction| {
+            let hand = Hand { friction, moves: if is_left { 60 } else { 200 }, haste: 1.0 };
+            rolling::recording(&name(day), day * 2 + u64::from(is_left), is_left, &hand)
+        };
+        fs::write(folder.join(format!("recordings/{}.jsonl", name(day))), of(false, friction) + &of(true, 1.0))?;
+    }
+    let mark = format!(r#"{{"ball":"right","date":"{}","mm":0.0,"what":"cleaned"}}"#, name(42));
+    fs::write(folder.join("marks.jsonl"), mark + "\n")
 }

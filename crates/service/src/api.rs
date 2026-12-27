@@ -230,6 +230,14 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
             Ok(parts.settings.json())
         }
         "trackball" => parts.trackball(board()?).map_err(error),
+        "wear" => parts.trackballs.wear(board()?).map_err(error),
+        "exportTrackball" => {
+            let today = trackball::date(parts.computer.time());
+            let has_recordings = request["recordings"] == true;
+            let to = Path::new(text(request, "folder")?);
+            let made = parts.trackballs.export(board()?, to, &today, has_recordings).map_err(error)?;
+            Ok(json!({"folder": made}))
+        }
         "mark" => {
             let balls: Vec<_> = request["balls"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             let today = trackball::date(parts.computer.time());

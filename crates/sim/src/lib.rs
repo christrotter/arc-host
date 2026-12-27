@@ -8,6 +8,7 @@ mod keyboard;
 pub mod made_up;
 mod overlay;
 mod pedals;
+pub mod rolling;
 mod storage;
 mod whole_layers;
 

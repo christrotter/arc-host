@@ -1,6 +1,6 @@
 // The trackballs: when each was cleaned and is due again, and what has been recorded of how they move.
 
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import { useAnswer, useHere, useStore } from '../context.ts';
 import { Button, Segments } from '../controls.tsx';
@@ -8,7 +8,8 @@ import { sizeOf } from '../logs/read.ts';
 import { hasSeveral, keyOf, titleOf } from '../store.ts';
 import type { BallCare, Board, Mark, Trackball } from '../types.ts';
 import { alone } from '../words.ts';
-import { dayOf, dueOf, lengthOf, sinceOf, spanOf, timeOf } from './days.ts';
+import { dayOf, dueOf, lengthOf, sinceOf, spanOf } from './days.ts';
+import { Experiments } from './Experiments.tsx';
 import { Block, Page, State } from './Page.tsx';
 
 type View = 'overview' | 'experiments';
@@ -31,7 +32,7 @@ export function TrackballPage({ board }: { board: Board }) {
       title={hasSeveral(state) ? `Trackball, ${titleOf(board, state)}` : 'Trackball'} isWhole
       more={<Segments isTabs label="Trackball" options={VIEWS} on={view} onPick={setView} />}
     >
-      {now && (view === 'overview' ? <Overview now={now} board={board} ask={ask} /> : <Experiments now={now} />)}
+      {now && (view === 'overview' ? <Overview now={now} board={board} ask={ask} /> : <Experiments now={now} board={board} done={done} />)}
     </Page>
   );
 }
@@ -139,12 +140,45 @@ function Recording({ now, board, ask }: PartProps) {
             <>
               <Button isSmall look="danger" onClick={() => void ask({ do: 'deleteRecordings' }).then(() => setSure(false))}>Delete them</Button>
               <Button isSmall onClick={() => setSure(false)}>Keep them</Button>
-              <p className="note">The graph that’s to come needs them. The cleanings and each day’s distance stay either way.</p>
+              <p className="note">The cleanings, each day’s results and the graph stay. A later version of Arc Host can’t work those days out again, though.</p>
             </>
           ) : <Button isSmall onClick={() => setSure(true)}>Delete recordings…</Button>)}
         </li>
+        <Export now={now} board={board} />
       </ul>
     </Block>
+  );
+}
+
+/** Copies of what's kept, in a folder that the user picks. */
+function Export({ now, board }: Omit<PartProps, 'ask'>) {
+  const { shell, store } = useHere();
+  const [isAsking, setAsking] = useState(false);
+  const { bytes, from } = now.recordings;
+  if (now.days.length === 0 && now.marks.length === 0) return null;
+  const save = async (recordings: boolean) => {
+    try {
+      const to = await shell.folder('Pick a folder for the trackballs’ history');
+      if (to === null) return;
+      const { folder } = await shell.ask<{ folder: string }>({ do: 'exportTrackball', board: board.id, folder: to, recordings });
+      setAsking(false);
+      await shell.reveal(folder);
+    } catch (why) {
+      store.tell(why instanceof Error ? why.message : String(why));
+    }
+  };
+  return (
+    <li>
+      <span className="what">Copies</span>
+      <span className="note">Each day’s results and the cleanings, which are only on this computer</span>
+      {!isAsking ? <Button isSmall onClick={() => (from ? setAsking(true) : void save(false))}>Export history…</Button> : (
+        <>
+          <Button isSmall onClick={() => void save(false)}>Only those…</Button>
+          <Button isSmall onClick={() => void save(true)}>With the recordings, {sizeOf(bytes)}…</Button>
+          <Button isSmall onClick={() => setAsking(false)}>Cancel</Button>
+        </>
+      )}
+    </li>
   );
 }
 
@@ -163,44 +197,5 @@ function History({ now, ask }: Omit<PartProps, 'board'>) {
         ))}
       </ul>
     </Block>
-  );
-}
-
-/** How many of the last days are listed. */
-const LISTED = 31;
-
-/** What there is to find out more from. The graph comes with a later version. */
-function Experiments({ now }: { now: Trackball }) {
-  const days = now.days.toReversed().slice(0, LISTED);
-  const cell = (what: ReactNode, i: number) => <td key={i}>{what}</td>;
-  return (
-    <>
-      <Block title="The graph" words="Comes in a later version, with flick distance, slow movement, speeding up and slowing down" >
-        <p className="note">
-          It’s worked out from the recordings, so it’ll cover every day that’s recorded from now on. The first cleaning after that is what it
-          gets tested against.
-        </p>
-      </Block>
-      <Block title="What there is" words={now.days.length === 0 ? 'Nothing yet' : `${now.days.length === 1 ? '1 day' : `${now.days.length} days`} with motion${now.days.length > LISTED ? `, the last ${LISTED} here` : ''}`}>
-        {days.length > 0 && (
-          <table className="days">
-            <thead>
-              <tr><th>Day</th>{now.balls.map(({ ball, title }) => <th key={ball}>{title}</th>)}<th>Clicks</th><th title="Packets that never came. A few are harmless">Lost</th></tr>
-            </thead>
-            <tbody>
-              {days.map((day) => (
-                <tr key={day.date}>
-                  {[
-                    dayOf(day.date),
-                    ...now.balls.map(({ ball }) => (day[ball].stretches ? `${lengthOf(day[ball].mm)} in ${timeOf(day[ball].ms)}` : '–')),
-                    day.clicks, day.lost,
-                  ].map(cell)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Block>
-    </>
   );
 }

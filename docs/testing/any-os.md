@@ -160,6 +160,9 @@ On the Trackball page. These need no special firmware.
 
 - [ ] **A98. A cleaning, and the reminder.** Next to "Right ball", click "I cleaned it…", pick a day two months ago and click "Cleaned that day". It says how many days ago that was, and that it was due. The top of the window and the menu bar say "Right ball is due for cleaning". Set "Reminder" to "Off": they say "Connected" again. Set it back to "45 days". Under "What you’ve entered", click "Remove": the right ball has no cleaning any more. If you really cleaned a ball, enter that day now.
 - [ ] **A99. Delete the recordings.** Only if you did A90, and you don't want to keep what was recorded. Click "Delete recordings…", then "Keep them": nothing changes. Click it again and then "Delete them": "On this computer" says "Nothing yet", and "Experiments" still has each day.
+- [ ] **A102. The graph.** Only if recording has been on for a day in which you used the right ball for a few minutes. On the Trackball page, click "Experiments". Under "Compared with clean" there's a graph, and each measure under "Measures" has at least 1 day and says "Learning what clean is" with how many of 7 days there are. Point at the graph: a box has that day and its numbers. Click "Slow movement" below it: that line goes, and comes back with another click.
+- [ ] **A103. One measure.** After A102. Next to "Slowing down", click "Open": there's a dot for each day, and "A typical flick" as a curve that goes up and down again. Click "All measures": the first graph is back.
+- [ ] **A104. Export the history.** On the Trackball page, next to "Copies", click "Export history…", then "With the recordings, …" and pick your Desktop. A window with your files shows the new folder, "Trackball history" with today's date. In it are `days.jsonl` and a folder `recordings`. Delete it when you've looked.
 
 ## Logs and settings
 

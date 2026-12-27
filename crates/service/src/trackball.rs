@@ -2,7 +2,7 @@
 //! has a folder with its recordings, a file for each day; `days.jsonl`, with what came of each day; and `marks.jsonl`,
 //! with the cleanings. `docs/trackball-care.md` has why, and what the lines mean.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -14,6 +14,8 @@ use serde_json::{Map, Value, json};
 use wire::signals::{Motion, Moved, READING_MS, READINGS, Roll, Time};
 
 use crate::log::written_at;
+use crate::motion::{self, Motions};
+use crate::wear;
 use crate::worker::lock;
 
 /// How much of a keyboard's recordings is kept.
@@ -33,6 +35,8 @@ const DAYS: &str = "days.jsonl";
 const MARKS: &str = "marks.jsonl";
 /// The version that the keyboard had on a day.
 const FIRMWARE: &str = "firmware";
+/// What a day says about the bearings.
+const MEASURES: &str = "measures";
 
 /// The balls by what they're called in the files, the one for the pointer first.
 const BALLS: [(&str, &str); 2] = [("right", "Right ball"), ("left", "Left ball")];
@@ -133,8 +137,9 @@ impl Day {
     }
 
     /// The same from its recording.
-    fn of(date: &str, recording: &str) -> Day {
+    fn of(date: &str, recording: &str) -> (Day, Motions) {
         let mut day = Day { date: date.into(), ..Day::default() };
+        let mut motions = Motions::default();
         let mut down = 0;
         // the last line can be half a one
         for line in recording.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
@@ -142,15 +147,20 @@ impl Day {
             if let Some(buttons) = line["buttons"].as_u64() {
                 day.clicks += newly_down(down, buttons as u8);
                 down = buttons as u8;
+                motions.press(line["at"].as_u64().unwrap_or_default() as u32, down);
             }
             let ball = BALLS.iter().position(|(name, _)| line["ball"] == *name);
             let xy = serde_json::from_value::<Vec<[i16; 2]>>(line["xy"].clone());
             let cpi = line["cpi"].as_u64().and_then(|cpi| u16::try_from(cpi).ok()).filter(|cpi| *cpi > 0);
             if let (Some(ball), Ok(xy), Some(cpi)) = (ball, xy, cpi) {
-                day.add_stretch(ball, cpi, line["every"].as_f64().unwrap_or(READING_MS.into()), &xy);
+                let every = line["every"].as_f64().filter(|every| *every > 0.0).unwrap_or(READING_MS.into());
+                day.add_stretch(ball, cpi, every, &xy);
+                let at = line["at"].as_u64().unwrap_or_default() as u32;
+                let has_cable = line["cable"] == true;
+                motions.roll(motion::Stretch { ball, at, cpi, has_cable, every, xy: &xy });
             }
         }
-        day
+        (day, motions)
     }
 
     fn mm(&self) -> f64 {
@@ -221,6 +231,10 @@ struct Board {
     /// when the days were written last, if they've changed since
     unwritten: Option<Instant>,
     has_news: bool,
+    /// the last day's motion, and its date
+    motions: (String, Motions),
+    /// days whose recording can't be worked out again
+    given_up: BTreeSet<String>,
 }
 
 fn read_lines(path: &Path) -> Result<String, String> {
@@ -265,6 +279,8 @@ impl Board {
             buttons: 0,
             unwritten: None,
             has_news: false,
+            motions: Default::default(),
+            given_up: BTreeSet::new(),
         };
         // the service can have ended before it wrote what came of the last day
         let last = board.sizes.keys().next_back().cloned();
@@ -272,16 +288,64 @@ impl Board {
         for date in board.sizes.keys().filter(missing).cloned().collect::<Vec<_>>() {
             // the days that are known are still right if one can't be read
             let text = fs::read(board.recording(&date)).unwrap_or_default();
-            let again = Day::of(&date, &String::from_utf8_lossy(&text));
+            let (again, motions) = Day::of(&date, &String::from_utf8_lossy(&text));
             let day = board.day(&date);
             // there's less in it if the recordings were deleted that day
             if again.mm() > day.mm() || again.clicks > day.clicks {
                 let more = std::mem::take(&mut day.more);
                 *day = Day { more, ..again };
             }
+            board.motions = (date, motions);
+            board.work_out();
         }
         board.days.sort_by(|a, b| a.date.cmp(&b.date));
         Ok(board)
+    }
+
+    /// Works out what the last day says so far.
+    fn work_out(&mut self) {
+        let found = self.motions.1.json(BALLS.map(|(name, _)| name));
+        if !self.motions.0.is_empty() {
+            self.found(&self.motions.0.clone(), found);
+        }
+    }
+
+    fn found(&mut self, date: &str, found: Value) {
+        let has = self.day(date).more.entry(MEASURES).or_insert(Value::Null);
+        // there's less in it if the recordings were deleted that day
+        if has["formulas"] != found["formulas"] || motion::moved_ms(has) <= motion::moved_ms(&found) {
+            *has = found;
+        }
+    }
+
+    /// The day's motion so far.
+    fn motions(&mut self, today: &str) -> &mut Motions {
+        if self.motions.0 != today {
+            self.work_out();
+            self.motions = (today.into(), Motions::default());
+        }
+        &mut self.motions.1
+    }
+
+    /// Works out one of the days again that another version did, or none, if it still has its recording.
+    fn catch_up(&mut self) {
+        let is_old = |day: &&Day| {
+            day.date != self.motions.0
+                && day.more.get(MEASURES).is_none_or(|has| has["formulas"] != motion::FORMULAS)
+                && self.sizes.contains_key(&day.date)
+                && !self.given_up.contains(&day.date)
+        };
+        // the last ones are looked at first
+        let Some(date) = self.days.iter().rev().find(is_old).map(|day| day.date.clone()) else { return };
+        match fs::read(self.recording(&date)) {
+            Ok(text) => {
+                let (_, motions) = Day::of(&date, &String::from_utf8_lossy(&text));
+                self.found(&date, motions.json(BALLS.map(|(name, _)| name)));
+                self.unwritten.get_or_insert_with(Instant::now);
+                self.has_news = true;
+            }
+            Err(_) => _ = self.given_up.insert(date),
+        }
     }
 
     fn recording(&self, date: &str) -> PathBuf {
@@ -321,6 +385,7 @@ impl Board {
         let day = self.day(today);
         day.add_stretch(ball, cpi, every, xy);
         day.lost += lost;
+        self.motions(today).roll(motion::Stretch { ball, at, cpi, has_cable, every, xy });
         let line = format!(
             r#"{{"time":"{}","at":{at},"ball":"{}","cable":{has_cable},"cpi":{cpi},"every":{every},"xy":{},"lost":{lost}}}"#,
             written_at(began),
@@ -386,6 +451,7 @@ impl Board {
             Moved::Buttons(down) => {
                 let clicks = newly_down(self.buttons, down);
                 self.buttons = down;
+                self.motions(today).press(time, down);
                 let lost = std::mem::take(&mut self.lost);
                 let day = self.day(today);
                 day.clicks += clicks;
@@ -401,6 +467,7 @@ impl Board {
     }
 
     fn write_days(&mut self) -> Result<(), String> {
+        self.work_out();
         let days = self.days.iter().map(|day| day.json().to_string());
         write_lines(&self.folder.join(DAYS), self.unread.iter().cloned().chain(days))?;
         self.unwritten = None;
@@ -464,11 +531,55 @@ impl Board {
         })
     }
 
+    /// How much worse each ball rolls than when it was clean.
+    fn wear(&mut self) -> Value {
+        self.work_out();
+        let mut days: Vec<_> = self.days.iter().filter_map(|day| Some((day_number(&day.date)?, day))).collect();
+        days.sort_by_key(|(number, _)| *number);
+        let balls = BALLS.iter().enumerate().map(|(at, (name, title))| {
+            let of_ball = |(number, day): &(i64, &'_ Day)| (*number, day.balls[at].mm);
+            let found = |day: &'_ Day| day.more.get(MEASURES).map_or(Value::Null, |all| all[*name].clone());
+            let found: Vec<_> = days.iter().map(|(_, day)| found(day)).collect();
+            let all: Vec<_> = days
+                .iter()
+                .zip(&found)
+                .map(|(one, found)| {
+                    let (number, mm) = of_ball(one);
+                    let firmware = one.1.more.get(FIRMWARE).and_then(Value::as_str);
+                    wear::Day { date: &one.1.date, number, mm, found, firmware }
+                })
+                .collect();
+            let marks = |what: &'static str| {
+                self.marks.iter().filter(move |mark| mark["what"] == what && mark["ball"] == *name)
+            };
+            let mut cleanings: Vec<_> = marks("cleaned")
+                .filter_map(|mark| {
+                    Some(wear::Cleaning { number: day_number(mark["date"].as_str()?)?, mm: mark["mm"].as_f64() })
+                })
+                .collect();
+            cleanings.sort_by_key(|cleaning| cleaning.number);
+            let dates = |what| marks(what).map(|mark| mark["date"].clone()).collect::<Vec<_>>();
+            let mut out = wear::json(&all, &cleanings);
+            out["ball"] = json!(name);
+            out["title"] = json!(title);
+            out["cleaned"] = json!(dates("cleaned"));
+            out["needed"] = json!(dates("needed"));
+            out
+        });
+        json!({"balls": balls.collect::<Vec<_>>()})
+    }
+
     fn json(&self, today: &str, reminder: Option<u32>) -> Value {
+        // the measures are a lot, and `wear` has what's made of them
+        let day = |day: &Day| {
+            let mut out = day.json();
+            out.as_object_mut().expect("it's made as one").remove(MEASURES);
+            out
+        };
         json!({
             "today": today,
             "balls": [self.ball(0, today, reminder), self.ball(1, today, reminder)],
-            "days": self.days.iter().map(Day::json).collect::<Vec<_>>(),
+            "days": self.days.iter().map(day).collect::<Vec<_>>(),
             "marks": self.marks,
             "recordings": {
                 "bytes": self.sizes.values().sum::<u64>(),
@@ -526,6 +637,7 @@ impl Trackballs {
                     result = result.and(board.close(ball, today));
                 }
             }
+            board.catch_up();
             if board.unwritten.is_some_and(|since| since.elapsed() > KEEP / self.faster) {
                 result = result.and(board.write_days()).and(board.limit(self.limit, today));
             }
@@ -550,6 +662,42 @@ impl Trackballs {
 
     pub fn json(&self, id: &str, today: &str, reminder: Option<u32>) -> Result<Value, String> {
         self.with(id, |board| Ok(board.json(today, reminder)))
+    }
+
+    pub fn wear(&self, id: &str) -> Result<Value, String> {
+        self.with(id, |board| Ok(board.wear()))
+    }
+
+    /// Copies a keyboard's history to a new folder in this one, and gives that. The recordings are the most of it.
+    pub fn export(&self, id: &str, to: &Path, today: &str, has_recordings: bool) -> Result<PathBuf, String> {
+        let mut files = self.with(id, |board| {
+            board.close(0, today)?;
+            board.close(1, today)?;
+            board.write_days()?;
+            let mut files = vec![board.folder.join(DAYS), board.folder.join(MARKS)];
+            if has_recordings {
+                files.extend(board.sizes.keys().map(|date| board.recording(date)));
+            }
+            Ok(files)
+        })?;
+        // there may be none yet, and it can't be known of the others without the board
+        files.retain(|file| file.is_file());
+        let why = |why: io::Error| format!("couldn't write to {}: {why}", to.display());
+        let names = (1..).map(|n| if n == 1 { String::new() } else { format!(" {n}") });
+        let mut names = names.map(|n| to.join(format!("Trackball history {today}{n}")));
+        // one from before isn't touched
+        let folder = names.find(|folder| !folder.exists()).expect("there's no end of them");
+        fs::create_dir(&folder).map_err(why)?;
+        if has_recordings {
+            fs::create_dir(folder.join(RECORDINGS)).map_err(why)?;
+        }
+        for file in files {
+            let name = file.file_name().expect("each is a file");
+            let is_recording = file.parent().is_some_and(|parent| parent.ends_with(RECORDINGS));
+            let to = if is_recording { folder.join(RECORDINGS) } else { folder.clone() };
+            fs::copy(&file, to.join(name)).map_err(why)?;
+        }
+        Ok(folder)
     }
 
     /// The balls that should be cleaned by now, by what they're called.
@@ -862,5 +1010,121 @@ mod tests {
         one.again();
         assert_eq!(one.json()["days"], days, "what came of them is still there");
         assert_eq!(one.json()["recordings"]["bytes"], 0);
+    }
+
+    /// 60 days from November 1 on, with the right ball cleaned on December 11 and the left one never.
+    fn weeks(name: &str, friction: impl Fn(i64, bool) -> f64, haste: impl Fn(i64) -> f64) -> (Try, Value) {
+        let one = Try::new(name);
+        let folder = one.folder.join("ONE/recordings");
+        fs::create_dir_all(&folder).unwrap();
+        for day in 0..60 {
+            let date = if day < 30 { format!("2026-11-{:02}", day + 1) } else { format!("2026-12-{:02}", day - 29) };
+            let hand = |is_left| sim::rolling::Hand { friction: friction(day, is_left), moves: 150, haste: haste(day) };
+            let of =
+                |is_left| sim::rolling::recording(&date, day as u64 * 2 + u64::from(is_left), is_left, &hand(is_left));
+            fs::write(folder.join(format!("{date}.jsonl")), of(false) + &of(true)).unwrap();
+        }
+        one.balls.mark("ONE", "cleaned", &["right"], "2026-12-11", "2026-12-30").unwrap();
+        let wear = one.balls.wear("ONE").unwrap();
+        (one, wear)
+    }
+
+    /// The line of a measure on a day, in percent.
+    fn line(wear: &Value, ball: usize, id: &str, date: &str) -> f64 {
+        let measures = wear["balls"][ball]["measures"].as_array().unwrap();
+        let points = measures.iter().find(|one| one["id"] == id).unwrap()["points"].as_array().unwrap();
+        let point = points.iter().find(|one| one["date"] == date);
+        point.unwrap_or_else(|| panic!("{id} has no {date}"))["line"].as_f64().unwrap()
+    }
+
+    #[test]
+    fn dirt_shows_and_goes_with_a_cleaning() {
+        // half as much again after 40 days, and clean from then on. The left ball stays as it is
+        let friction = |day: i64, is_left| if is_left || day >= 40 { 1.0 } else { 1.0 + 0.5 * day as f64 / 40.0 };
+        let (_one, wear) = weeks("dirt", friction, |_| 1.0);
+        for (id, least) in [("slowing", 20.0), ("gentle", 20.0), ("distance", 15.0), ("slow", 10.0)] {
+            let [before, after] = ["2026-12-10", "2026-12-20"].map(|date| line(&wear, 0, id, date));
+            assert!(before > least && after.abs() < 6.0, "{id}: {before} before the cleaning and {after} after it");
+        }
+        for id in ["slowing", "gentle", "distance", "slow", "speeding"] {
+            for date in ["2026-11-20", "2026-12-10", "2026-12-20", "2026-12-30"] {
+                let still = line(&wear, 1, id, date);
+                assert!(still.abs() < 6.0, "{id} of the ball that stays clean: {still} on {date}");
+            }
+        }
+        // the same push as before
+        assert!(line(&wear, 0, "speeding", "2026-12-10").abs() < 6.0);
+    }
+
+    #[test]
+    fn a_hand_in_more_of_a_hurry_isnt_dirt() {
+        let (_one, wear) = weeks("haste", |_, _| 1.0, |day| if day < 20 { 1.0 } else { 1.4 });
+        for id in ["slowing", "distance"] {
+            let now = line(&wear, 1, id, "2026-12-30");
+            assert!(now.abs() < 6.0, "{id}: {now}");
+        }
+    }
+
+    #[test]
+    fn what_another_version_worked_out_is_done_again() {
+        let mut one = Try::new("again");
+        let folder = one.folder.join("ONE");
+        fs::create_dir_all(folder.join("recordings")).unwrap();
+        let hand = sim::rolling::Hand { friction: 1.0, moves: 60, haste: 1.0 };
+        for date in ["2026-12-02", "2026-12-03"] {
+            fs::write(folder.join(format!("recordings/{date}.jsonl")), sim::rolling::recording(date, 1, false, &hand))
+                .unwrap();
+        }
+        let old = |date: &str| json!({"date": date, "right": {"mm": 9e9, "ms": 5, "stretches": 1}, "measures": {"formulas": 0, "right": {"movedMs": 9e9}}});
+        // the first one's recording is gone, so it stays as it is
+        let lines = ["2026-12-01", "2026-12-02"].map(|date| old(date).to_string() + "\n");
+        fs::write(folder.join(DAYS), lines.concat()).unwrap();
+        one.json();
+        for _ in 0..3 {
+            one.balls.look(TODAY).1.unwrap();
+        }
+        one.balls.finish(TODAY).unwrap();
+        let days = one.lines(DAYS);
+        let formulas: Vec<_> = days.iter().map(|day| day["measures"]["formulas"].as_u64().unwrap()).collect();
+        assert_eq!(formulas, [0, motion::FORMULAS, motion::FORMULAS]);
+        assert_eq!(days[1]["measures"]["right"], days[2]["measures"]["right"]);
+        assert_eq!(days[1]["right"]["mm"], 9e9, "that isn't one of the measures");
+        assert_eq!(one.json()["days"][2]["measures"], Value::Null, "they aren't sent with the days");
+
+        // as it rolls, it's the same as from the recording
+        for i in 0..80 {
+            one.roll(if i % 4 == 0 { 40 } else { 10 }, i % 4 == 3);
+            one.say(Moved::Buttons(u8::from(i % 5 == 0)));
+        }
+        let live = one.balls.wear("ONE").unwrap();
+        one.balls.finish(TODAY).unwrap();
+        let kept = one.lines(DAYS)[3].clone();
+        let mut without = one.lines(DAYS);
+        without.pop();
+        fs::write(folder.join(DAYS), without.iter().map(|day| format!("{day}\n")).collect::<String>()).unwrap();
+        one.again();
+        assert_eq!(one.balls.wear("ONE").unwrap()["balls"][0]["measures"], live["balls"][0]["measures"]);
+        one.roll(1, true);
+        one.balls.finish(TODAY).unwrap();
+        assert!(kept["measures"]["right"]["movedMs"].as_u64().unwrap() > 3_000);
+    }
+
+    #[test]
+    fn an_export_has_all_of_it() {
+        let mut one = Try::new("export");
+        one.roll(20, true);
+        one.balls.mark("ONE", "needed", &["left"], TODAY, TODAY).unwrap();
+        let to = one.folder.join("to");
+        fs::create_dir_all(&to).unwrap();
+        let first = one.balls.export("ONE", &to, TODAY, false).unwrap();
+        assert!(first.ends_with("Trackball history 2026-12-27"), "{first:?}");
+        assert!(first.join(DAYS).is_file() && first.join(MARKS).is_file() && !first.join(RECORDINGS).exists());
+        let second = one.balls.export("ONE", &to, TODAY, true).unwrap();
+        assert!(second.ends_with("Trackball history 2026-12-27 2"), "the first one stays");
+        assert_eq!(
+            fs::read(second.join("recordings/2026-12-27.jsonl")).unwrap(),
+            fs::read(one.folder.join("ONE/recordings/2026-12-27.jsonl")).unwrap()
+        );
+        one.balls.export("ONE", &one.folder.join("nowhere"), TODAY, false).unwrap_err();
     }
 }

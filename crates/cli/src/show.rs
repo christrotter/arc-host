@@ -154,6 +154,22 @@ pub fn trackball(now: &Value) -> String {
     lines.into_iter().chain(trouble).chain([days, kept]).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
+/// How much worse the trackballs roll than when they were clean.
+pub fn wear(now: &Value) -> String {
+    let ball = |ball: &Value| {
+        let measure = |measure: &Value| {
+            let clean = match measure["clean"].as_f64() {
+                Some(clean) => format!("clean {clean} {}", text(&measure["unit"])),
+                None => String::new(),
+            };
+            let days = format!("{} day{}", measure["days"], if measure["days"] == 1 { "" } else { "s" });
+            vec![format!("  {}", text(&measure["title"])), days, clean, text(&measure["state"])]
+        };
+        format!("{}\n{}", text(&ball["title"]), table(list(&ball["measures"]).map(measure).collect()))
+    };
+    list(&now["balls"]).map(ball).collect::<Vec<_>>().join("\n")
+}
+
 /// What came of asking a WLED.
 pub fn wled(tested: &Value) -> String {
     let how = [&tested["words"], &tested["why"]].into_iter().filter_map(Value::as_str).filter(|one| !one.is_empty());

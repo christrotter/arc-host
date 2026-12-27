@@ -149,6 +149,8 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `trackball` | `board` | whether it `records` (`on`, `off`, `cannot`, or null while it isn't there) and that in `words`, how each of its `balls` is since its cleaning, its `days` and `marks`, and how big the `recordings` are |
 | `mark` | `board`, `what` (`cleaned` or `needed`), `balls` (`right`, `left`), and maybe a `date`, today without one | the same as `trackball` |
 | `unmark` | `board`, `mark` as it's among the `marks` | the same |
+| `wear` | `board` | for each of the `balls` how much worse it rolls than when it was clean: its `measures`, with a point for each day, what else changed, and a typical `flick` |
+| `exportTrackball` | `board`, `folder`, and maybe `recordings: true` | the new `folder` in there that has the days and the cleanings, and the recordings if asked |
 | `deleteRecordings` | `board` | the same. The days and marks stay |
 | `clearLogs` | | nothing. All logs are deleted, those of `arc savetest` too |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |

@@ -643,6 +643,119 @@ ol {
   font-weight: inherit;
 }
 
+.days .number {
+  text-align: right;
+}
+
+/* how the trackballs change. The colours are picked to be told apart by everybody, so no theme or palette changes them */
+.wear {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  position: relative;
+}
+
+[data-mode='dark'] .wear {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+}
+
+.wear-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-bottom: 12px;
+}
+
+.wear svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.wear text {
+  fill: var(--secondary);
+  font-size: var(--small-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.wear :is(.grid, .event) {
+  stroke: var(--line);
+}
+
+.wear .event.known {
+  stroke: var(--secondary);
+}
+
+.wear .clean {
+  stroke: var(--secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.wear .series {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wear .dot {
+  stroke: var(--window);
+  stroke-width: 2;
+}
+
+.wear .cross {
+  stroke: var(--text);
+}
+
+.key-line {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.chips .button.off {
+  color: var(--secondary);
+  text-decoration: line-through;
+}
+
+.off > .key-line {
+  opacity: 0.3;
+}
+
+.wear-title {
+  margin: 20px 0 4px;
+}
+
+.wear-tip {
+  position: absolute;
+  top: 0;
+  padding: 6px 10px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.wear-tip div {
+  margin-top: 2px;
+  color: var(--secondary);
+}
+
+.wear-tip b {
+  color: var(--text);
+}
+
 .field-text.date {
   width: auto;
 }

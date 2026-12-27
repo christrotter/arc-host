@@ -7,6 +7,7 @@ The app, background service and flashing for the arcboard mk22 keyboard and arcp
 ## Hardware safety
 
 - **Never flash the keyboard or the pedals, or ask one to enter its bootloader,** even when asked to "flash". A person does it. Get it ready, say so, and stop.
+- **Never restart the host (the app or its service) during a live flash** (the user, 2026-12-27), and that includes installing or updating it. Tell the user and pause until the flash is complete.
 - **Name a board by its USB serial** for anything that changes it (wipe, settings, files, layers), never "the first mk22". Several can be plugged in.
 - **Don't touch the board the old host is using** (`active` in `~/Documents/qmk-hid-host/usb-devices.json`) unless the user says so. Test on the pretend keyboard, then on a bench board.
 - **Background work keeps the keyboard at 1,000 scans/s or more** in every second; 800 only in a burst of 1-2 s. Going slower is fine, going under isn't.

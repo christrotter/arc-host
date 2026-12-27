@@ -40,8 +40,9 @@ This repo has the one inbox and the one list of ideas for all the mk22 repos (th
 ## Working here
 
 - Don't commit or push unless asked.
+- **All tests pass before a commit,** not only before a push, which is too late (the user, 2026-12-27): run `tools/test.sh` on what's being committed, whatever the change is. If something fails, say so and don't commit.
 - **GitHub's Mac runners are a bottleneck** (the user, 2026-12-26): waiting for one can take long, and a run adds about 7 minutes. Do as much as possible here before a push or a release. GitHub's run confirms it, it isn't where to find problems.
-  - `tools/test.sh` passes here first, and `tools/release.sh VERSION --try` before a release.
+  - `tools/test.sh` has passed before the commit, and `tools/release.sh VERSION --try` passes before a release.
   - GitHub's computers are slow, so a new or changed test with a clock also has to pass slowed down here: several copies of its test program at once under `taskpolicy -b` (`-c utility` for `cli`, whose save tests measure speed). Tests wait for what they need, never for a fixed time.
   - If a run fails, look for others of the same kind and fix them all before pushing again. Put changes together in one push.
 - Treat the repo as public: no certificates or keys, no copies of the user's real layers, app layers or settings, no board serials. Test files are made up, or cleaned of text keycodes and names. `tools/check-private.py` looks for them: run it before a commit.

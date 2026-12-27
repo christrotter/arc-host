@@ -1,5 +1,5 @@
 #!/bin/bash
-# test.sh: every check that needs no board and nobody to look, as before a release and on GitHub after each push. It says
+# test.sh: every check that needs no board and nobody to look, as before each commit and on GitHub after each push. It says
 # one line for each. What a check says is in target/test-logs.
 set -uo pipefail
 cd "$(dirname "$0")/.."

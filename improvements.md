@@ -27,6 +27,7 @@ Added with `/idea`, not sorted yet.
 | improvement | there should be a way to customize keyboard shortcuts for the arc host app itself, in the settings area. | the user, `/idea` | 2026-12-27 |
 | idea | include the operations manual for the keyboard into the app. e.g. have a tab 'operations' or something, and one operation runbook could be 'clean trackball' and then it walks you through the process. 'clean keycaps', 'remove top shell', etc | the user, `/idea` | 2026-12-27 |
 | improvement | there should be a 'live trackball performance' section in the trackball/overview that shows the performance, live. the performance should show 'factory' performance stats to baseline against. which means we should also be doing baseline tests and including that as an app dataset to eval against. | the user, `/idea` | 2026-12-27 |
+| idea | have trackball flick style tests in the input test to record a baseline for the board. | the user, `/idea` | 2026-12-28 |
 
 ## Ideas
 

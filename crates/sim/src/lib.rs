@@ -26,6 +26,8 @@ use wire::packet::{Packet, crc32};
 /// How long a board takes for things.
 #[derive(Clone, Debug)]
 pub struct Times {
+    /// from power until it answers anything about its files. Before that it refuses, as if it had no storage
+    pub files: Duration,
     /// from power to its files
     pub mount: Duration,
     /// from the last file request to the copy to the other half

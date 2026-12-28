@@ -111,6 +111,8 @@ pub struct Keyboard {
     pub slow_ways: Vec<bool>,
     /// its storage only comes after the other half was written, as if it took very long
     pub mounts_after_other: bool,
+    /// its storage failed its test at the start, so it refuses everything about files for good
+    pub has_no_storage: bool,
     /// a test has to allow it: nothing else may ever start a bootloader
     pub may_flash: bool,
     /// whether it was last told to show that it's being flashed
@@ -244,6 +246,7 @@ impl Keyboard {
             sends_itself: false,
             slow_ways: vec![],
             mounts_after_other: false,
+            has_no_storage: false,
             may_flash: false,
             next_format: None,
             has_stripes: false,
@@ -623,7 +626,7 @@ impl Keyboard {
     /// What it does by itself as time goes on, and says.
     pub fn tick(&mut self, now: Instant) -> Vec<Packet> {
         let Some(running) = &mut self.on else { return vec![] };
-        let may_mount = !self.mounts_after_other || self.other_writes > 0;
+        let may_mount = !self.has_no_storage && (!self.mounts_after_other || self.other_writes > 0);
         if !running.is_mounted && may_mount && now - running.since >= self.times.mount {
             running.is_mounted = true;
             self.mount();
@@ -1034,6 +1037,10 @@ impl Keyboard {
             return *reply;
         }
         let mut reply = from_board(Product::Keyboard, packet[2], packet[3], &[packet[4], 0]);
+        if self.has_no_storage || now - running.since < self.times.files {
+            reply[5] = NO_STORAGE;
+            return reply;
+        }
         let storage = &mut self.halves[self.cable].storage;
         let mut changed = None;
         match packet[3] {
@@ -1084,6 +1091,7 @@ impl Times {
     pub fn real() -> Times {
         let s = Duration::from_secs;
         Times {
+            files: Duration::from_millis(3500),
             mount: s(4),
             quiet: s(2),
             copy: s(16),
@@ -1098,9 +1106,10 @@ impl Times {
 
     /// The same, this many times as fast.
     pub fn faster(by: u32) -> Times {
-        let Times { mount, quiet, copy, heartbeat, layer_state, second, follow, before_restart, restart } =
+        let Times { files, mount, quiet, copy, heartbeat, layer_state, second, follow, before_restart, restart } =
             Times::real();
         Times {
+            files: files / by,
             mount: mount / by,
             quiet: quiet / by,
             copy: copy / by,

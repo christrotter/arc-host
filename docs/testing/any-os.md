@@ -193,6 +193,7 @@ On the Insights page. These need no special firmware.
 ## Cables and computers
 
 - [ ] **A24. Change something while it's unplugged.** Unplug the keyboard and change a key. "Save to the keyboard" is grey. Plug it in: your change is still there and can be saved.
+- [ ] **A111. Plugged in, without a fuss.** Unplug the keyboard, wait five seconds and plug it in. Within about ten seconds the top of the window says "Connected", and before that it never says that the storage isn't there. On the Logs page, "Error" and "Warn" are on already. Click "boards" next to them: there's no new line "its storage isn't there" from that time.
 - [ ] **A25. Quit with an unsaved change.** Change a key, quit Arc Host without saving and open it again. The change is still there as unsaved.
 - [ ] **A26. The other half.** Save a change and wait a minute. Move the cable to the keyboard's other half. The change is there too.
 - [ ] **A27. Two keyboards.** Plug in a second keyboard. On the Devices page both are listed. One says "in use" and the other "not in use". Click that one, then "Use this one": they change places.

@@ -23,10 +23,10 @@ use wire::layers::{self, LiveEdit, LiveTaken, ask_info, ask_name, read_info, rea
 use wire::packet::{Status, crc32};
 use wire::push;
 use wire::settings::{FIELDS, Memory, NEWER, memory, read_settings};
-use wire::storage::Meta;
+use wire::storage::{self, Meta};
 
 use crate::desk::{Event, Level, Shared, Stage, Tag, Tags};
-use crate::files::Files;
+use crate::files::{self, Files};
 use crate::line::{Line, seed};
 use crate::loaded::{LOCKS_OUT, Loaded, Texts};
 use crate::other_half::{NotWritten, OtherHalf};
@@ -122,6 +122,8 @@ pub struct Keeper<'a> {
     all_fields: Vec<Field>,
     /// it has new settings, but didn't start again when it was asked to
     is_behind: bool,
+    /// when it first refused something about its files as if it had no storage
+    refused: Option<Instant>,
 }
 
 /// How a save went, and after how many ms it showed. A failure of the thread's own work is a [`Trouble`].
@@ -157,6 +159,7 @@ impl<'a> Keeper<'a> {
             fields: None,
             all_fields: vec![],
             is_behind: false,
+            refused: None,
         }
     }
 
@@ -267,8 +270,7 @@ impl<'a> Keeper<'a> {
     }
 
     fn ask_who_is_there(&self) -> Result<(), Trouble> {
-        let knows_other = |seat: &crate::desk::Seat| seat.halves.as_ref().is_some_and(|halves| halves.other.is_some());
-        if !self.shared.desk().seat(self.key).is_some_and(|seat| knows_other(seat)) {
+        if !self.has_heard_other() {
             self.ask_halves()?;
         }
         self.ask_builds()
@@ -340,19 +342,38 @@ impl<'a> Keeper<'a> {
         })
     }
 
-    fn wait_for_storage(&self) -> Result<(), Trouble> {
+    /// Right after its start it refuses as if it had no storage, and one that has none does so for good. So that only
+    /// counts after a while, which isn't waited for again when the work starts over.
+    fn wait_for_storage(&mut self) -> Result<(), Trouble> {
         loop {
-            let info = self.files.info()?;
-            if info.has_failed {
-                return Err(Trouble::Failed("its storage doesn't work, so it only has what's built in".into()));
-            }
-            if info.is_ready {
-                self.shared
-                    .change(|desk| desk.seat(self.key).map(|seat| seat.storage = Some((info.used_kb, info.total_kb))));
-                return Ok(());
+            match self.files.info() {
+                Ok(info) if info.has_failed => {
+                    return Err(Trouble::Failed("its storage doesn't work, so it only has what's built in".into()));
+                }
+                Ok(info) if info.is_ready => {
+                    let storage = Some((info.used_kb, info.total_kb));
+                    self.shared.change(|desk| desk.seat(self.key).map(|seat| seat.storage = storage));
+                    return Ok(());
+                }
+                Ok(_) => {}
+                Err(why @ files::Error::Refused(storage::Refused::NoStorage)) => {
+                    if self.refused.get_or_insert_with(Instant::now).elapsed() > self.shared.timing.storage {
+                        return Err(why.into());
+                    }
+                }
+                Err(why) => return Err(why.into()),
             }
             self.shared.pause(self.key, self.line, WHILE_STARTING.min(self.shared.timing.check))?;
+            // they meet about a second after the start. Until then the right half doesn't know which keyboard it's of
+            if !self.has_heard_other() {
+                self.ask_halves()?;
+            }
         }
+    }
+
+    fn has_heard_other(&self) -> bool {
+        let halves = |seat: &crate::desk::Seat| seat.halves.as_ref().is_some_and(|halves| halves.other.is_some());
+        self.shared.desk().seat(self.key).is_some_and(|seat| halves(seat))
     }
 
     /// Reads some files, or takes this computer's copies of the ones that it has already. A file can have a crc that it

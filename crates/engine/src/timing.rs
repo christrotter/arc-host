@@ -20,6 +20,9 @@ pub struct Timing {
     /// for a board to say that it has an app layer. Just after it's plugged in it can take longer
     pub push_answer: Duration,
     pub first_push_answer: Duration,
+    /// for a keyboard's storage after its start, before it counts as missing. The firmware refuses everything about files
+    /// until it has tested its chip, 5 to 7 s after it got power
+    pub storage: Duration,
     /// between two looks at whether the board still has what it should
     pub check: Duration,
     /// before something that failed is tried again, twice as long each time
@@ -62,6 +65,7 @@ impl Timing {
             file_pace: real.file_pace / by,
             push_answer: real.push_answer / for_answers,
             first_push_answer: real.first_push_answer / for_answers,
+            storage: real.storage / for_answers,
             check: real.check / by,
             retry: real.retry / by,
             retry_at_most: real.retry_at_most / by,
@@ -92,6 +96,7 @@ impl Default for Timing {
             file_pace: ms(2),
             push_answer: ms(250),
             first_push_answer: ms(1000),
+            storage: ms(10_000),
             check: ms(5000),
             retry: ms(1000),
             retry_at_most: ms(30_000),

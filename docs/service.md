@@ -20,7 +20,7 @@
 - **Each board that's plugged in has its own session,** with three threads: one reads, one tells it things, one keeps its files. They end when it's unplugged, and the service waits for them before it ends. A keyboard has a fourth, for the text that it prints ("Files on the computer" below); nothing else depends on that one.
 - **A keyboard is known by its left half's serial,** whichever half has the cable. The pedals are known by the serial they have on USB.
 - **"In use" is a flag on a session.** It's the keyboard that the user picked, if it's there; else the one that's in use already, the only one, or the last one. Any other is told that it isn't in use, and has no app layer. All that changes a keyboard takes its id, so one that isn't in use can be edited, saved to and played on as well.
-- **One order at the start:** who it is, its halves, its layers and keycodes, its storage, its files. Only then does it get an app layer.
+- **One order at the start:** who it is, its halves, its layers and keycodes, its storage, its files. Only then does it get an app layer. For the first 5 to 7 s the firmware refuses everything about files, as if it had no storage; that only counts as trouble after 10 s (`Timing::storage`).
 - **The service leaves the boards alone while the old host runs,** and looks for that every second. `arc-service --only SERIAL` uses one board anyway, for a bench board, but never the one that the old host uses.
 - **The keyboard is told that the computer is there only while the service works.** A thread that hasn't shown a sign of life for 10 s stops that.
 - **At most 500 file requests a second,** one at a time. The keyboard still scans over 2,300 times a second then.

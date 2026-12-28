@@ -290,6 +290,53 @@ impl<T: Usb> Usb for Mute<T> {
     }
 }
 
+/// Right after its start a keyboard refuses everything about its files, which isn't trouble.
+#[test]
+fn a_keyboard_that_is_still_starting_has_no_trouble() {
+    let (bench, keyboard) = bench();
+    let machine = Machine::new(&bench);
+    for _ in 0..3 {
+        machine.plug(&bench, keyboard);
+        bench.unplug(keyboard, Power::Goes);
+        machine.wait_until_gone();
+    }
+    let logged = machine.logged();
+    assert!(!logged.iter().any(|text| text.contains("storage")), "{logged:?}");
+}
+
+/// With the cable in the right half its id is only known once the halves have met, which is after its first answers. Until
+/// then nothing is kept for it: that would be under another name.
+#[test]
+fn a_keyboard_is_known_before_its_setup_is_read() {
+    let (bench, keyboard) = bench();
+    bench.keyboard(keyboard, |keyboard| {
+        keyboard.swap_cable();
+        keyboard.meets_after = 1;
+    });
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let folder = machine.folder.join("backups");
+    let names = || -> Vec<_> {
+        let all = std::fs::read_dir(&folder).into_iter().flatten();
+        all.map(|name| name.unwrap().file_name().into_string().unwrap()).collect()
+    };
+    wait_until("it has a backup", || !names().is_empty());
+    assert_eq!(names(), [id]);
+}
+
+/// But one whose storage doesn't work says so.
+#[test]
+fn a_keyboard_without_storage_says_so() {
+    let (bench, keyboard) = bench();
+    bench.keyboard(keyboard, |keyboard| keyboard.has_no_storage = true);
+    let machine = Machine::new(&bench);
+    bench.plug(keyboard, machine.number);
+    let why = "its storage isn't there";
+    let has_trouble = || machine.engine.boards().iter().any(|board| board.stage == Stage::Trouble(why.into()));
+    wait_until("it says so", has_trouble);
+    assert_eq!(machine.logged().iter().filter(|text| *text == why).count(), 1);
+}
+
 /// Nothing but the log needs it.
 #[test]
 fn a_keyboard_works_without_the_text_that_it_prints() {

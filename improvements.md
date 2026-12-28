@@ -24,6 +24,7 @@ Added with `/idea`, not sorted yet.
 
 | Type | Entry | Source | Added |
 |---|---|---|---|
+| improvement | there should be a way to customize keyboard shortcuts for the arc host app itself, in the settings area. | the user, `/idea` | 2026-12-27 |
 
 ## Ideas
 

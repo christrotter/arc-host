@@ -25,6 +25,7 @@ Added with `/idea`, not sorted yet.
 | Type | Entry | Source | Added |
 |---|---|---|---|
 | improvement | there should be a way to customize keyboard shortcuts for the arc host app itself, in the settings area. | the user, `/idea` | 2026-12-27 |
+| idea | include the operations manual for the keyboard into the app. e.g. have a tab 'operations' or something, and one operation runbook could be 'clean trackball' and then it walks you through the process. 'clean keycaps', 'remove top shell', etc | the user, `/idea` | 2026-12-27 |
 
 ## Ideas
 

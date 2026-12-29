@@ -48,6 +48,28 @@ fn the_strip_shows_what_the_keyboard_does() {
     assert_eq!(machine.status()["wled"], json!({"address": address, "state": "fine", "why": null}));
 }
 
+/// Only the mouse layer that's locked on shows, not the one that comes and goes as a ball moves.
+#[test]
+fn moving_the_mouse_shows_nothing() {
+    let (bench, keyboard, wled) = bench_with_wled();
+    let machine = Machine::new(&bench);
+    machine.plug(&bench, keyboard);
+    let lit = |wled: &Wled| {
+        let state = wled.state();
+        let mut segments = state.posts.iter().filter_map(|post| post["seg"].as_array()).flatten();
+        segments.any(|segment| segment["id"] == 2 && segment["on"] == true)
+    };
+    say(&bench, keyboard, &[Signal::Mouse(Mouse::On), look([10, 20, 30])]);
+    wait_until("the layer's colour", || colour(&wled, 1) == json!([10, 20, 30]));
+    say(&bench, keyboard, &[Signal::Mouse(Mouse::Off(300)), Signal::DragScroll(true)]);
+    wait_until("drag scroll", || wled.segment(5)["on"] == true);
+    assert!(!lit(&wled));
+    say(&bench, keyboard, &[Signal::Mouse(Mouse::Toggled)]);
+    wait_until("it's locked on", || wled.segment(2)["on"] == true);
+    say(&bench, keyboard, &[Signal::Mouse(Mouse::On)]);
+    wait_until("it's only moving again", || wled.segment(2)["on"] == false);
+}
+
 #[test]
 fn it_sleeps_with_the_keyboard() {
     let (bench, keyboard, wled) = bench_with_wled();
@@ -159,7 +181,7 @@ fn a_strip_that_started_again_is_told_everything() {
     let (bench, keyboard, wled) = bench_with_wled();
     let machine = Machine::new(&bench);
     machine.plug(&bench, keyboard);
-    say(&bench, keyboard, &[look([10, 20, 30]), Signal::Mouse(Mouse::On)]);
+    say(&bench, keyboard, &[look([10, 20, 30]), Signal::Mouse(Mouse::Toggled)]);
     let shows_it = || colour(&wled, 1) == json!([10, 20, 30]) && wled.segment(2)["on"] == true;
     wait_until("it shows the layer and the mouse", shows_it);
     // it has to have been seen before

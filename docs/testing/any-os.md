@@ -209,6 +209,7 @@ Only with a WLED strip.
 - [ ] **A46. Its address.** On the Devices page, click "WLED". Type a wrong address and click "Test": it says why it doesn't work. Type the right one and click "Test": it says what it found. Save, and it says "It answers" at the top. "Open" shows the strip's own page in your browser.
 
 - [ ] **A30. It follows the keyboard.** Switch layers: the strip changes with the keyboard. When the keyboard goes to sleep and wakes up, so does the strip.
+- [ ] **A112. It shows the mouse layer only when it's locked on.** Move a trackball, then stop: the mouse's part of the strip stays dark. Press the key that keeps the mouse layer on (`AM_Toggle`): that part pulses slowly in red-purple. Press it again: it goes dark.
 - [ ] **A85. The strip falls asleep slowly.** Only with keyboard firmware 6.4 or newer and WLED 16 or newer. Put the keyboard to sleep as in A83. Over about 10 seconds the strip's lights change one by one to slow twinkles. Wait until they all have, and press a key: what the strip showed before fades in over about 2 seconds.
 - [ ] **A31. It comes back.** Unplug the strip's power for a minute and plug it in. Within a few seconds of starting, it shows the layer again.
 

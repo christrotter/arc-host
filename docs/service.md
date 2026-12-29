@@ -239,6 +239,7 @@ The user checked the rest on theirs (2026-12-25): the pedals and WLED follow the
 | A save | to the computer's files, then synced and merged | to the keyboard, change by change |
 | Chrome | its own layer first, the site's 160 ms later | the site's layer first |
 | WLED | three requests a second, and a change that failed was lost | one a second, and it's tried again |
+| The mouse layer on WLED | lit while a ball moves, pulsing while it's locked on | only while it's locked on (the user, 2026-12-29) |
 | A strip that another computer left asleep | stays asleep | shows the preset that WLED itself starts with |
 | The keyboard says that it sleeps or wakes, and the packet gets lost | the strip stays as it was | the keyboard's next word on it, within 2 s, puts it right |
 | Settings, picks and backups from before | | not brought over: what counts is on the keyboard, and picking one is one click |

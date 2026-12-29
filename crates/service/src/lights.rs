@@ -111,7 +111,8 @@ pub struct Lights {
     /// how long waking takes, in tenths of a second
     wake_fade: u16,
     layer: Part<LayerLook>,
-    mouse: Part<Mouse>,
+    /// whether the mouse layer is locked on. That it's on because a ball moves isn't shown
+    mouse_lock: Part<bool>,
     drag_scroll: Part<bool>,
     meeting: Keys,
     /// on the meeting keys' segments, while the keyboard is being flashed
@@ -185,19 +186,11 @@ fn layer_body(look: &LayerLook) -> Value {
     json!({"tt": 0, "seg": [{"id": LAYER, "col": colours, "fx": effect, "sx": speed, "ix": 128, "pal": 0}]})
 }
 
-/// It pulses while it's on until it's turned off. The colours are wled-pipeline's.
-fn mouse_body(mouse: &Mouse) -> Value {
-    match mouse {
-        Mouse::On => json!({"tt": 0, "seg": [{"id": MOUSE, "on": true, "fx": SOLID}]}),
-        Mouse::Toggled => json!({"tt": 0, "seg": [{"id": MOUSE, "on": true, "fx": FADE, "sx": 128}]}),
-        Mouse::Off(ms) => json!({"tt": (ms + 50) / 100, "seg": [{"id": MOUSE, "on": false}]}),
-    }
-}
-
-fn drag_scroll_body(is_on: &bool) -> Value {
+/// The mouse's segment and drag scroll's pulse while they're on. The colours are wled-pipeline's.
+fn pulse_body(id: u8, is_on: bool) -> Value {
     match is_on {
-        true => json!({"tt": 0, "seg": [{"id": DRAG_SCROLL, "on": true, "fx": FADE, "sx": 128}]}),
-        false => json!({"tt": 0, "seg": [{"id": DRAG_SCROLL, "on": false}]}),
+        true => json!({"tt": 0, "seg": [{"id": id, "on": true, "fx": FADE, "sx": 128}]}),
+        false => json!({"tt": 0, "seg": [{"id": id, "on": false}]}),
     }
 }
 
@@ -295,7 +288,7 @@ impl Lights {
             sleep: Part::default(),
             wake_fade: SLEEP_FADE,
             layer: Part::default(),
-            mouse: Part::default(),
+            mouse_lock: Part::default(),
             drag_scroll: Part::default(),
             meeting: IDLE,
             stripes: Part::default(),
@@ -350,7 +343,7 @@ impl Lights {
                 self.leave();
                 // the next keyboard says what it shows itself
                 (self.sleep, self.layer) = (Part::default(), Part::default());
-                (self.mouse, self.drag_scroll) = (Part::default(), Part::default());
+                (self.mouse_lock, self.drag_scroll) = (Part::default(), Part::default());
                 (self.at, self.uptime) = (at, None);
                 (self.failing, self.slow, self.started) = (None, None, None);
                 self.told = Health::Unknown;
@@ -358,7 +351,7 @@ impl Lights {
                 self.steps = self.show_meeting_now();
             }
             Tell::Said(Signal::Layer(look)) => self.layer.set(look),
-            Tell::Said(Signal::Mouse(mouse)) => self.mouse.set(mouse),
+            Tell::Said(Signal::Mouse(mouse)) => self.mouse_lock.set(mouse == Mouse::Toggled),
             Tell::Said(Signal::DragScroll(is_on)) => self.drag_scroll.set(is_on),
             Tell::Said(Signal::Asleep(sleep)) => self.sleep.set(Some(sleep)),
             Tell::Said(Signal::Awake { .. }) => self.sleep.set(None),
@@ -405,7 +398,7 @@ impl Lights {
     fn tell_again(&mut self) {
         self.sleep.is_due = self.is_asleep;
         self.layer.again();
-        self.mouse.again();
+        self.mouse_lock.again();
         self.drag_scroll.again();
         self.stripes.is_due = self.has_stripes();
         self.steps = self.show_meeting_now();
@@ -430,8 +423,8 @@ impl Lights {
         // asleep, the sparkle has all of the strip
         if !self.is_asleep {
             self.layer.send(&at, layer_body)?;
-            self.mouse.send(&at, mouse_body)?;
-            self.drag_scroll.send(&at, drag_scroll_body)?;
+            self.mouse_lock.send(&at, |is_on| pulse_body(MOUSE, *is_on))?;
+            self.drag_scroll.send(&at, |is_on| pulse_body(DRAG_SCROLL, *is_on))?;
             if self.has_stripes() {
                 // the meeting shows once they're gone
                 self.steps.clear();
@@ -656,15 +649,12 @@ mod tests {
             assert_eq!(of(effect, 1000, stagger, None)["fx"], number, "{effect:?}");
         }
 
-        assert_eq!(mouse_body(&Mouse::On), json!({"tt": 0, "seg": [{"id": 2, "on": true, "fx": 0}]}));
-        let pulse = |id| json!({"tt": 0, "seg": [{"id": id, "on": true, "fx": 12, "sx": 128}]});
-        assert_eq!(mouse_body(&Mouse::Toggled), pulse(2));
-        assert_eq!(mouse_body(&Mouse::Off(650)), json!({"tt": 7, "seg": [{"id": 2, "on": false}]}));
+        let pulse = json!({"tt": 0, "seg": [{"id": 2, "on": true, "fx": 12, "sx": 128}]});
+        assert_eq!(pulse_body(MOUSE, true), pulse);
         let stripes = json!({"id": 4, "on": true, "bri": 255, "fx": 37, "sx": 225, "ix": 48, "pal": 0,
             "col": [[255, 170, 0], [0, 0, 0]]});
         assert_eq!((&stripes_body()["tt"], &stripes_body()["seg"][0]), (&json!(5), &stripes));
-        assert_eq!(drag_scroll_body(&true), pulse(5));
-        assert_eq!(drag_scroll_body(&false), json!({"tt": 0, "seg": [{"id": 5, "on": false}]}));
+        assert_eq!(pulse_body(DRAG_SCROLL, false), json!({"tt": 0, "seg": [{"id": 5, "on": false}]}));
 
         let palette = Palette { is_rainbow: false, colours: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] };
         let asleep = sleep_body(&palette);

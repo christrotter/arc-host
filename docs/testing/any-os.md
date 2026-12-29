@@ -64,6 +64,7 @@ Save after each one with "Save to the keyboard". It's done when the bottom left 
 - [ ] **A14. A haptic.** Click a key, click "Pick one" under "Haptic" and move slowly over the list. You feel each one in that half. Pick one and save: the key plays it.
 - [ ] **A15. A trackball.** Click a trackball, move "Speed" far to one side and save. The pointer is clearly faster or slower.
 - [ ] **A16. An animation.** Give a key a colour and an animation, and save. The led moves on the keyboard as it does in the window.
+- [ ] **A113. The mouse layer's colour.** Only with keyboard firmware 6.11 or newer. Show the mouse layer, click "The layer’s settings", pick another "Colour" and save. Move a trackball that moves the pointer: the mouse light, one of the four rows of indicator lights, comes on in that colour on both halves, and fades out after you stop.
 - [ ] **A17. A pedal.** Click a pedal, give it another key and save. The pedal does that.
 - [ ] **A18. Reset.** On a part that you changed, click "Reset" and save. It's as it was made, in the window and on the keyboard.
 - [ ] **A19. Undo.** Make three changes without saving. "Undo" three times takes them back one by one, and "Redo" brings them back. "Discard" takes them all back.

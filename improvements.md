@@ -152,6 +152,8 @@ Rows from before 2026-12-26 were written in the firmware's list. In them, a file
 | the rest of the build checks under `DIAG` (the self-test and the input test are built, 5.44.0 and 5.46.0, now under Display and UI): an output check (leds, screens, piezo, haptic, answered with a key each), and the self-test and input test in a menu-bar app tab (needs `_IDENT` page 2). Design in [`input-test.md`](https://github.com/christrotter/qmk_firmware/blob/arcboard-series/keyboards/handwired/arcboard_mk22/input-test.md), phases 3 and 4 | the user | 2026-12-23 |
 | a proper welcome page for the first run, in place of today's, which is blocks from Settings under another title. The permissions are asked for there, so that nothing looks like it works and then fails without a word (arc-host) | the user, UI review | 2026-12-27 |
 | the menu bar icon done again from scratch, still with three states: fine, no keyboard, trouble (arc-host) | the user, UI review | 2026-12-27 |
+| **the editor for a key, an encoder, a trackball or a layer, done again:** a wide view that fills the window, with a picture of the part that's being edited and its settings laid out for that kind of part, in place of one tall box for all. The user's direction: the keyboard as a light 3D model whose camera zooms in on the part. They'll make sketches, and can give photos and STL or STEP files (arc-host) | the user, UI review (K9, K11, K12, K15, K17-K20, K24, K26) | 2026-12-28 |
+| the marks on the keys of the picture, designed again and explained: the orange corner (not the default), stripes (from the layer below), the dot (not saved) and the squiggle (its own haptic) (arc-host) | the user, UI review (K4) | 2026-12-28 |
 
 ### Tools and docs
 

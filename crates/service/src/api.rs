@@ -15,6 +15,7 @@ use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
 use wire::ident::Product;
+use wire::signals::Demo;
 
 use crate::computer::May;
 use crate::worker::lock;
@@ -150,7 +151,13 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
         "play" => parts.play(board()?, request).map_err(error),
         "demo" => {
             let is_on = request["on"].as_bool().ok_or_else(|| error("it doesn't say whether it's on"))?;
-            engine.demo(board()?, is_on).map(|()| Value::Null).map_err(error)
+            let demo = match request["which"].as_str() {
+                _ if !is_on => None,
+                None | Some("animations") => Some(Demo::Animations),
+                Some("wave") => Some(Demo::Wave),
+                Some(_) => return Err(error("there's no such demo")),
+            };
+            engine.demo(board()?, demo).map(|()| Value::Null).map_err(error)
         }
         "wled" => {
             let tested = lights::test(text(request, "address")?).map_err(error)?;

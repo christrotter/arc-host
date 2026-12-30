@@ -74,6 +74,7 @@ pub fn board(status: &Status) -> Value {
         "serial": status.serial,
         "version": version.map(self::version),
         "facts": facts,
+        "demos": view::demos(status.product, status.ident.as_ref(), status.is_active),
         "isActive": status.is_active,
         "stage": stage,
         "trouble": trouble,

@@ -244,8 +244,9 @@ fn the_keyboards_own_settings() {
     assert!(wear.starts_with("Right ball\n") && wear.contains("Slowing down    0 days    Nothing yet"), "{wear}");
 
     assert_eq!(machine.arc(&["demo", board]).out, "done\n");
-    wait_until("it shows off", || machine.bench.keyboard(machine.keyboard, |keyboard| keyboard.is_demo()));
+    wait_until("it shows off", || machine.bench.keyboard(machine.keyboard, |keyboard| keyboard.demo() == 1));
     assert_eq!(machine.arc(&["demo", board, "off"]).out, "done\n");
+    assert!(machine.arc(&["demo", board, "wave"]).err.contains("only from 6.12 on"));
     assert!(machine.arc(&["wled", "my strip"]).err.starts_with("WLED's address is one like"));
     // nothing's there
     assert!(machine.arc(&["wled", "127.0.0.1:9"]).out.starts_with("trouble: "));

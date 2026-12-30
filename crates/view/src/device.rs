@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use wire::files::{Change, place_json, upgrade};
 use wire::firmware::{Build, Halves};
 use wire::ident::{Feature, Ident, Product};
+use wire::signals::Demo;
 
 use crate::editor::View;
 use crate::words;
@@ -54,6 +55,56 @@ pub struct Clash {
 /// 1.10.0 is later than 1.9.0.
 fn order(version: &str) -> Vec<u32> {
     version.split('.').map(|number| number.parse().unwrap_or_default()).collect()
+}
+
+/// What a keyboard can show off.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Demos {
+    pub words: String,
+    pub all: Vec<OneDemo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct OneDemo {
+    /// what the API calls it
+    pub which: &'static str,
+    pub title: &'static str,
+    pub words: String,
+    #[serde(rename = "canStart")]
+    pub can_start: bool,
+}
+
+/// `None` for one that has no demo. The pedals and WLED only go along with the keyboard in use.
+pub fn demos(product: Product, ident: Option<&Ident>, is_active: bool) -> Option<Demos> {
+    let version = ident?.feature(Feature::Demo);
+    if product != Product::Keyboard || version == 0 {
+        return None;
+    }
+    let one = |demo: Demo, which, title, words: &str| {
+        let can_start = version >= demo.since();
+        let more = match (can_start, version) {
+            (false, _) => ". It needs firmware 6.12 on both halves",
+            // it would end at once
+            (true, 1) => ". If the keyboard is asleep, press a key on it first",
+            _ => "",
+        };
+        OneDemo { which, title, words: format!("{words}{more}"), can_start }
+    };
+    let words = if is_active {
+        "On the keyboard, the pedals and WLED, until a key is pressed"
+    } else {
+        "Only on this keyboard, as another one is in use, until a key is pressed on it"
+    };
+    let all = vec![
+        one(Demo::Animations, "animations", "Animations", "All of its animations, one after another"),
+        one(
+            Demo::Wave,
+            "wave",
+            "Rainbow wave",
+            "From left to right over every led of both halves, to see that they all work",
+        ),
+    ];
+    Some(Demos { words: words.into(), all })
 }
 
 impl View<'_> {

@@ -3,6 +3,7 @@
 use std::fs;
 
 use sim::Power;
+use wire::signals::Sleep;
 
 use crate::page::{fields, look, sample};
 use crate::*;
@@ -183,10 +184,43 @@ fn a_later_template() {
 }
 
 #[test]
+fn one_that_is_not_in_use_shows_off_alone() {
+    let bench = Bench::default();
+    let [used, spare] = [1, 2].map(|number| {
+        let mut keyboard = made_up::newest_keyboard(number, Times::faster(FAST));
+        keyboard.firmware.version = [6, 12, 0];
+        keyboard.other_version = Some(keyboard.firmware.version);
+        bench.add_keyboard(keyboard)
+    });
+    let machine = Machine::new(&bench);
+    let used_id = machine.plug(&bench, used);
+    let id = machine.plug(&bench, spare);
+    assert_eq!([&used_id, &id].map(|id| machine.board(id)["isActive"] == true), [true, false]);
+    let words = |id: &str| machine.board(id)["demos"]["words"].as_str().unwrap().to_string();
+    assert!(words(&used_id).contains("WLED") && words(&id).starts_with("Only on this keyboard"));
+    // nobody types on it, so it's asleep
+    let said = bench.keyboard(spare, |keyboard| keyboard.sleep(Some(Sleep::default())));
+    bench.say(spare, said);
+    for (which, number) in [("wave", 2), ("animations", 1)] {
+        machine.ok(json!({"do": "demo", "board": id, "on": true, "which": which}));
+        wait_until("it does", || bench.keyboard(spare, |keyboard| keyboard.demo()) == number);
+        wait_until("it says so", || machine.board(&id)["isDemo"] == true);
+    }
+    assert_eq!(bench.keyboard(used, |keyboard| keyboard.demo()), 0);
+    assert_eq!(machine.board(&used_id)["isDemo"], false);
+    machine.ok(json!({"do": "demo", "board": id, "on": false}));
+    wait_until("it's over", || machine.board(&id)["isDemo"] == false);
+    let wrong = machine.ask(json!({"do": "demo", "board": id, "on": true, "which": "disco"}));
+    assert_eq!(wrong["error"], "there's no such demo");
+}
+
+#[test]
 fn it_shows_off_and_says_what_it_is() {
     let (bench, keyboard) = bench();
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
+    let demos = machine.board(&id)["demos"]["all"].take();
+    assert_eq!([&demos[0], &demos[1]].map(|demo| demo["canStart"] == true), [true, false], "5.48 has only the first");
     assert_eq!(machine.board(&id)["isDemo"], false);
     let shows_off = |is_on: bool| wait_until("it says so", || machine.board(&id)["isDemo"] == is_on);
     machine.ok(json!({"do": "demo", "board": id, "on": true}));

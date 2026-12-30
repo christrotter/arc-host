@@ -35,6 +35,8 @@ export interface Board {
   trackballsDue: string[] | null;
   /** whether its demo runs */
   isDemo: boolean;
+  /** what it can show off, or null if it can't */
+  demos: { words: string; all: { which: string; title: string; words: string; canStart: boolean }[] } | null;
   /** what there is to know about it */
   facts: { title: string; words: string; isWrong: boolean }[];
 }

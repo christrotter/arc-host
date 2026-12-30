@@ -17,9 +17,9 @@ use model::{Front, HapticEffect, HapticMotor, Pedals};
 use wire::console::{Lines, Printed};
 use wire::files::{Change, apply};
 use wire::firmware::is_flashing_other;
-use wire::ident::Product;
+use wire::ident::{Feature, Ident, Product};
 use wire::packet::Packet;
-use wire::signals::{Half, Meeting, Signal, Volume, demo, haptic, haptic_as, passes_to};
+use wire::signals::{self, Demo, Half, Meeting, Signal, Volume, haptic, haptic_as, passes_to};
 
 use crate::Timing;
 use crate::desk::{Desk, Event, Host, Level, Limits, Seat, Shared, Stage, Status, Tag};
@@ -518,9 +518,15 @@ impl Engine {
     }
 
     /// Lets a keyboard show off, or ends that. Any key ends it too.
-    pub fn demo(&self, board: &str, is_on: bool) -> Result<(), String> {
-        let line = self.shared.desk().keyboard(board).map(|seat| seat.line.clone());
-        line.ok_or("it isn't plugged in")?.pass_on(&demo(is_on));
+    pub fn demo(&self, board: &str, demo: Option<Demo>) -> Result<(), String> {
+        let version = |ident: &Ident| ident.feature(Feature::Demo);
+        let seat = self.shared.desk().keyboard(board).map(|seat| (seat.line.clone(), seat.ident.as_ref().map(version)));
+        let (line, version) = seat.ok_or("it isn't plugged in")?;
+        // older firmware would start its first one instead
+        if demo.is_some_and(|demo| version.is_some_and(|version| version < demo.since())) {
+            return Err("its firmware doesn't have that demo, only from 6.12 on".into());
+        }
+        line.pass_on(&signals::demo(demo));
         Ok(())
     }
 }

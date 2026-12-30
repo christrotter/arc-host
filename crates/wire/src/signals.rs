@@ -304,9 +304,27 @@ pub fn haptic_as(motor: &HapticMotor, effect: u8) -> Packet {
     from_host(HAPTIC, 2, &[[effect, Half::Both as u8].as_slice(), &motor_bytes(motor)].concat())
 }
 
-/// Starts the keyboard's demo, which shows every one of its animations in turn, or ends it. So does any key.
-pub fn demo(is_on: bool) -> Packet {
-    from_host(DEMO, u8::from(is_on), &[])
+/// What a keyboard can show off, by its number in the packet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Demo {
+    /// every one of its animations in turn
+    Animations = 1,
+    /// a rainbow from left to right over every led of both halves, to test them
+    Wave,
+}
+
+impl Demo {
+    /// The version of [`crate::ident::Feature::Demo`] that has it. From 2 on, firmware 6.12, starting one also wakes
+    /// the keyboard, and before that nothing happens while it sleeps.
+    pub fn since(self) -> u8 {
+        self as u8
+    }
+}
+
+/// Starts one of the keyboard's demos, or ends the one that runs. So does any key.
+pub fn demo(demo: Option<Demo>) -> Packet {
+    from_host(DEMO, demo.map_or(0, |demo| demo as u8), &[])
 }
 
 fn read_palette(bytes: &[u8]) -> Palette {
@@ -588,6 +606,9 @@ mod tests {
         assert_eq!(volume(Some(loud)), packet(&[0xBA, 0xCE, 0x19, 1, 128, 0]));
         assert_eq!(volume(Some(Volume { is_muted: true, ..loud })), packet(&[0xBA, 0xCE, 0x19, 1, 128, 1]));
         assert_eq!(volume(None), packet(&[0xBA, 0xCE, 0x19]));
+        assert_eq!(demo(None), packet(&[0xBA, 0xCE, 0x16]));
+        assert_eq!(demo(Some(Demo::Animations)), packet(&[0xBA, 0xCE, 0x16, 1]));
+        assert_eq!(demo(Some(Demo::Wave)), packet(&[0xBA, 0xCE, 0x16, 2]));
         assert_eq!(haptic(27, Half::Both), packet(&[0xBA, 0xCE, 0x17, 1, 27, 2]));
 
         let rolled = packet(&[0xF0, 0x22, 0x1A, 1, 1, 0x26, 7, 5, 0, 1, 0, 2, 0, 3, 0xFF, 0xFF, 0, 0, 0x80, 0]);

@@ -241,12 +241,29 @@ function Kept({ title, words, isOn, onPick }: { title: string; words: string; is
 
 function Demo({ board }: { board: Board }) {
   const { store, shell } = useHere();
-  const turn = () => shell.ask({ do: 'demo', board: board.id, on: !board.isDemo }).catch((why: Error) => store.tell(why.message));
+  const turn = (how: { on: boolean; which?: string }) =>
+    void shell.ask({ do: 'demo', board: board.id, ...how }).catch((why: Error) => store.tell(why.message));
+  if (!board.demos) return null;
   return (
     <Block
-      title="Demo" words="Its leds, the pedals and WLED go through all the animations, until a key is pressed"
-      more={<Button isSmall disabled={board.stage !== 'ready'} onClick={turn}>{board.isDemo ? 'Stop it' : 'Start it'}</Button>}
-    />
+      title="Demo" words={board.demos.words}
+      more={board.isDemo && <Button isSmall onClick={() => turn({ on: false })}>Stop it</Button>}
+    >
+      <ul className="rows">
+        {board.demos.all.map(({ which, title, words, canStart }) => (
+          <li key={which}>
+            <span className="what">{title}</span>
+            <span className="note">{words}</span>
+            <Button
+              isSmall disabled={!canStart || board.stage !== 'ready'} aria-label={`Start it: ${title}`}
+              onClick={() => turn({ on: true, which })}
+            >
+              Start it
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Block>
   );
 }
 

@@ -28,7 +28,7 @@ const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
   pick BOARD | none                   the keyboard to use when there are more
   backups BOARD                       the setups that this computer has kept
   restore BOARD TIME | FOLDER         put one of them back, or the files in a folder
-  demo BOARD [off]                    the keyboard shows off, until a key is pressed
+  demo BOARD [wave | off]             the keyboard shows off, until a key is pressed. wave is a rainbow over every led
   trackball BOARD                     when its trackballs were cleaned, and what's recorded of them
   wear BOARD                          how much worse the trackballs roll than when they were clean
   wled ADDRESS                        how the WLED there is
@@ -201,6 +201,7 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
             (restore(), show::saved)
         }
         ["demo", board] => (of(board, json!({"do": "demo", "on": true})), show::done),
+        ["demo", board, "wave"] => (of(board, json!({"do": "demo", "on": true, "which": "wave"})), show::done),
         ["demo", board, "off"] => (of(board, json!({"do": "demo", "on": false})), show::done),
         ["trackball", board] => (of(board, json!({"do": "trackball"})), show::trackball),
         ["wear", board] => (of(board, json!({"do": "wear"})), show::wear),

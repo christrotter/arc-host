@@ -172,7 +172,8 @@ struct Running {
     copy: OtherHalf,
     /// its settings as they were when it started
     uses: Settings,
-    is_demo: bool,
+    /// the demo that runs, by its number in the packet
+    demo: u8,
     /// it has been asked to start again, and does it then
     restarts: Option<Instant>,
     /// the same for its bootloader
@@ -202,6 +203,8 @@ const VOLUME: [u8; 3] = [6, 7, 0];
 const VOLUME_REST: [u8; 3] = [6, 8, 0];
 /// from this one on it can send how its trackballs move
 const MOTION: [u8; 3] = [6, 6, 0];
+/// from this one on it has a second demo, and starting one wakes it
+const DEMO_WAVE: [u8; 3] = [6, 12, 0];
 
 /// The copy to the other half.
 struct OtherHalf {
@@ -377,8 +380,9 @@ impl Keyboard {
         self.running().meeting
     }
 
-    pub fn is_demo(&self) -> bool {
-        self.running().is_demo
+    /// The number of the demo that runs, or 0.
+    pub fn demo(&self) -> u8 {
+        self.running().demo
     }
 
     /// One of its settings, by the firmware's name, as it goes by it now.
@@ -465,7 +469,7 @@ impl Keyboard {
             volume: None,
             copy: OtherHalf { state: Copy::Unknown, due: None, until: None, has: None },
             uses: self.halves[self.cable].memory,
-            is_demo: false,
+            demo: 0,
             restarts: None,
             starts_bootloader: None,
             printed: VecDeque::new(),
@@ -526,7 +530,7 @@ impl Keyboard {
     pub fn hold_a_key(&mut self, is_down: bool) -> Vec<Packet> {
         let running = self.on.as_mut().expect("it has power");
         running.is_key_down = is_down;
-        if is_down && mem::take(&mut running.is_demo) { vec![self.layer_state()] } else { vec![] }
+        if is_down && mem::take(&mut running.demo) > 0 { vec![self.layer_state()] } else { vec![] }
     }
 
     /// Turns a layer on or off, as a layer key does, and gives what the keyboard says then.
@@ -542,7 +546,7 @@ impl Keyboard {
     /// Goes to sleep in this way, or wakes, and gives what it says then.
     pub fn sleep(&mut self, sleep: Option<Sleep>) -> Vec<Packet> {
         let running = self.on.as_mut().expect("it has power");
-        (running.asleep, running.is_demo) = (sleep, false);
+        (running.asleep, running.demo) = (sleep, 0);
         match sleep {
             Some(sleep) => vec![Signal::Asleep(sleep).packet(), self.layer_state()],
             None => vec![Signal::Awake { is_demo: false }.packet(), self.layer_look(), self.layer_state()],
@@ -553,7 +557,7 @@ impl Keyboard {
         let trackball = self.firmware.board.layer(model::TRACKBALL_LAYER);
         let on = self.running().layers.iter().filter(|layer| Some(**layer) != trackball);
         let state = on.fold(0u32, |state, layer| state | 1 << layer);
-        let flags = 1 | u8::from(self.running().is_demo) << 1;
+        let flags = 1 | u8::from(self.running().demo > 0) << 1;
         let mut rest = [&state.to_be_bytes()[..], &[0, flags, 0, 0, 0, 0]].concat();
         if let Some(sleep) = self.running().asleep {
             rest[5] |= 4;
@@ -729,8 +733,18 @@ impl Keyboard {
             }
             0x19 if self.firmware.version >= VOLUME => running.volume = read_volume(packet).map(|volume| (volume, now)),
             0x16 => {
-                running.is_demo = packet[3] == 1;
-                return vec![self.layer_state()];
+                let wakes = self.firmware.version >= DEMO_WAVE;
+                let mut said = vec![];
+                if running.asleep.is_some() && packet[3] > 0 {
+                    if !wakes {
+                        // it ends at once
+                        return vec![self.layer_state()];
+                    }
+                    said = self.sleep(None);
+                }
+                self.on.as_mut().expect("it has power").demo = if wakes { packet[3] } else { packet[3].min(1) };
+                said.push(self.layer_state());
+                return said;
             }
             0x09 => running.clock = Some(*packet),
             0x0E => {
@@ -751,6 +765,7 @@ impl Keyboard {
                 }
                 features[16] += u8::from(self.firmware.version >= MOTION);
                 features[7] += u8::from(self.sends_itself);
+                features[17] += u8::from(self.firmware.version >= DEMO_WAVE);
                 put(6, &[1]);
                 put(7, &self.firmware.version);
                 put(10, &[1 | u8::from(self.cable == 0) << 1, FEATURES.len() as u8]);

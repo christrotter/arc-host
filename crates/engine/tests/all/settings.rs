@@ -5,6 +5,7 @@ use model::{HapticEffect, HapticMotor, HoldMode, KeyboardSettings, MotorKind};
 use serde_json::json;
 use sim::{Fate, Power};
 use wire::packet::Kind;
+use wire::signals::Demo;
 
 use crate::*;
 
@@ -354,11 +355,12 @@ fn it_shows_off() {
     let (bench, keyboard) = bench();
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
-    for is_on in [true, false] {
-        machine.engine.demo(&id, is_on).unwrap();
-        wait_until("it does", || bench.keyboard(keyboard, |keyboard| keyboard.is_demo()) == is_on);
+    for (demo, number) in [(Some(Demo::Animations), 1), (None, 0)] {
+        machine.engine.demo(&id, demo).unwrap();
+        wait_until("it does", || bench.keyboard(keyboard, |keyboard| keyboard.demo()) == number);
     }
-    assert!(machine.engine.demo("nobody", true).is_err());
+    assert!(machine.engine.demo(&id, Some(Demo::Wave)).is_err(), "its firmware is too old");
+    assert!(machine.engine.demo("nobody", Some(Demo::Animations)).is_err());
 }
 
 /// Its firmware comes with a template, and the next one with a later version of it. This computer has seen both.

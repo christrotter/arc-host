@@ -11,7 +11,7 @@ mod stack;
 mod words;
 
 pub use about::{About, Code, Family, Group, Preset, Swatch, Typed, about, recorded, typed};
-pub use device::{Clash, Fact, Made, Said, Upgrade, facts};
+pub use device::{Clash, Demos, Fact, Made, OneDemo, Said, Upgrade, demos, facts};
 pub use editor::{Choice, Editor, Field, Input, Open, Removal, Row, Section, Tab, Use, Way};
 pub use keycodes::{Keycodes, Named, New};
 pub use look::{Look, Now, Page, look, read_page};

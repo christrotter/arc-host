@@ -1,10 +1,11 @@
 // A board with a layer on it. It draws the shapes that `geometry.ts` makes and what the core says that they show.
 
 import {
-  type KeyboardEvent, type PointerEvent, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
+  type KeyboardEvent, type PointerEvent, memo, useEffect, useId, useMemo, useRef, useState,
 } from 'react';
 
 import { names } from '../controls.tsx';
+import { Icon, type Mark, marksAt } from '../model/Marks.tsx';
 import { inkOnHex } from '../theme/wear.ts';
 import type { Ball, Led, Look, Open, Part } from '../types.ts';
 import { inOrder, isWay, nearest } from './focus.ts';
@@ -20,14 +21,12 @@ interface Props {
   open: Open | null;
   /** the leds of an encoder that are on show: while it's still, turned ⟲ or turned ⟳ */
   turn: number;
-  /** what the board has around it: another one, and it may be somewhere else */
-  room: object;
+  /** all the marks, and not only for what's wrong or not saved */
+  hasAll: boolean;
   onOpen(open: Open): void;
-  /** where what's open is in the window */
-  onAnchor(anchor: DOMRect): void;
 }
 
-export function Board({ title, shapes, look, open, turn, room, onOpen, onAnchor }: Props) {
+export function Board({ title, shapes, look, open, turn, hasAll, onOpen }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [pointed, setPointed] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -65,14 +64,6 @@ export function Board({ title, shapes, look, open, turn, room, onOpen, onAnchor 
   const said = pointed ?? focused;
   const about: Ball | Part | null = said === 'left' ? look.balls[0] : said === 'right' ? look.balls[1] : said ? (look.parts[said] ?? null) : null;
   const openName = open === null || open === 'layer' ? null : 'part' in open ? open.part : open.ball;
-  useLayoutEffect(() => {
-    const own = shapes.parts.find((part) => part.name === openName) ?? shapes.balls.find((ball) => ball.side === openName);
-    if (!own || !svg.current) return;
-    svg.current.querySelector(`[data-part="${openName}"]`)?.scrollIntoView({ block: 'nearest' });
-    const box = svg.current.getBoundingClientRect();
-    const [left, top, right, bottom] = own.anchor.map((n) => n) as [number, number, number, number];
-    onAnchor(new DOMRect(box.left + left, box.top + top, right - left, bottom - top));
-  }, [openName, shapes, room, onAnchor]);
   /** the one that Tab comes to first */
   const first = focused && order.some((part) => part.name === focused) ? focused : order[0]?.name;
 
@@ -89,8 +80,8 @@ export function Board({ title, shapes, look, open, turn, room, onOpen, onAnchor 
         {about && (
           <span className="board-words">
             <b>{about.title}</b> {about.words}
-            {about.isEdited && ' · not saved yet'}
-            {(about as Part).hasProblem && ' · doesn’t work'}
+            {about.isEdited && ' · unsaved'}
+            {(about as Part).hasProblem && ' · problem'}
           </span>
         )}
       </div>
@@ -110,9 +101,6 @@ export function Board({ title, shapes, look, open, turn, room, onOpen, onAnchor 
         onKeyDown={onKeyDown}
       >
         <defs>
-          <pattern id={`${id}-hatch`} width={shapes.hatch} height={shapes.hatch} patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-            <rect className="hatch-line" width={shapes.hatch * 0.3} height={shapes.hatch} />
-          </pattern>
           {stripes.map(({ key, moves, isBelow }) => (
             <linearGradient
               key={key} id={`${id}-${key}`} data-stripes={key} gradientUnits="userSpaceOnUse" spreadMethod="repeat"
@@ -151,7 +139,7 @@ export function Board({ title, shapes, look, open, turn, room, onOpen, onAnchor 
           return shown && (
             <PartView
               key={part.name} shapes={part} part={shown} led={shown.leds[turn] ?? shown.leds[0] ?? null}
-              isOpen={openName === part.name} isFirst={part.name === first} hatch={`url(#${id}-hatch)`}
+              isOpen={openName === part.name} isFirst={part.name === first} hasAll={hasAll}
               fill={stripeOf(stripes, shown.leds[turn] ?? shown.leds[0], id)}
             />
           );
@@ -188,13 +176,12 @@ interface PartProps {
   led: Led | null;
   isOpen: boolean;
   isFirst: boolean;
-  /** what the hatch is filled with */
-  hatch: string;
-  /** and what a led that's in stripes is */
+  hasAll: boolean;
+  /** what a led that's in stripes is filled with */
   fill: string | undefined;
 }
 
-const PartView = memo(function PartView({ shapes, part, led, isOpen, isFirst, hatch, fill }: PartProps) {
+const PartView = memo(function PartView({ shapes, part, led, isOpen, isFirst, hasAll, fill }: PartProps) {
   const { light } = shapes;
   const isLit = !!led?.colour && !!light;
   const isBelow = isLit && led.isBelow;
@@ -216,13 +203,11 @@ const PartView = memo(function PartView({ shapes, part, led, isOpen, isFirst, ha
       {isLit && light.glow && !isBelow && <path className="glow" d={light.glow} />}
       {isLit && <path className="light" d={light.path} style={fill ? { fill } : undefined} />}
       {isLit && light.ridges && <path className="ridges" d={light.ridges} />}
-      {isBelow && <path className="hatch" d={light.hatch()} style={{ fill: hatch }} />}
       <path className="edge line" d={shapes.edge} />
       {shapes.text && text && <Legend text={text} place={shapes.text} />}
-      {part.isChanged && !part.hasProblem && <path className="notch" d={shapes.notch()} />}
-      {part.hasProblem && <path className="notch bad" d={shapes.notch()} />}
-      {part.isEdited && <path className="dot" d={shapes.dot()} />}
-      {part.hasHaptic && <path className="squiggle" d={shapes.squiggle()} />}
+      {marksAt(part, hasAll).map((mark: Mark, i) => (
+        <Icon key={mark} mark={mark} at={[shapes.bounds[0] + 3 + i * 13, shapes.bounds[1] + 3]} />
+      ))}
     </g>
   );
 });

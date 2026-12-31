@@ -2,20 +2,24 @@ import { type ReactNode, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button, Popover, names } from '../controls.tsx';
-import { hasSeveral, keyOf } from '../store.ts';
 import type { At, Look } from '../types.ts';
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** How many aren't saved, and how many of those can't be until the user has decided something. */
 function countEdits(all: number, refused: number) {
-  const need = `need${refused === 1 ? 's' : ''} a decision`;
-  if (refused === 0) return count(all, 'change');
-  return refused === all ? `${count(all, 'change')} ${need}` : `${count(all, 'change')}, ${refused} ${need}`;
+  const changes = count(all, 'unsaved change');
+  return refused === 0 ? changes : `${changes}, ${count(refused, 'conflict')}`;
 }
 
-/** What isn't on the keyboard yet, and what to do with it. */
-export function Foot() {
+interface Props {
+  /** what a page has at the left and the right of it */
+  left?: ReactNode;
+  right?: ReactNode;
+}
+
+/** What isn't on the keyboard yet, and what to do with it. It's at the top of every page, where the eye is. */
+export function Changes({ left, right }: Props) {
   const { store } = useHere();
   const state = useStore();
   const { page, canUndo, canRedo, isSaving, progress, notice, trouble } = state;
@@ -23,40 +27,45 @@ export function Foot() {
   const problems = page?.problems ?? [];
   const refused = edits.filter((edit) => edit.refused);
   const isThere = store.isThere();
-  const why = !isThere ? 'The keyboard isn’t there' : refused.length > 0 ? 'Not before the decision' : undefined;
+  const why = !isThere ? 'No keyboard plugged in.' : undefined;
   const restarts = !!page?.restarts;
-  /** which one, if there are two */
-  const which = state.board && hasSeveral(state) ? keyOf(state.board).slice(0, 8) : null;
+  const said = notice?.text ?? (page && trouble);
   return (
-    <footer className="foot">
-      {edits.length > 0 ? (
-        <Menu title="Not saved yet" label={countEdits(edits.length, refused.length)} className={names({ bad: refused.length > 0 })}>
-          {(close) => <Edits page={page!} onGo={(at) => (close(), store.goTo(at))} />}
-        </Menu>
-      ) : (
-        <span className="notice">{page && `Everything is on ${which ?? 'the keyboard'}`}</span>
+    <header className="changes">
+      <div className="about">{left}</div>
+      <div className="saving" role="group" aria-label="Changes">
+        {edits.length > 0 ? (
+          <Menu title="Unsaved changes" label={countEdits(edits.length, refused.length)} className={names({ bad: refused.length > 0 })}>
+            {(close) => <Edits page={page!} onGo={(at) => (close(), store.goTo(at))} />}
+          </Menu>
+        ) : (
+          <span className="notice">{page && 'Saved.'}</span>
+        )}
+        {problems.length > 0 && (
+          <Menu title="Problems" label={count(problems.length, 'problem')} className="bad">
+            {(close) => <Problems page={page!} onGo={(at) => (close(), store.goTo(at))} />}
+          </Menu>
+        )}
+        <Button disabled={!canUndo} title="⌘Z" onClick={store.undo}>Undo</Button>
+        <Button disabled={!canRedo} title="⇧⌘Z or ⌘Y" onClick={store.redo}>Redo</Button>
+        <Button disabled={edits.length === 0} onClick={store.discard}>
+          Discard
+        </Button>
+        <Button
+          look="main-one" disabled={edits.length === 0 || refused.length > 0 || isSaving || !!why} onClick={store.save}
+          title={why ?? (restarts ? '⌘S. Keyboard unavailable during restart...' : '⌘S')}
+        >
+          {isSaving ? 'Saving...' : restarts ? 'Save and restart' : 'Save to keyboard'}
+        </Button>
+      </div>
+      <div className="shows">{right}</div>
+      {(isSaving || said) && (
+        <p className={names({ notice: true, bad: notice?.isBad || !!trouble })} role="status">
+          {isSaving ? <progress value={progress} aria-label="Saving" /> : said}
+          {!isSaving && notice && <Button look="plain" isSmall onClick={store.dismiss}>Dismiss</Button>}
+        </p>
       )}
-      {problems.length > 0 && (
-        <Menu title="What doesn’t work" label={count(problems.length, 'problem')} className="bad">
-          {(close) => <Problems page={page!} onGo={(at) => (close(), store.goTo(at))} />}
-        </Menu>
-      )}
-      <span className={names({ notice: true, grow: true, bad: notice?.isBad || !!trouble })} role="status">
-        {isSaving ? <progress value={progress} aria-label="Saving" /> : (notice?.text ?? (page && trouble))}
-        {!isSaving && notice && <Button look="plain" isSmall onClick={store.dismiss}>Dismiss</Button>}
-      </span>
-      <Button look="plain" disabled={!canUndo} title="⌘Z" onClick={store.undo}>Undo</Button>
-      <Button look="plain" disabled={!canRedo} title="⇧⌘Z" onClick={store.redo}>Redo</Button>
-      <Button disabled={edits.length === 0} title="Takes back all that isn’t saved. Undo brings it back" onClick={store.discard}>
-        Discard
-      </Button>
-      <Button
-        look="main-one" disabled={edits.length === 0 || isSaving || !!why} onClick={store.save}
-        title={why ?? (restarts ? '⌘S. The keyboard can’t type for a few seconds then' : '⌘S')}
-      >
-        {isSaving ? 'Saving…' : restarts ? `Save and restart ${which ?? 'it'}` : `Save to ${which ?? 'the keyboard'}`}
-      </Button>
-    </footer>
+    </header>
   );
 }
 
@@ -104,8 +113,8 @@ function Edits({ page, onGo }: { page: Look; onGo(at: At): void }) {
           <span className="line-up">
             <Go at={at} title={title} isThere={isThere} onGo={onGo} />
             <span className="grow" />
-            {theirs && <Button isSmall onClick={() => store.edit({ do: 'keep', at })}>Keep mine</Button>}
-            <Button isSmall onClick={() => store.edit({ do: 'drop', at })}>{theirs ? 'Use theirs' : 'Take back'}</Button>
+            {theirs && <Button isSmall onClick={() => store.edit({ do: 'keep', at })}>Keep local changes</Button>}
+            <Button isSmall onClick={() => store.edit({ do: 'drop', at })}>{theirs ? 'Use remote changes' : 'Discard'}</Button>
           </span>
           <span className="was-now"><s>{was}</s> → <b>{now}</b></span>
           {refused && <span className="bad">{refused}{theirs && `: ${theirs}`}</span>}

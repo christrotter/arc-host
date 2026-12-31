@@ -383,9 +383,9 @@ fn the_keyboards_own_settings() {
     };
     assert_eq!(record(&case, &[]).0, "Its firmware can't. It can from 6.6 on, on both halves.");
     case.setup.keyboard.record_motion = Some(false);
-    assert_eq!(record(&case, &[]), (Value::Null, json!("no"), Value::Null));
+    assert_eq!(record(&case, &[]), (Value::Null, json!("Off"), Value::Null));
     let on = case.edit(vec![], json!({"do": "set", "at": {"keyboard": "recordMotion"}, "now": true}));
-    assert_eq!(record(&case, &on), (Value::Null, json!("yes"), Value::Null), "Reset leaves it");
+    assert_eq!(record(&case, &on), (Value::Null, json!("On"), Value::Null), "Reset leaves it");
 
     // from 6.3 on it has their values too
     case.setup.keyboard.haptic_motor = KeyboardSettings::built_in().haptic_motor;
@@ -437,7 +437,7 @@ fn the_keyboards_own_settings() {
         "100 CPI from the firmware",
         "100 CPI from the firmware",
         "sharp click, 100% from the firmware",
-        "when it's pressed from the firmware",
+        "Press from the firmware",
         "sharp click, 100% from the firmware",
         "sharp click, 100% from the firmware",
         "sharp click, 100% from the firmware",
@@ -584,6 +584,48 @@ fn what_a_board_says_about_itself() {
 }
 
 #[test]
+fn an_editor_says_where_everything_goes() {
+    let case = Case::new();
+    let columns = |open: Value| -> Vec<(String, String)> {
+        let page = case.page("_QWERTY", &open, &[]);
+        let text = |section: &Value, what: &str| section[what].as_str().unwrap().to_owned();
+        let all = page["editor"]["sections"].as_array().unwrap();
+        all.iter().map(|section| (text(section, "title"), text(section, "column"))).collect()
+    };
+    let is = |all: &[(&str, &str)]| all.iter().map(|(title, at)| ((*title).into(), (*at).into())).collect::<Vec<_>>();
+    for part in ["L_R1_C1", "R_THUMB_1", "R_DPAD_UP", "PEDAL_L_TOE"] {
+        assert_eq!(columns(json!({"part": part})), is(&[("", "left"), ("", "right")]), "{part}");
+    }
+    for part in ["R_RING", "L_TOP_LOWER"] {
+        let turns = [("Turn left", "left"), ("At rest", "middle"), ("Turn right", "right")];
+        assert_eq!(columns(json!({"part": part})), is(&turns), "{part}");
+    }
+    assert_eq!(columns(json!({"part": "L_PANEL_LOGO"})), is(&[("", "middle")]));
+    assert_eq!(columns(json!({"ball": "left"})), is(&[("", "middle"), ("Mouse layer", "middle")]));
+    assert_eq!(columns(json!("layer")), is(&[("", "left"), ("Trackballs", "left"), ("", "right")]));
+}
+
+/// The dimmed value of a row that isn't set is what it would be, and stays that once it's set.
+#[test]
+fn a_row_says_what_it_would_be_without_a_value() {
+    let case = Case::new();
+    let invert = |changes: &[Change]| {
+        let all = fields(&case.page("Drift", &json!({"ball": "left"}), changes)["editor"]);
+        let find = |field: &Value| {
+            let row = field["rows"].as_array().unwrap().iter().find(|row| row["title"] == "Invert horizontal")?.clone();
+            Some((field["at"].clone(), row))
+        };
+        all.iter().find_map(find).unwrap()
+    };
+    let (at, before) = invert(&[]);
+    let now = before["now"].as_bool().expect("it's known without being set");
+    assert_eq!((&before["own"], &before["otherwise"]), (&Value::Null, &json!(now)));
+    let set = case.edit(vec![], json!({"do": "set", "at": at, "path": before["path"], "now": !now}));
+    let (_, after) = invert(&set);
+    assert_eq!((&after["own"], &after["otherwise"]), (&json!(!now), &json!(now)));
+}
+
+#[test]
 fn the_list_of_keycodes() {
     let mut case = Case::new();
     let named = |does| model::NamedKeycode { does, on: Default::default(), led: None, detail: None };
@@ -640,7 +682,7 @@ fn the_list_of_keycodes() {
         let editor = case.keycode(name, &[])["editor"].take();
         let rows = fields(&editor)[0]["rows"].as_array().unwrap().clone();
         let titles: Vec<_> = rows.iter().map(|row| row["title"].as_str().unwrap()).collect();
-        assert_eq!((titles, &editor["remove"]), (vec!["Led", "Described as"], &Value::Null), "{name}");
+        assert_eq!((titles, &editor["remove"]), (vec!["LED", "Described as"], &Value::Null), "{name}");
     }
     let none = case.keycode("LSFT(KC_A)", &[]);
     assert_eq!((&none["editor"], &none["keycode"]), (&Value::Null, &Value::Null));
@@ -824,16 +866,16 @@ fn words_for_what_keys_do() {
         for (text, cap, title) in [
             ("KC_A", "A", "A"),
             ("LGUI(LSFT(KC_4))", "⇧⌘4", "⇧⌘ 4"),
-            ("LGUI_T(KC_SPC)", "␣", "Space when tapped, ⌘ when held"),
-            ("LT(_NAV, KC_TAB)", "⇥", "Tab when tapped, NAV when held"),
-            ("MO(_NAV)", "MO NAV", "NAV while it's held"),
-            ("BOTH", "BOTH", "Escape when tapped, NAV when held"),
+            ("LGUI_T(KC_SPC)", "␣", "Tap for Space, hold for ⌘"),
+            ("LT(_NAV, KC_TAB)", "⇥", "Tap for Tab, hold for NAV"),
+            ("MO(_NAV)", "MO NAV", "Hold for NAV"),
+            ("BOTH", "BOTH", "Tap for Escape, hold for NAV"),
             ("HELLO", "HELLO", "Types “Hello⏎”"),
             ("ONE", "ONE", "TWO"),
             ("SEQ", "SEQ", "Waits 5 ms, then A"),
-            ("SHIFT", "SHIFT", "⇧ when held"),
+            ("SHIFT", "SHIFT", "Hold for ⇧"),
             ("KC_BSPC", "⌫", "Backspace"),
-            ("HOME_L", "HOME L", "L when tapped, ⌥ when held"),
+            ("HOME_L", "HOME L", "Tap for L, hold for ⌥"),
             ("KC_NOTHING", "NOTHING", "NOTHING"),
             ("KC_TRNS", "", "What the layer below has"),
         ] {
@@ -863,7 +905,7 @@ fn a_colour_has_its_name_also_as_numbers() {
         (json!([1, 0]), "white"),
         (json!([20, 77]), "#ffd6b2"),
         (json!("___o___"), "off"),
-        (json!("___b___"), "the base effect"),
+        (json!("___b___"), "default effect"),
     ] {
         assert_eq!(words(led.clone()), said, "{led}");
     }

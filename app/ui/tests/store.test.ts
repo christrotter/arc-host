@@ -201,6 +201,28 @@ test('Undo and Redo show the layer that the edit was on', async () => {
   assert.deepEqual([text(), store.get().page?.layer], ['ab', 'Draw']);
 });
 
+test('Undo leaves the editor open that the edit was made in', async () => {
+  const { store, text, type } = await begin();
+  store.openEditor({ part: 'A' });
+  await settled();
+  type('a');
+  await settled();
+  const seen: unknown[] = [];
+  const stop = store.subscribe(() => seen.push(store.get().open));
+  store.undo();
+  await settled();
+  stop();
+  assert.equal(text(), '');
+  assert.ok(seen.length > 0 && seen.every((open) => JSON.stringify(open) === '{"part":"A"}'), JSON.stringify(seen));
+  // on another layer it closes, as its part isn't what the step was about
+  store.show('Draw');
+  store.openEditor({ part: 'A' });
+  await settled();
+  store.redo();
+  await settled();
+  assert.deepEqual([text(), store.get().page?.layer, store.get().open], ['a', 'first', null]);
+});
+
 test('a new app layer gets a free name and is on show, and so is one with another name', async () => {
   const { service, store } = await begin();
   const asked: Record<string, unknown>[] = [];

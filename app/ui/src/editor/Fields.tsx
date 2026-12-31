@@ -24,19 +24,23 @@ export function Reset({ editor: { reset } }: { editor: Editor }) {
   const { store } = useHere();
   return (
     <Button
-      look="danger" isSmall disabled={!reset} title="Puts all of it back as it was made"
+      look="danger" isSmall disabled={!reset}
       onClick={() => reset && store.edit(reset)}
     >
-      Reset
+      Reset to default
     </Button>
   );
 }
 
-/** `onTab` hears which one of a section's tabs is on. */
-export function Sections({ editor: { sections }, onTab }: { editor: Editor; onTab?(section: string, tab: number): void }) {
-  return sections.map(({ title, tabs }, i) => (
-    <Section key={title + i} title={title} tabs={tabs} onTab={(tab) => onTab?.(title, tab)} />
-  ));
+export function Sections({ editor: { sections }, ...more }: { editor: Pick<Editor, 'sections'> } & More) {
+  return sections.map(({ title, tabs }, i) => <Section key={title + i} title={title} tabs={tabs} {...more} />);
+}
+
+interface More {
+  /** whether a list of keycodes is closed until its keycode is to be changed */
+  isFolded?: boolean;
+  /** which rows are shown, if some of them are somewhere else */
+  only?(row: Row): boolean;
 }
 
 /** The way to take all of it away, for what can go. */
@@ -59,7 +63,7 @@ export function Remove({ editor: { remove }, onDone }: { editor: Editor; onDone?
   );
 }
 
-function Section({ title, tabs, onTab }: { title: string; tabs: Tab[]; onTab(tab: number): void }) {
+function Section({ title, tabs, ...more }: { title: string; tabs: Tab[] } & More) {
   const [on, setOn] = useState(0);
   const tab = tabs[on] ?? tabs[0]!;
   const isChanged = tabs.map(({ fields }) => fields.some((field) => field.isChanged));
@@ -69,14 +73,11 @@ function Section({ title, tabs, onTab }: { title: string; tabs: Tab[]; onTab(tab
       {tabs.length > 1 && (
         <Segments
           isTabs label={title} on={on} options={tabs.map((one, i) => ({ value: i, title: isChanged[i] ? `${one.title} ◆` : one.title }))}
-          onPick={(value) => {
-            setOn(value);
-            onTab(value);
-          }}
+          onPick={setOn}
         />
       )}
       {tab.fields.map((field, i) => (
-        <FieldView key={JSON.stringify(field.at)} field={field} isSaidNext={field.cannot === (tab.fields[i + 1]?.cannot ?? '')} />
+        <FieldView key={JSON.stringify(field.at)} field={field} isSaidNext={field.cannot === (tab.fields[i + 1]?.cannot ?? '')} {...more} />
       ))}
     </section>
   );
@@ -109,7 +110,7 @@ function useFeel(feel: Value) {
 }
 
 /** `isSaidNext`: the field after it says the same about why it can't be changed. */
-function FieldView({ field, isSaidNext }: { field: Field; isSaidNext: boolean }) {
+function FieldView({ field, isSaidNext, isFolded: isEach = false, only }: { field: Field; isSaidNext: boolean } & More) {
   const { store } = useHere();
   const { wrong } = useStore();
   const { at, title, rows, cannot, problem, isEdited } = field;
@@ -117,7 +118,7 @@ function FieldView({ field, isSaidNext }: { field: Field; isSaidNext: boolean })
   const [open, setOpen] = useState<string | null>(null);
   const isOne = rows.length === 1 && !rows[0]!.title;
   const onEdit = useFeel(field.feel);
-  const isFolded = rows.filter(({ input }) => input.type === 'keycode').length > 1;
+  const isFolded = isEach || rows.filter(({ input }) => input.type === 'keycode').length > 1;
   const set = (row: Row, now: Value, stroke?: string) => {
     onEdit();
     if (row.input.type === 'name') store.edit({ do: 'rename', at, to: now });
@@ -129,7 +130,7 @@ function FieldView({ field, isSaidNext }: { field: Field; isSaidNext: boolean })
     <div className="field">
       {!isOne && title && <h3 className={names({ edited: isEdited })}>{title}</h3>}
       {!isOne && bad}
-      {rows.map((row) => {
+      {(only ? rows.filter(only) : rows).map((row) => {
         const name = row.path.join();
         const fold = { isOpen: open === name, onTurn: () => setOpen(open === name ? null : name) };
         return (
@@ -169,18 +170,20 @@ function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet, onSetOne
   const { store } = useHere();
   const { input, own, words, from, clear, named } = row;
   const isText = ['text', 'lines', 'address', 'wled', 'name', 'matches'].includes(input.type);
+  // picking what it would be anyway takes the setting away
+  const isPlain = typeof row.otherwise === 'boolean';
   return (
-    <div className="row">
+    <div className="row" data-row={row.path.at(-1)}>
       <div className="said">
         <span className={names({ what: true, edited: isEdited })}>{title}</span>
         {!isText && <b className={names({ words: true, below: own === null })}>{words}</b>}
         {named && <button type="button" className="go" title="Shows this keycode" onClick={() => store.showKeycode(named)}>{named}</button>}
         {from && <span className="from">from {from}</span>}
         <span className="grow" />
-        {clear !== null && !isFixed && (
-          <Button look="plain" isSmall title={`Then it’s ${clear}`} onClick={() => onSet(null)}>Clear</Button>
+        {clear !== null && !isFixed && !isPlain && (
+          <Button isSmall title={clear} onClick={() => onSet(null)}>Clear setting</Button>
         )}
-        {fold && <Button look="plain" isSmall isOn={fold.isOpen} aria-expanded={fold.isOpen} onClick={fold.onTurn}>Change</Button>}
+        {fold && <Button isSmall isOn={fold.isOpen} data-fold="" aria-expanded={fold.isOpen} onClick={fold.onTurn}>Change</Button>}
       </div>
       {!isFixed && (!fold || fold.isOpen) && <InputView row={row} title={title} isWrong={isWrong} onSet={onSet} onSetOne={onSetOne} />}
       <Notes row={row} onSet={onSet} />
@@ -220,7 +223,7 @@ export function InputView({ row, title, isWrong, onSet, onSetOne }: InputProps) 
       return <HapticInput row={row} half={input.half} onSet={onSet} />;
     case 'choice': {
       const Options = input.options.length > MOST_SEGMENTS ? Chips : Segments;
-      return <div><Options label={title} options={input.options} on={own} below={now} onPick={(value) => onSet(value)} /></div>;
+      return <div><Options label={title} options={input.options} on={own} below={now} onPick={(value) => onSet(typeof value === 'boolean' && value === row.otherwise ? null : value)} /></div>;
     }
     case 'choices': {
       const on = Array.isArray(now) ? (now as Value[]) : [];

@@ -5,8 +5,8 @@ import { Button } from '../controls.tsx';
 import { Logs } from '../logs/Logs.tsx';
 import type { State, TabName } from '../store.ts';
 import { stateOf } from './conditions.ts';
+import { Changes } from './Changes.tsx';
 import { DeviceList, DevicePage } from './Devices.tsx';
-import { Foot } from './Foot.tsx';
 import { InsightsPage } from './Insights.tsx';
 import { Keyboard } from './Keyboard.tsx';
 import { KeycodeList, KeycodePage } from './Keycodes.tsx';
@@ -32,11 +32,13 @@ export function App() {
   }, [isReady, shell]);
 
   if (!isWorn) return null;
+  // the keyboard's page has its title and its switches in the same line
+  const hasOwnBar = state.tab === 'keyboard' && !isNew && !!state.page?.layers.some(({ name }) => name === state.page!.layer);
   return (
     <div className="window">
       <Top />
+      {!hasOwnBar && <Changes />}
       {isNew && state.tab === 'keyboard' ? <Welcome onDone={() => setIsNew(false)} /> : <Shown tab={state.tab} state={state} />}
-      <Foot />
     </div>
   );
 }
@@ -60,7 +62,7 @@ function Shown({ tab, state }: { tab: TabName; state: State }) {
     case 'settings':
       return <SettingsPage />;
     default:
-      return <><Layers />{page && layer ? <Keyboard page={page} layer={layer} /> : empty}</>;
+      return page && layer ? <Keyboard page={page} layer={layer} /> : <><Layers />{empty}</>;
   }
 }
 
@@ -82,11 +84,10 @@ function Empty({ state }: { state: State }) {
       <h1>{words}</h1>
       {service === 'gone' && (
         <>
-          <p>It’s what talks to the keyboard, also while this window is closed.</p>
-          <Button look="main-one" onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start it</Button>
+          <Button look="main-one" onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start host service</Button>
         </>
       )}
-      {service === 'here' && !now && !status?.away && <p>Plug the keyboard in, and its layers are here.</p>}
+      {service === 'here' && !now && !status?.away && <p>No keyboard plugged in.</p>}
       {now?.stage === 'ready' && trouble && <p>{trouble}</p>}
     </div>
   );
@@ -115,6 +116,7 @@ function useKeys() {
       else if (key === 'f' && !shiftKey) document.querySelector<HTMLElement>('[data-search]')?.focus();
       // what's in a field has an Undo of its own
       else if (key === 'z' && !(isText && target.value)) shiftKey ? store.redo() : store.undo();
+      else if (key === 'y' && !shiftKey && !(isText && target.value)) store.redo();
       else return;
       event.preventDefault();
     };

@@ -3,7 +3,7 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["cadquery-ocp", "numpy", "trimesh", "scipy", "networkx", "fast-simplification"]
 # ///
-"""convert.py KEYBOARD.step: makes right-half.glb, a light model of what can be seen of the right half, with the parts named
+"""model.py KEYBOARD.step: makes devices/arcboard_mk22.glb, a light model of what can be seen of the right half, with the parts named
 as in devices/arcboard_mk22.json. Electronics, screws, gears and the CAD's own helpers are left out. About half a minute."""
 import json,pathlib,re,sys
 import numpy as np,trimesh,fast_simplification
@@ -22,8 +22,8 @@ from OCP.TopAbs import TopAbs_FACE,TopAbs_REVERSED
 from OCP.TopoDS import TopoDS
 from OCP.BRep import BRep_Tool
 
-HERE=pathlib.Path(__file__).resolve().parent
-dev=json.load(open(HERE.parents[2]/'devices/arcboard_mk22.json'))
+DEVICES=pathlib.Path(__file__).resolve().parents[1]/'devices'
+dev=json.load(open(DEVICES/'arcboard_mk22.json'))
 ST=XCAFDoc_ShapeTool
 def name(l):
     n=TDataStd_Name()
@@ -133,4 +133,4 @@ S.add_geometry(trimesh.Trimesh(plate,[[0,1,2],[0,2,3]],process=False),node_name=
 
 bodies=dict(shell='mk22-top-shell-v3/SOLID',bottom='mk22-bottom-shell-v3/SOLID',fascia='fascia-surface/COMPOUND',palm='with-palmrest/palm-rest',tray='palmrest-structure/tray',rest='palmrest-structure/SOLID',insert='wing-insert/SOLID',back='backplate-v2/SOLID',keywell='mk22-keywell/base',thumb='main-shell/COMPOUND',top2='top2/SOLID',hat='drive-hat/SOLID',dshell='dpad-shell/SOLID',ringbody='ring-gear-v2/body',lcd='240X280-LCD',arm='lcd-arm',capper='capper-capper',caps='keywell-capper/SOLID',fins='diffuser-base',finhold='indicator-holder',ffc='ffc-top2')
 for k,s in bodies.items(): add('body_'+k,[by(s)],.3)
-S.export(HERE/'right-half.glb'); print(sum(r[1] for r in rows),'triangles in right-half.glb')
+S.export(DEVICES/'arcboard_mk22.glb'); print(sum(r[1] for r in rows),'triangles in arcboard_mk22.glb')

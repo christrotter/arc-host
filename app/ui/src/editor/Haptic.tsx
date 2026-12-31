@@ -6,6 +6,8 @@ import { useHere, useStore } from '../context.ts';
 import { Button, names } from '../controls.tsx';
 import type { Row } from '../types.ts';
 
+/** Those with a star until the user gives others one. */
+const STARS = ['SHARP_CLICK_100'];
 /** How many of those that were picked come first. */
 const RECENT = 6;
 /** How long the pointer rests on one before it plays, in ms. */
@@ -15,13 +17,17 @@ export function HapticInput({ row, half, onSet }: { row: Row; half: string | nul
   const { store, shell } = useHere();
   const { about, board, status } = useStore();
   const [isOpen, setOpen] = useState(false);
+  /** all of them, and not only those with a star */
+  const [isAll, setAll] = useState(false);
   const [at, setAt] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const recent = status?.settings.app.haptics ?? [];
   const all = about?.haptics ?? [];
+  const stars = status?.settings.app.stars ?? STARS;
   const every = all.flatMap(({ effects }) => effects);
-  const before = recent.flatMap((name) => every.find(({ value }) => value === name) ?? []);
-  const groups = before.length > 0 ? [{ title: 'Picked before', effects: before }, ...all] : all;
+  const named = (some: string[]) => some.flatMap((name) => every.find(({ value }) => value === name) ?? []);
+  const groups = [{ title: 'Starred', effects: named(stars) }, { title: 'Recent', effects: named(recent) }, ...(isAll ? all : [])]
+    .filter(({ effects }) => effects.length > 0);
   // one that's in two groups is there twice
   const flat = groups.flatMap(({ effects }, group) => effects.map((effect) => ({ ...effect, key: `${group} ${effect.value}` })));
 
@@ -43,7 +49,7 @@ export function HapticInput({ row, half, onSet }: { row: Row; half: string | nul
     setOpen(false);
     store.set({ haptics: [effect, ...recent.filter((one) => one !== effect)].slice(0, RECENT) });
   };
-  if (!isOpen) return <div><Button isSmall onClick={() => setOpen(true)}>{row.own === null ? 'Pick one' : 'Pick another'}</Button></div>;
+  if (!isOpen) return <div><Button isSmall onClick={() => setOpen(true)}>{row.own === null ? 'Choose...' : 'Change...'}</Button></div>;
   return (
     <div
       className="choices" ref={list} role="listbox" aria-label="Haptics" tabIndex={0}
@@ -66,17 +72,26 @@ export function HapticInput({ row, half, onSet }: { row: Row; half: string | nul
           {effects.map(({ value, title: words }) => {
             const key = `${group} ${value}`;
             return (
-              <button
-                key={key} data-key={key} type="button" role="option" tabIndex={-1} aria-selected={value === row.own}
-                className={names({ choice: true, on: value === row.own, at: key === at })}
-                onPointerEnter={() => setAt(key)} onPointerLeave={() => setAt(null)} onClick={() => pick(value)}
-              >
-                <span className="words">{words}</span>
-              </button>
+              <div key={key} className="starred">
+                <button
+                  data-key={key} type="button" role="option" tabIndex={-1} aria-selected={value === row.own}
+                  className={names({ choice: true, on: value === row.own, below: row.own === null && value === row.now, at: key === at })}
+                  onPointerEnter={() => setAt(key)} onPointerLeave={() => setAt(null)} onClick={() => pick(value)}
+                >
+                  <span className="words">{words}</span>
+                </button>
+                <button
+                  type="button" className="star" tabIndex={-1} aria-pressed={stars.includes(value)} title={stars.includes(value) ? 'Remove star' : 'Star'}
+                  onClick={() => store.set({ stars: stars.includes(value) ? stars.filter((one) => one !== value) : [...stars, value] })}
+                >
+                  {stars.includes(value) ? '★' : '☆'}
+                </button>
+              </div>
             );
           })}
         </div>
       ))}
+      {!isAll && every.length > 0 && <button type="button" className="choice more" onClick={() => setAll(true)}>Show all {every.length}</button>}
     </div>
   );
 }

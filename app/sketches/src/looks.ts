@@ -1,4 +1,7 @@
-// What a led looks like at a moment: its animation, and a fade whenever it's told to be another way.
+// How the made-up parts are lit, for the app's model.
+
+import { type Glow, type Rgb, mix, rgb } from '../../ui/src/model/lights.ts';
+import type { Shown } from '../../ui/src/model/scene.ts';
 
 export interface Look {
   /** what the part does */
@@ -14,15 +17,9 @@ export interface Look {
   /** the layer below's, as this one leaves it alone */
   isBelow?: boolean;
 }
-export type Rgb = [number, number, number];
 
 export const BELOW = '#e6ebff';
 export const OFF = '#000000';
-const FADE = 450;
-
-export const rgb = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as Rgb;
-export const css = (colour: Rgb) => `rgb(${colour.map((one) => Math.round(one * 255)).join(' ')})`;
-const mix = (a: Rgb, b: Rgb, part: number) => a.map((one, i) => one + (b[i]! - one) * part) as Rgb;
 
 export const moves = ({ animation }: Look) => !!animation && animation !== 'None';
 
@@ -43,23 +40,9 @@ function plain(look: Look, ms: number): Rgb {
   }
 }
 
-/** One led. */
-export class Light {
-  private key = '';
-  private from: Rgb = [0, 0, 0];
-  private since = -Infinity;
-  now: Rgb = [0, 0, 0];
 
-  /** Whether it goes on changing by itself. */
-  show(look: Look, ms: number): boolean {
-    const key = [look.led, look.animation, look.period, look.depth, look.second].join();
-    if (key !== this.key) {
-      this.from = this.now;
-      this.since = this.key ? ms : -Infinity;
-      this.key = key;
-    }
-    const part = Math.min(1, (ms - this.since) / FADE);
-    this.now = mix(this.from, plain(look, ms), part * part * (3 - 2 * part));
-    return part < 1 || moves(look);
-  }
-}
+const glowOf = (look: Look): Glow => ({
+  key: [look.led, look.animation, look.period, look.depth, look.second].join(), moves: moves(look), at: (ms) => plain(look, ms),
+});
+export const shownAs = (looks: Record<string, Look>): Record<string, Shown> =>
+  Object.fromEntries(Object.entries(looks).map(([part, look]) => [part, { text: look.text, glow: glowOf(look), ...(look.isBelow && { isBelow: true }) }]));

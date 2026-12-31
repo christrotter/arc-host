@@ -25,7 +25,7 @@ export function Matches({ matches, onSet }: { matches: Match[]; onSet(value: Mat
           onCancel={() => setAdding(false)}
         />
       ) : (
-        <div><Button isSmall onClick={() => setAdding(true)}>Add an app or site</Button></div>
+        <div><Button isSmall onClick={() => setAdding(true)}>Add app or site</Button></div>
       )}
     </>
   );

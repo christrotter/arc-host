@@ -16,9 +16,11 @@ const SPREAD = 10;
 export const FRAME = 66;
 const CELLS = 4;
 
-export interface Shown {
+export interface ScreenShows {
   layer: string;
   isMouseLocked: boolean;
+  /** scans in a second, if that's known */
+  scans?: number | undefined;
 }
 
 export class Screen {
@@ -47,10 +49,10 @@ export class Screen {
   }
 
   /** Whether it has drawn anything. */
-  draw(shown: Shown | null, time: number, isStill: boolean): boolean {
+  draw(shown: ScreenShows | null, time: number, isStill: boolean): boolean {
     const now = new Date();
     const clock = [now.getHours(), now.getMinutes()].map((one) => String(one).padStart(2, '0')).join(':');
-    const key = shown ? `${shown.layer} ${shown.isMouseLocked} ${clock}` : 'off';
+    const key = shown ? `${shown.layer} ${shown.isMouseLocked} ${shown.scans} ${clock}` : 'off';
     const isDue = !!shown && !isStill && time >= this.next;
     if (key === this.last && !isDue) return false;
     if (isDue) {
@@ -70,7 +72,7 @@ export class Screen {
     return true;
   }
 
-  private paint(shown: Shown | null, clock: string) {
+  private paint(shown: ScreenShows | null, clock: string) {
     const { pen } = this;
     const { width, height } = pen.canvas;
     pen.setTransform(1, 0, 0, 1, 0, 0);
@@ -108,7 +110,7 @@ export class Screen {
     this.cells.forEach((colour, i) => fill((i % COLS) * CELL, PANEL + Math.floor(i / COLS) * CELL, CELL, CELL, colour));
     if (this.hasCable) {
       fill(86, BOTTOM, LINE, ROW);
-      text('2150', 0, BOTTOM, 86, ROW);
+      if (shown.scans) text(String(shown.scans), 0, BOTTOM, 86, ROW);
       fill(90, BOTTOM, WIDE - 90, ROW, '#1fc800');
       text('APPSENSE', 90, BOTTOM, WIDE - 90, ROW, '#000000');
     } else {

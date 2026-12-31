@@ -5,6 +5,8 @@ import type { Code } from '../types.ts';
 export interface Group {
   title: string;
   codes: Code[];
+  /** how many there are, if they aren't all listed */
+  all?: number;
 }
 
 /** How many are listed when nothing's typed, in a group, and at most when something is. */
@@ -28,8 +30,14 @@ function rank(code: Code, group: string, typed: string): number | null {
   return [...names, title].some((text) => text.includes(wanted)) ? 3 : null;
 }
 
-export function search(groups: Group[], typed: string): Group[] {
-  if (!typed.trim()) return groups.map(({ title, codes }) => ({ title, codes: codes.slice(0, FEW) }));
+/** `whole` are the groups to list all of. */
+export function search(groups: Group[], typed: string, whole: string[] = []): Group[] {
+  if (!typed.trim()) {
+    return groups.map(({ title, codes }) => {
+      const isCut = codes.length > FEW && !whole.includes(title);
+      return isCut ? { title, codes: codes.slice(0, FEW), all: codes.length } : { title, codes };
+    });
+  }
   // some of the user's own are in one of QMK's groups too, maybe under another name
   const seen: string[] = [];
   const found = groups

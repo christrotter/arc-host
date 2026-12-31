@@ -28,23 +28,23 @@ export function Layers() {
       label="Layers" on={layer}
       foot={(
         <Button disabled={!page} isOn={!!anchor} onClick={(event) => setAnchor(event.currentTarget.getBoundingClientRect())}>
-          Add an app
+          Add app layer
         </Button>
       )}
     >
       {own.length > 0 && <h2>Layers</h2>}
       {own.map(row)}
-      {page && <h2>Apps</h2>}
+      {page && <h2>App layers</h2>}
       {apps.map(row)}
-      {page && apps.length === 0 && <p className="none">None yet. An app’s layer is on while the app is in front.</p>}
+      {page && apps.length === 0 && <p className="none">No app layers.</p>}
     </Side>
   );
   return (
     <>
       {list}
       {anchor && (
-        <Popover anchor={anchor} title="Add an app" onClose={() => setAnchor(null)}>
-          <header><h1>Add an app<small>Its layer is on while it’s in front</small></h1></header>
+        <Popover anchor={anchor} title="Add app layer" onClose={() => setAnchor(null)}>
+          <header><h1>Add app layer<small>Active while the app is in front.</small></h1></header>
           <div className="body">
             <AppPicker
               onCancel={() => setAnchor(null)}
@@ -74,8 +74,8 @@ function Row({ layer, isOn, isLive, onShow }: { layer: LayerRow; isOn: boolean; 
       picture={matches ? <Picture match={matches[0] ?? {}} /> : <Swatch colour={colour} />}
       signs={(
         <>
-          {hasProblem && <Bad title="Something on it doesn’t work" />}
-          {isLive && <b className="sign live" title="It’s on right now">on</b>}
+          {hasProblem && <Bad title="Problem on this layer" />}
+          {isLive && <b className="sign live" title="Active">on</b>}
         </>
       )}
     />

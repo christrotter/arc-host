@@ -185,3 +185,24 @@
   .strip .shows { grid-column: 2; }
   :is(.which .note, .editing .which) { display: none; }
 }
+
+.app > main { position: relative; }
+.spot { flex: none; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #ffb020; box-shadow: 0 0 0 1px #0006; }
+.layer .spot { margin-left: auto; }
+.marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.marks > span { position: absolute; left: 0; top: 0; display: flex; gap: 1px; margin: -5px 0 0; transform: translateX(-50%); visibility: hidden; }
+.mark { width: 12px; height: 12px; fill: #ffb020; stroke: #000; stroke-width: 1; paint-order: stroke; }
+.mark.problem { fill: #ff4040; }
+.mark .sign { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; }
+.mark.changed { fill: #6cb6ff; }
+.mark .wave { fill: none; stroke: #c79bff; stroke-width: 2; stroke-linecap: round; }
+.marks-key { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 14px; padding: 5px 10px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--small-size); }
+.marks-key li, .tip .said { display: flex; align-items: center; gap: 5px; }
+.marks-key small { color: var(--faint); }
+.stack { display: grid; align-content: start; gap: 10px; }
+.key-sheet > .left.stack { overflow-y: auto; }
+.layer-sheet { grid-template-areas: 'title title title' 'left stage right' 'left stage right'; }
+.pair { display: grid; gap: 3px; }
+.apps li { display: flex; align-items: center; margin-bottom: 6px; }
+.box > input.field-text { width: 100%; }
+.code.link { width: 100%; }

@@ -4,7 +4,7 @@
 .main:has(.boards)::before, .main:has(.boards)::after {
   content: '';
   position: fixed;
-  inset: 44px 0 44px 236px;
+  inset: 44px 0 0 236px;
   z-index: -1;
   pointer-events: none;
 }

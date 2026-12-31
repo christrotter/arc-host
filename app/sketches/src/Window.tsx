@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { Button, Segments, names } from '../../ui/src/controls.tsx';
-import { LAYERS, looks as made, titleOf } from './data.ts';
+import { LAYERS, type Layer, MARKS, type Mark, looks as made, titleOf } from './data.ts';
 import { Editor, shownOn } from './editors.tsx';
 import { type History, type Keep, useHistory } from './history.ts';
-import type { Look } from './lights.ts';
+import type { Look } from './looks.ts';
+import { Key, Marks, Said } from './Marks.tsx';
 import { Picture } from './Picture.tsx';
 
 const TABS = ['Keyboard', 'Keycodes', 'Devices', 'Trackball', 'Metrics', 'Settings'];
@@ -12,13 +13,23 @@ const TABS = ['Keyboard', 'Keycodes', 'Devices', 'Trackball', 'Metrics', 'Settin
 type Legends = 'printed' | 'assigned';
 
 /** The app's window with nothing behind it, to see an editor where it would be. */
-export function Window({ start = null, isWide = true }: { start?: string | null; isWide?: boolean }) {
+export function Window({ start = null, on = 'QWERTY', isWide = true }: { start?: string | null; on?: string; isWide?: boolean }) {
   const [part, setPart] = useState(start);
-  const [layer, setLayer] = useState(LAYERS[0]!);
-  const history = useHistory(layer.name, useCallback((name: string) => setLayer(LAYERS.find((one) => one.name === name)!), []));
-  const { now, change } = history;
-  const looks = useMemo(() => Object.fromEntries(Object.entries(made(layer.name)).map(([key, look]) => [key, (now[`${layer.name}/${key}/look`] as Look | undefined) ?? look])), [now, layer]);
+  const [name, setLayer] = useState(on);
+  const history = useHistory(name, setLayer);
+  const { now, change, edited } = history;
+  /** with what's set for the layer itself */
+  const layers = useMemo(() => LAYERS.map((one): Layer => {
+    const own = <V,>(what: string) => now[`${one.name}/R_LAYER/${what}`] as V | undefined;
+    // the mouse layer never has the screen
+    return { ...one, colour: own<string | null>('colour') ?? one.colour, screen: (one.name !== 'MOUSE' && own<string>('label')) || one.screen };
+  }), [now]);
+  const layer = layers.find((one) => one.name === name)!;
+  const looks = useMemo(() => Object.fromEntries(Object.entries(made(layer.name)).map(([key, look]) => [key, (now[`${layer.name}/${key}/look`] as Look | undefined) ?? look])), [now, layer.name]);
+  const marks = useMemo(() => marksOf(layer.name, edited, now), [layer.name, edited, now]);
   const [legends, setLegends] = useState<Legends>('printed');
+  /** the quiet ones are for whoever looks at what the keys do */
+  const shownMarks = legends === 'assigned' ? marks : Object.fromEntries(Object.entries(marks).map(([key, all]) => [key, all.filter((one) => one === 'unsaved' || one === 'problem')]));
   const [hasPalm, setPalm] = useState(true);
   const [over, setOver] = useState<{ part: string; x: number; y: number } | null>(null);
   const close = useCallback(() => setPart(null), []);
@@ -26,9 +37,10 @@ export function Window({ start = null, isWide = true }: { start?: string | null;
     const key = `${layer.name}/${part}/${name}`;
     return [(now[key] as typeof first | undefined) ?? first, (value) => change((was) => ({ ...was, [key]: value }))];
   };
-  const row = (one: (typeof LAYERS)[number]) => (
-    <button key={one.name} type="button" className={names({ layer: true, on: one === layer })} onClick={() => setLayer(one)}>
-      <i style={{ background: one.colour }} /><span><b>{one.name}</b><small>{one.when}</small></span>
+  const isEdited = (one: Layer) => edited.some((key) => key.startsWith(`${one.name}/`));
+  const row = (one: Layer) => (
+    <button key={one.name} type="button" className={names({ layer: true, on: one === layer })} onClick={() => setLayer(one.name)}>
+      <i style={{ background: one.colour }} /><span><b>{one.name}</b><small>{one.when}</small></span>{isEdited(one) && <em className="spot" title="Unsaved changes" />}
     </button>
   );
   return (
@@ -36,9 +48,9 @@ export function Window({ start = null, isWide = true }: { start?: string | null;
       <div className="bar"><b>Arc Host</b><span className="state">Connected</span><nav>{TABS.map((tab, i) => <span key={tab} className={i ? '' : 'on'}>{tab}</span>)}</nav></div>
       <aside>
         <h2>Layers</h2>
-        {LAYERS.filter(({ isApp }) => !isApp).map(row)}
+        {layers.filter(({ isApp }) => !isApp).map(row)}
         <h2>App layers</h2>
-        {LAYERS.filter(({ isApp }) => isApp).map(row)}
+        {layers.filter(({ isApp }) => isApp).map(row)}
       </aside>
       <header className="strip">
         <div className="which"><h1>{layer.name}</h1><span className="note">{layer.when}</span></div>
@@ -46,23 +58,39 @@ export function Window({ start = null, isWide = true }: { start?: string | null;
         <div className="shows">
           <label className="check"><input type="checkbox" checked={hasPalm} onChange={() => setPalm(!hasPalm)} /> Palm rests</label>
           <Segments label="Keycaps" options={[{ value: 'printed' as Legends, title: 'As printed' }, { value: 'assigned' as Legends, title: 'What they do' }]} on={legends} onPick={setLegends} />
-          <Button>Layer settings</Button>
+          <Button onClick={() => setPart('R_LAYER')}>Layer settings{edited.some((key) => key.startsWith(`${name}/R_LAYER/`)) && <em className="spot" title="Unsaved changes" />}</Button>
         </div>
       </header>
       <main>
         <Picture {...shownOn(layer)} label="The keyboard" part={null} looks={looks} legends={legends} hasPalm={hasPalm} background={null} onPick={(one) => (setOver(null), setPart(one))} onHover={(one, x, y) => setOver(one ? { part: one, x, y } : null)} />
+        {!part && <><Marks of={shownMarks} /><Key of={shownMarks} /></>}
       </main>
-      {over && !part && <div className="tip" style={{ top: over.y + 16, ...(over.x > innerWidth - 200 ? { right: innerWidth - over.x + 10 } : { left: over.x + 14 }) }}><b>{over.part.endsWith('PANEL') ? 'LED panel' : looks[over.part]?.text || 'None'}</b>{titleOf(over.part)}</div>}
+      {over && !part && <div className="tip" style={{ top: over.y + 16, ...(over.x > innerWidth - 200 ? { right: innerWidth - over.x + 10 } : { left: over.x + 14 }) }}><b>{over.part.endsWith('PANEL') ? 'LED panel' : looks[over.part]?.text || 'None'}</b>{titleOf(over.part)}<Said marks={marks[over.part] ?? []} /></div>}
       {part && (
         <div className="cover">
           <Editor
-            part={part} layer={layer} looks={looks} legends={legends} keep={keep} onPart={setPart} onClose={close}
+            part={part} layer={layer} looks={looks} legends={legends} keep={keep} ballOf={(ball) => ({ mode: now[`${name}/${ball}/mode`] as string | undefined, speeds: now[`${name}/${ball}/speeds`] as { Scroll: number; Pointer: number } | undefined })} onPart={setPart} onClose={close}
             onLook={(one, look) => change((was) => ({ ...was, [`${layer.name}/${one}/look`]: look }))}
           />
         </div>
       )}
     </div>
   );
+}
+
+/** What each part of a layer is marked with. */
+function marksOf(layer: string, edited: string[], now: Record<string, unknown>): Record<string, Mark[]> {
+  const all: Record<string, Set<Mark>> = {};
+  const add = (part: string, mark: Mark) => (all[part.replace(/_PANEL_.*/, '_PANEL')] ??= new Set()).add(mark);
+  for (const [mark, parts] of Object.entries(MARKS[layer] ?? {})) for (const part of parts) add(part, mark as Mark);
+  for (const key of edited) if (key.startsWith(`${layer}/`)) add(key.split('/')[1]!, 'unsaved');
+  for (const [key, value] of Object.entries(now)) {
+    const [on, part, what] = key.split('/') as [string, string, string];
+    if (on !== layer || value === undefined || value === null) continue;
+    add(part, 'changed');
+    if (what === 'haptic') add(part, 'haptic');
+  }
+  return Object.fromEntries(Object.entries(all).map(([part, marks]) => [part, [...marks]]));
 }
 
 /** In the middle over the picture, where the eye is. At the bottom of the window nobody saw them. */

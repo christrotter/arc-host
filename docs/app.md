@@ -14,7 +14,7 @@
 
 | Page | What's on it |
 |---|---|
-| Keyboard | the layers and the boards. A click on a part opens its editor |
+| Keyboard | the layers, the keyboard in 3D and the pedals. A click on a part opens its editor, which fills the page (`board-view.md`) |
 | Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
 | Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Trackball | when each ball was cleaned, how far it has rolled since and when it's due, and under "Experiments" how much worse each rolls than when it was clean, on a graph, and what's recorded of each day (`trackball-care.md`). It's about the keyboard on show |
@@ -22,7 +22,7 @@
 | Logs | the service's logs, which go on as they're written |
 | Settings | the service (start, stop, restart, and whether it starts at login) and updating the app, then what's set for this computer: the look, permissions, meeting keys, copies in a folder, the firmware folder, and how much of the logs is kept |
 
-⌘1 to ⌘7 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search.
+⌘1 to ⌘7 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, Discard and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`).
 
 ## How it works
 
@@ -49,9 +49,20 @@
 
 A theme is a folder with no code, in `themes/` or in the user's own folder, where it needs no build either. A palette is a file with three to five colours, in `palettes/`, in a theme or in the user's own folder. `docs/themes.md` is how to make one, also with an LLM.
 
+## An editor
+
+There's one, for every kind of part and for a layer (`editor/Editor.tsx`). It fills the page, with the part in 3D as the lowest thing in it, and what's behind it can't be reached meanwhile.
+
+- **The core says what's in it and where:** each section of a `look` has a `column`, which is `left`, `middle` (over the picture), `right` or empty (all along the top). A new kind of part needs nothing here.
+- **A row without a value of its own shows what it would be,** dimmed, as `Default: …`. "Clear setting" goes back to that. For a yes or no, picking the default does it.
+- **Tap and hold are two buttons.** Each has the list to itself, and only keycodes with a `hold` are in the one for hold.
+- **Undo while an editor is open leaves it open,** if the step was on the same layer. Otherwise it goes to the layer that it was on.
+
 ## A device file
 
 `devices/` has one for each board, in the pixels of the photo that it was measured from. The left half is the mirror image of the right one, so each part is there once with both names. They say where things are and nothing about what they do. A test in `crates/view` fails if a part is missing or there twice.
+
+The keyboard has a model next to it, `arcboard_mk22.glb`, with its parts by the same names (`board-view.md`).
 
 ## Building it
 
@@ -96,9 +107,9 @@ Neither of these shows a window or takes the keyboard, so they can run while som
 A script is the body of an async function. `tools/page.js` has what it can use: `click`, `press`, `type`, `until`. This one opens a key and takes a picture:
 
 ```js
-await until('.board');
+await until('.picture[data-ready]', 40000);
 await click('[data-part="R_R1_C4"]');
-await until('.popover');
+await until('.sheet');
 await shot('key');
 ```
 

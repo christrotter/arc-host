@@ -83,7 +83,7 @@ export function AppPicker({ onPick, onCancel }: Props) {
       <div className="line-up">
         <Text
           value={typed} autoFocus onType={setTyped} aria-label="Search"
-          placeholder={browser ? 'Search, or type a site' : 'Search the apps that run, or type a site'}
+          placeholder={browser ? 'Search, or type a site' : 'Search apps or type a site'}
           onKeyDown={(event) => {
             if (event.key === 'Escape') onCancel();
             else if (event.key === 'Enter' && site) pickSite(site);
@@ -92,13 +92,13 @@ export function AppPicker({ onPick, onCancel }: Props) {
             event.preventDefault();
           }}
         />
-        {!browser && <Button isOn={isPointing} title="Click on a window of the app. Esc stops" onClick={point}>Point at it</Button>}
+        {!browser && <Button isOn={isPointing} title="Click the app’s window. Esc to cancel." onClick={point}>Select the app</Button>}
       </div>
       <div className="choices">
         {browser && (
           <button type="button" className="choice" onClick={() => onPick({ match: { bundleId: browser.bundleId }, name: browser.name })}>
             <Picture match={{ bundleId: browser.bundleId }} />
-            <span className="words">All of {browser.name}, whatever the site</span>
+            <span className="words">All sites in {browser.name}</span>
           </button>
         )}
         {site && !sites.includes(site) && <SiteChoice site={site} onPick={pickSite} />}
@@ -110,11 +110,11 @@ export function AppPicker({ onPick, onCancel }: Props) {
         ))}
         {sites.length > 0 && (browser || wanted) && (
           <>
-            <h4>Sites that were in front</h4>
+            <h4>Recent sites</h4>
             {sites.map((one) => <SiteChoice key={one} site={one} onPick={pickSite} />)}
           </>
         )}
-        {listed.length === 0 && sites.length === 0 && !site && <p className="none">Nothing that runs is called that.</p>}
+        {listed.length === 0 && sites.length === 0 && !site && <p className="none">No match.</p>}
       </div>
       <div className={names({ 'line-up': true })}>
         <Button isSmall onClick={onCancel}>Cancel</Button>

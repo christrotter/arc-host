@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use wire::files::{named_json, place_json, read_named_keycode, why_kept};
 
-use crate::editor::{Choice, Editor, Field, Input, Removal, Row, SETTINGS, Shape, Use, View, Way, plain, shape};
+use crate::editor::{Choice, DEFAULT, Editor, Field, Input, Removal, Row, Shape, Use, View, Way, plain, shape};
 use crate::qmk;
 use crate::settings::hold_modes;
 use crate::words::{self, Words};
@@ -113,7 +113,7 @@ fn keycode() -> Input {
 }
 
 fn hold_mode() -> Shape {
-    shape(&["holdMode"], "Counts as held", Input::Choice { options: hold_modes() }, SETTINGS)
+    shape(&["holdMode"], "Counts as held", Input::Choice { options: hold_modes() }, DEFAULT)
 }
 
 /// How a layer key turns its layer on.
@@ -181,7 +181,7 @@ fn shapes(look: &Lookup, does: &Does) -> Vec<Shape> {
                 action(&["hold"], "Held"),
                 action(&["doubleTap"], "Tapped twice"),
                 action(&["tapThenHold"], "Tapped, then held"),
-                shape(&["term"], "Held after", term, SETTINGS),
+                shape(&["term"], "Held after", term, DEFAULT),
                 hold_mode(),
             ]
         }
@@ -303,7 +303,7 @@ pub fn editor(view: &View, name: &str) -> Option<Editor> {
         shapes.push(what);
         shapes.extend(self::shapes(look, &named.does));
     }
-    shapes.push(shape(&["led"], "Led", Input::Led { cannot: vec![] }, "none of its own"));
+    shapes.push(shape(&["led"], "LED", Input::Led { cannot: vec![] }, "none of its own"));
     shapes.push(shape(&["detail"], "Described as", Input::Text, ""));
     let sources = [(own, String::new()), (json!({"detail": words::unnamed(look, name)}), String::new())];
     let mut rows = view.rows(shapes, &sources);

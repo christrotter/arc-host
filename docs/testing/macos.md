@@ -9,7 +9,7 @@ You need macOS 13 or later.
 Get it from [the releases](https://github.com/christrotter/arc-host/releases) with M24, if there's one and your Mac has Apple silicon. Then do M3. Otherwise build it: this needs [Homebrew](https://brew.sh), and Xcode for the certificate.
 
 - [ ] **M24. From a release.** Download the newest `.dmg` and open it. Drag Arc Host to Applications, and open it from there. If macOS says that it wasn't opened, go to System Settings > Privacy & Security, scroll down and click "Open Anyway". It says "Welcome to Arc Host". Under "Service" click "Start": within a few seconds it says "Running", and "Start at login" is "On". Skip M1, M2 and M4.
-- [ ] **M29. Not from the disk image.** Only with M24, before you drag it. Open Arc Host right in the disk image's window and click "Start". The bottom of the window says to move it to the Applications folder first. Quit it, and go on with M24.
+- [ ] **M29. Not from the disk image.** Only with M24, before you drag it. Open Arc Host right in the disk image's window and click "Start". The top of the window says to move it to the Applications folder first. Quit it, and go on with M24.
 - [ ] **M1. Get a certificate, once.** macOS ties what you allow to it. In Xcode's settings, add your Apple account, then under its certificates add "Apple Development". A free account will do. `security find-identity -v -p codesigning` then lists it.
 - [ ] **M2. Build it.** In Terminal:
 
@@ -39,17 +39,17 @@ Now do A1 and A2 on [the other page](any-os.md), so there's a copy of your setup
 - [ ] **M5. The icon.** Open Arc Host from Applications in your home folder. There's an icon in the menu bar and none in the Dock. A click on it shows the window, and another hides it. A right-click has "Open Arc Host" and "Quit Arc Host".
 - [ ] **M6. It shows how the keyboard is.** Unplug the keyboard: the icon changes. Plug it in: it changes back. Pointing at it says the same in words.
 - [ ] **M7. The keyboard doesn't need the window.** Quit Arc Host from the icon. Layers for apps still come and go on the keyboard.
-- [ ] **M8. The shortcuts.** In the window, ⌘S saves, ⌘Z undoes, ⇧⌘Z redoes, ⌘W closes the window and ⌘Q quits.
+- [ ] **M8. The shortcuts.** In the window, ⌘S saves, ⌘Z undoes, ⇧⌘Z and ⌘Y redo, ⌘W closes the window and ⌘Q quits.
 - [ ] **M21. The pages' shortcuts.** ⌘1 to ⌘7 show the seven pages, and ⌘, shows Settings. ⌥⌘← and ⌥⌘→ go to the page before and after. ⌘F goes to the search on Keycodes and on Logs.
 - [ ] **M22. Show the file.** On the Logs page, click "Show the file": Finder opens with that file picked.
-- [ ] **M9. Point at an app.** Click "Add an app", then "Point at it", then a window of another app. That app is picked, and its window doesn't react to the click. Do it again and press Esc: nothing is picked.
+- [ ] **M9. Select an app.** Click "Add app layer", then "Select the app", then a window of another app. That app is picked, and its window doesn't react to the click. Do it again and press Esc: nothing is picked.
 
 ## Permissions
 
 macOS should ask for something only right after you do the step here.
 
 - [ ] **M10. Chrome's sites.** With Chrome open, go to the Settings page and click "Allow…" next to "Chrome". Allow it: the page says "Allowed". If you said no before, it opens System Settings instead, at the right list.
-- [ ] **M11. A site's layer.** Click "Add an app", type a site such as `github.com`, change a key's led on its layer and save. In Chrome, the led changes when you go to that site and when you switch to its tab, and changes back on any other site.
+- [ ] **M11. A site's layer.** Click "Add app layer", type a site such as `github.com`, change a key's led on its layer and save. In Chrome, the led changes when you go to that site and when you switch to its tab, and changes back on any other site.
 - [ ] **M12. The local network.** Only with a WLED strip. macOS asks once whether Arc Host may find devices on your network. Allow it: the strip shows the layer within a few seconds.
 - [ ] **M13. The meeting keys.** Only if your keyboard has them. On the Settings page, click "Allow…" next to "Zoom, Teams and Slack", and allow it in System Settings. Back in the window it says "Allowed". Join a call in Zoom, Teams or Slack: the keys turn the microphone and the camera on and off, and their leds follow, also when you click in the app itself. On macOS 27.3 or later, write down each step that macOS shows you: that version hasn't been tried.
 - [ ] **M14. Google Meet.** Do M10 first, and in Chrome turn on View > Developer > Allow JavaScript from Apple Events. The meeting keys work in a call there too.

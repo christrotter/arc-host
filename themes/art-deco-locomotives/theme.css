@@ -3,8 +3,8 @@
   background: repeating-conic-gradient(from 0deg at 50% 160%, color-mix(in srgb, var(--accent) 9%, var(--sidebar)) 0 3deg, var(--sidebar) 3deg 9deg);
   box-shadow: inset 0 -2px 0 var(--sidebar), inset 0 -3px 0 var(--accent), inset 0 -5px 0 var(--sidebar), inset 0 -6px 0 var(--accent);
 }
-.foot {
-  box-shadow: inset 0 2px 0 var(--sidebar), inset 0 3px 0 var(--accent);
+.changes {
+  box-shadow: inset 0 -2px 0 var(--window), inset 0 -3px 0 var(--accent);
 }
 .top .name, h1 {
   font-family: Limelight, Jost, sans-serif;

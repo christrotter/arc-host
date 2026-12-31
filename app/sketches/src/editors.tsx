@@ -3,12 +3,12 @@
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { Button, Segments, names } from '../../ui/src/controls.tsx';
-import { type Layer, codeOf, finsOf, looks as made, titleOf } from './data.ts';
+import { HAPTICS, LAYERS, type Layer, TRIGGERS, codeOf, finsOf, looks as made, titleOf } from './data.ts';
 import type { Keep } from './history.ts';
 import { Animation, Box, Codes, Colours, Haptic, Record as Recorder, Slider } from './fields.tsx';
 import { Picture } from './Picture.tsx';
-import { BELOW } from './lights.ts';
-import type { Look, Turn } from './scene.ts';
+import { BELOW, type Look } from './looks.ts';
+import type { Turn } from '../../ui/src/model/scene.ts';
 
 export interface Props {
   part: string;
@@ -18,8 +18,15 @@ export interface Props {
   onLook(part: string, look: Look): void;
   /** a setting of this part that isn't in its look */
   keep: Keep;
+  /** how a trackball is set on this layer */
+  ballOf(part: string): BallSettings;
   onPart(part: string): void;
   onClose(): void;
+}
+
+export interface BallSettings {
+  mode?: string | undefined;
+  speeds?: { Scroll: number; Pointer: number } | undefined;
 }
 
 const BLACK = '#0c0d0f';
@@ -226,8 +233,69 @@ function PanelEditor({ part, layer, looks, onLook, onClose }: Props) {
   );
 }
 
+/** What a layer has of its own. Its name and colour show on the keyboard's screen and fins, so that's where the camera goes. */
+function LayerEditor({ part, layer, looks, keep, onPart, onClose, ballOf }: Props) {
+  const { screen, colour: first } = LAYERS.find(({ name }) => name === layer.name)!;
+  const isMouse = layer.name === 'MOUSE';
+  const [label, setLabel] = keep<string>('label', '');
+  const [colour, setColour] = keep<string | null>('colour', first);
+  const [animation, setAnimation] = keep<Pick<Look, 'animation' | 'period' | 'depth' | 'second'>>('animation', {});
+  const [apps, setApps] = keep<string[]>('apps', layer.isApp ? [layer.when] : []);
+  const [page, setPage] = keep<string>('page', '');
+  const [haptics, setHaptics] = keep<Record<string, string>>('haptics', {});
+  const [trigger, setTrigger] = keep('trigger', TRIGGERS[0]!);
+  const pick = (title: string) => (
+    <label className="pair" key={title}>{title}
+      <select className="field-text" value={haptics[title] ?? ''} onChange={({ target }) => setHaptics({ ...haptics, [title]: target.value })}>
+        <option value="">Default: {HAPTICS[0]}</option>
+        {HAPTICS.map((one) => <option key={one}>{one}</option>)}
+      </select>
+    </label>
+  );
+  const ball = (side: 'L' | 'R', title: string) => {
+    const { mode = side === 'L' ? 'Scroll' : 'Pointer', speeds = { Scroll: 400, Pointer: 1600 } } = ballOf(`${side}_ball`);
+    return <button type="button" className="code link" onClick={() => onPart(`${side}_ball`)}><b>{title}</b><span>{mode}{mode !== 'Off' && `, ${speeds[mode as 'Scroll'].toLocaleString('en')} CPI`}</span></button>;
+  };
+  return (
+    <Sheet part={part} title={layer.name} sub="Layer settings" className="key-sheet layer-sheet" onReset={() => [setLabel, setColour, setAnimation, setApps, setPage, setHaptics, setTrigger].forEach((set) => set(undefined))} onClose={onClose}>
+      <div className="left stack">
+        <Box title="Active when" {...(!layer.isApp && { value: layer.when })}>
+          {layer.isApp
+            ? (
+              <>
+                <ul className="apps">{apps.map((one) => <li key={one}>{one}<span className="grow" /><Button look="plain" isSmall onClick={() => setApps(apps.filter((it) => it !== one))}>Remove</Button></li>)}</ul>
+                <Button isSmall onClick={() => !apps.includes('example.com') && setApps([...apps, 'example.com'])}>Add app or site</Button>
+              </>
+            )
+            : <p className="note">Set by firmware.</p>}
+        </Box>
+        {layer.isApp && <Box title="Shortcuts page"><input className="field-text" aria-label="Shortcuts page" placeholder="https://…" value={page} onChange={({ target }) => setPage(target.value || undefined)} /></Box>}
+        <Box title="Name on keyboard screen">
+          <input className="field-text" aria-label="Name on keyboard screen" maxLength={8} placeholder={isMouse ? layer.name : screen} value={label} onChange={({ target }) => setLabel(target.value || undefined)} />
+          {isMouse && <p className="note">The screen keeps the name of the layer below while this one is on.</p>}
+        </Box>
+        <Box title="Trackballs"><div className="stack">{ball('L', 'Left')}{ball('R', 'Right')}</div></Box>
+        {layer.isApp && <div className="inline"><Button isSmall>Copy to another app...</Button><Button isSmall look="danger">Delete layer</Button></div>}
+      </div>
+      <div className="stage"><Picture {...shownOn(layer)} label="The keyboard’s screen and fins" part={part} looks={looks} background={BLACK} /></div>
+      <div className="right">
+        <Colours value={colour} below="#ffffff" onSet={setColour} />
+        <Animation value={animation} onSet={setAnimation} />
+        <Box title="Haptics">
+          <div className="stack">
+            {pick('Keys')}
+            <div className="pair">Keys trigger on<Segments label="Keys trigger on" options={TRIGGERS.map((one) => ({ value: one, title: one }))} on={trigger} onPick={setTrigger} /></div>
+            {['Ring encoders', 'Upper encoders', 'Lower encoders'].map(pick)}
+          </div>
+        </Box>
+      </div>
+    </Sheet>
+  );
+}
+
 export function Editor(props: Props) {
   const { part } = props;
+  if (part.endsWith('_LAYER')) return <LayerEditor key={props.layer.name} {...props} />;
   if (part.endsWith('_PANEL')) return <PanelEditor key={part} {...props} />;
   if (part.endsWith('_ball')) return <BallEditor key={part} {...props} />;
   if (/RING|TOP/.test(part)) return <EncoderEditor key={part} {...props} />;

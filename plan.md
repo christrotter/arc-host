@@ -19,7 +19,7 @@ Written 2026-12-24 from the code at qmk-hid-host `7a2f731` and firmware 5.48.1. 
 | 0. Spikes | done 2026-12-24 |
 | 1. Core | done 2026-12-24 |
 | 2. Service | done 2026-12-25: `arc savetest` passes on the user's keyboard, and the user says it all works. It has been their daily one since |
-| 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works |
+| 3. Keyboard page | done 2026-12-25: the user has it on their keyboard and says it all works. Built again on 2026-12-31, in 3D, from the UI review: the user has tried it and says it works |
 | 4. Rest of the app | built 2026-12-25 and tested on pretend boards. The user's full pass is next |
 | 5. Flashing | done 2026-12-26: the user has flashed both halves of a keyboard and both pedals from the app |
 | 6. Package, move both Macs, retire the old app | begun 2026-12-25: the package, updates and the icon at login are built. Moving the Macs is next |
@@ -93,7 +93,7 @@ app/      Tauri shell and web UI
 devices/   themes/   palettes/   docs/
 ```
 
-**The app is Tauri 2 with TypeScript and React.** Its own process is Rust, themes are easy, and the board, forms and popovers are routine web work. The logic is in the core, so the UI can be replaced. The board is SVG, drawn as in `docs/board-view.md`.
+**The app is Tauri 2 with TypeScript and React.** Its own process is Rust, themes are easy, and the board, forms and popovers are routine web work. The logic is in the core, so the UI can be replaced. The keyboard is a 3D model and the pedals are SVG, as `docs/board-view.md` says.
 
 ## One kind of layer
 
@@ -177,7 +177,8 @@ The board view, the one layer list, the key editor, the app picker (crosshair, r
 - Themes are data: fonts, shapes and colours. A new theme is a new folder with no code. **There's one picture of the boards, as System has it,** in every theme and palette (the user, 2026-12-27): shapes, colours and letters. Only light and dark differ. What themes could set there is gone from the app, and with it 8-bit's boards of big pixels.
 - **From 2026-12-26 they work as Winamp's skins did** (the user): a folder can also have style rules and pictures, and start from another theme. The user's own are read while the app runs, so an LLM can make one from a picture while the user watches. `docs/themes.md` is the guide, and `tools/theme.mjs` takes the pictures and finds text that's hard to read. 8-bit was the first: VT323 was ragged at every size it had, so it has Departure Mono now.
 - **From 2026-12-27 the look is three choices** (the user): a base theme, then light or dark, then a palette. A palette has a name and three colours, `base`, `main` and `spark`, with `paper` and `second` if they're wanted. Every other colour is worked out from them so that it can be read. A theme comes with palettes of its own, any palette goes with any theme, and the user's own are files that the Settings page makes. Art deco locomotives is the theme that shows it. "Keyboard palette" was a theme before and is a palette now, and who had it on gets 8-bit with that palette.
-- Carried over, as it worked: the true-to-life board, the key editor popover, unsaved edits that never block, one Reset.
+- **From 2026-12-31 the keyboard is in 3D, and an editor fills the page** (the user, UI review). It took the place of the flat keyboard and the popover, with no switch between them. `app/ui/src/board/` stays for the pedals until they have a model too. What was decided and what's left is in `ui-review.md`.
+- Carried over, as it worked: unsaved edits that never block, one Reset.
 - White is offered as numbers, never as the name `WHITE`: by name it shows the base effect (`docs/core.md`, "Led numbers that aren't a colour").
 - Closing the window hides it.
 

@@ -259,6 +259,8 @@ export interface AppSettings {
   colours?: Value[];
   /** haptics that were picked, the last first */
   haptics?: string[];
+  /** those with a star, which come first in the list */
+  stars?: string[];
   /** whether to look for a newer app each day. It does if this isn't there */
   looksForUpdates?: boolean;
 }
@@ -375,6 +377,8 @@ export interface Row {
   from: string | null;
   /** what it would be without a value here. Null if it needs one, or has none */
   clear: string | null;
+  /** the value of that, if it's known */
+  otherwise: Value;
   note: string | null;
   /** what the user has to see */
   warning: string | null;
@@ -398,11 +402,18 @@ export interface Tab {
   fields: Field[];
 }
 
+/** Fields that belong together. `column` is where they go beside the picture of what's edited, empty if there's none. */
+export interface Section {
+  title: string;
+  column: 'left' | 'middle' | 'right' | '';
+  tabs: Tab[];
+}
+
 export interface Editor {
   title: string;
   /** what it does, if that isn't on the page already */
   words: string | null;
-  sections: { title: string; tabs: Tab[] }[];
+  sections: Section[];
   /** the edit that puts all of it back as it was made, or null if that changes nothing */
   reset: Edit | null;
   /** for what can go as a whole. `cannot` is why it can't right now */
@@ -452,6 +463,8 @@ export interface Look {
   layers: LayerRow[];
   parts: Record<string, Part>;
   balls: [Ball, Ball];
+  /** what the keyboard's screens call the layer */
+  screen: string;
   fins: (Led | null)[];
   posts: Led;
   editor: Editor | null;
@@ -483,6 +496,8 @@ export interface Code {
   title: string;
   /** what it is, as a layer's file can have it under a name that isn't here. Not there while something has still to go in it */
   number?: number;
+  /** what the key does held, for one that has another in it for a tap */
+  hold?: string;
   also?: string[];
   colour?: string | null;
 }

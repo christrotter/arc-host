@@ -36,13 +36,13 @@ export function Top() {
   useEffect(() => void shell.state(tray.words, tray.kind), [shell, tray.words, tray.kind]);
   return (
     <header className="top" data-tauri-drag-region>
-      <span className="grow" data-tauri-drag-region>
+      <span className="how" data-tauri-drag-region>
         <span className="name" data-tauri-drag-region>Arc Host</span>
-        <Button look="plain" className={names({ state: true, [kind]: kind })} title={`${words}. A click shows its page`} onClick={() => (now === well ? store.showDevice(null) : store.openTab('trackball'))}>
+        <Button look="plain" className={names({ state: true, [kind]: kind })} title={`${words}. Click to see details`} onClick={() => (now === well ? store.showDevice(null) : store.openTab('trackball'))}>
           {words}
         </Button>
         {service === 'gone' && (
-          <Button isSmall onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start it</Button>
+          <Button isSmall onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start host service</Button>
         )}
         {update.newer && <Button isSmall onClick={() => store.openTab('settings')}>Update to {update.newer.version}</Button>}
       </span>

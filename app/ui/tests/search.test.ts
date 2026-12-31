@@ -55,3 +55,10 @@ test('what fits best comes first', () => {
 test('every group is there when nothing is typed', () => {
   assert.deepEqual(search(groups, ' ').map(({ title }) => title), ['Yours', 'Layers', 'Editing', 'Everything else']);
 });
+
+test('a long group is cut, says how many it has, and is whole when asked for', () => {
+  const codes = Array.from({ length: 13 }, (_, i) => ({ name: `KC_F${i + 1}`, cap: `F${i + 1}`, title: `F${i + 1}` }));
+  const long = [{ title: 'Long', codes }, { title: 'Short', codes: codes.slice(0, 12) }];
+  assert.deepEqual(search(long, '').map((group) => [group.codes.length, group.all]), [[12, 13], [12, undefined]]);
+  assert.deepEqual(search(long, '', ['Long'])[0], long[0]);
+});

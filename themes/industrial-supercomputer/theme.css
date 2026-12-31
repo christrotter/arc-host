@@ -9,7 +9,7 @@
 }
 
 /* The doors: perforated steel. The holes are faint, as there's text on them. */
-.side, .foot {
+.side, .changes {
   background: radial-gradient(circle, color-mix(in srgb, var(--text) 6%, var(--sidebar)) 1.1px, transparent 1.5px) 0 0 / 6px 6px var(--sidebar);
 }
 

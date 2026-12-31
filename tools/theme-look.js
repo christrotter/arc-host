@@ -95,7 +95,7 @@ const wear = async (theme, palette, mode) => {
 };
 
 // a pretend keyboard takes a few seconds to start, as a real one does
-await until('.board', 30000);
+await until('.picture[data-ready]', 40000);
 let problems = [];
 const drawn = [];
 for (const mode of ['light', 'dark']) {
@@ -104,7 +104,7 @@ for (const mode of ['light', 'dark']) {
   await wear(THEME, PALETTE, mode);
   const now = drawing();
   const other = now.findIndex((one, i) => one.join() !== right[i]?.join());
-  if (right.length < 100 || now.length !== right.length || other >= 0) {
+  if (right.length < 20 || now.length !== right.length || other >= 0) {
     const how = other < 0 ? `${now.length} shapes, not ${right.length}` : `"${now[other][0]}" has ${now[other].filter((one, i) => one !== right[other]?.[i]).join(', ')}`;
     drawn.push(`${THEME}: the boards don't look as in System, ${mode}: ${how}`);
   }
@@ -115,7 +115,9 @@ for (const mode of ['light', 'dark']) {
   };
   await seen('keyboard');
   await click('[data-part="R_R1_C4"]');
-  await until('.popover');
+  await until('.sheet');
+  // the camera has to get there
+  await wait(1200);
   await seen('editor');
   await press('Escape');
   for (const page of ['Keycodes', 'Devices', 'Trackball', 'Insights', 'Logs', 'Settings']) {

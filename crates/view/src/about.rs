@@ -39,6 +39,9 @@ pub struct Code {
     /// what it is, as a layer's file can have it under a name that isn't here. None while something has still to go in it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<u16>,
+    /// what the key does held, for one that has another keycode in it for a tap
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold: Option<String>,
     /// its other names, to find it by
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<&'static str>,
@@ -92,7 +95,8 @@ fn layers_keys(look: &Lookup) -> Group {
             };
             let words = words::keycode(look, &Keycode(name.replace(MORE, tap)), Device::Keyboard);
             let number = look.keycode(&Keycode(name.clone()), Device::Keyboard).ok();
-            codes.push(Code { words: unfilled(words, way), name, number, also: Vec::new(), colour: None });
+            let hold = (*way == "LT").then(|| words::layer_named(look, &layer.name));
+            codes.push(Code { words: unfilled(words, way), name, number, hold, also: Vec::new(), colour: None });
         }
     }
     Group { title: "Layers".into(), codes }
@@ -103,7 +107,7 @@ fn unfilled(mut words: words::Words, way: &str) -> words::Words {
     match way {
         "LT" => {
             words.cap = MORE.into();
-            words.title = words.title.replacen('A', "Another key", 1);
+            words.title = words.title.replacen('A', "a key", 1);
         }
         "LM" => {
             words.title = words.title.replacen('⇧', "modifiers", 1);
@@ -116,8 +120,9 @@ fn unfilled(mut words: words::Words, way: &str) -> words::Words {
 fn held_keys() -> Group {
     let hold = |name: &str, glyphs: &str| Code {
         name: format!("{name}({MORE})"),
-        words: words::Words { cap: MORE.into(), title: format!("Another key when tapped, {glyphs} when held") },
+        words: words::Words { cap: MORE.into(), title: format!("Tap for a key, hold for {glyphs}") },
         number: None,
+        hold: Some(glyphs.into()),
         also: Vec::new(),
         colour: None,
     };
@@ -125,6 +130,7 @@ fn held_keys() -> Group {
         name: format!("{name}({MORE})"),
         words: words::Words { cap: format!("{glyphs}{MORE}"), title: format!("{glyphs} with another key") },
         number: None,
+        hold: None,
         also: Vec::new(),
         colour: None,
     };
@@ -160,7 +166,14 @@ fn keycodes(look: &Lookup, on: Device) -> Vec<Group> {
         // one of QMK's that the setup says something about: it's in QMK's groups too
         let qmks = qmk::code(number).filter(|code| code.names().any(|one| one == name));
         let also = qmks.into_iter().flat_map(qmk::Code::names).filter(|one| *one != name).collect();
-        Some(Code { name: name.into(), words: words::keycode(look, &keycode, on), number: Some(number), also, colour })
+        Some(Code {
+            name: name.into(),
+            words: words::keycode(look, &keycode, on),
+            number: Some(number),
+            hold: None,
+            also,
+            colour,
+        })
     };
     let group = |title: &str, names: Vec<&String>| Group {
         title: title.into(),
@@ -175,9 +188,9 @@ fn keycodes(look: &Lookup, on: Device) -> Vec<Group> {
     let defines = look.names.defines.iter().map(|(name, _)| name).filter(own).collect();
     // a key that's left out does what the layer below has, so this is the only way to have it do nothing
     let nothing = group("", vec![&"KC_NO".into()]);
-    let mine = group("Yours", look.setup.keycodes.keys().collect());
-    let boards = group(if on == Device::Keyboard { "The keyboard's own" } else { "The pedals' own" }, boards);
-    let defines = group("The firmware's names", defines);
+    let mine = group("Custom", look.setup.keycodes.keys().collect());
+    let boards = group(if on == Device::Keyboard { "Keyboard" } else { "Pedals" }, boards);
+    let defines = group("Firmware", defines);
     let mut groups = vec![nothing, mine, layers_keys(look), boards, defines, held_keys()];
     groups.extend(qmk::CODES.iter().map(|(title, codes)| {
         Group {
@@ -188,6 +201,7 @@ fn keycodes(look: &Lookup, on: Device) -> Vec<Group> {
                     name: code.name.into(),
                     words: words::Words { cap: code.cap.clone(), title: code.title.clone() },
                     number: Some(code.number),
+                    hold: None,
                     also: code.also.clone(),
                     colour: None,
                 })

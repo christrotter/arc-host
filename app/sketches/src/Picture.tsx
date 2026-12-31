@@ -1,8 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
-import { type Holder, type View, theScene } from './scene.ts';
+import { still } from '../../ui/src/model/lights.ts';
+import { type Holder, type View, theScene } from '../../ui/src/model/scene.ts';
+import { type Look, shownAs } from './looks.ts';
 
-interface Props extends View {
+interface Props extends Omit<View, 'looks' | 'fins'> {
+  looks: Record<string, Look>;
+  fins?: (string | null)[];
   label: string;
   /** for a picture that parts can be picked in */
   onPick?(part: string): void;
@@ -12,7 +16,9 @@ interface Props extends View {
 }
 
 /** The keyboard in 3D. There's one of it, which goes to whichever of these came last. */
-export function Picture({ label, onPick, onHover, isPieces, ...view }: Props) {
+export function Picture({ label, onPick, onHover, isPieces, looks, fins, screen = 'QWERTY', ...more }: Props) {
+  const shown = useMemo(() => shownAs(looks), [looks]);
+  const view: View = { ...more, looks: shown, screen, scans: 2150, ...(fins && { fins: fins.map((one) => (one ? still(one) : null)) }) } as View;
   const box = useRef<HTMLDivElement>(null);
   const holder = useRef<Holder | null>(null);
   const pressed = useRef<[number, number]>([0, 0]);

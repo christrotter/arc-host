@@ -35,7 +35,7 @@ test('the names that a theme can set are the ones that the style sheet has', () 
   const set = new Set([...root.matchAll(/^ {2}--([\w-]+):/gm)].map(([, name]) => name!));
   assert.deepEqual([...set, ...NEEDED].sort(), Object.keys(TOKENS).sort());
   // the rest are the app's own: what a led shows, and what a part of the page tells what's in it
-  const own = /^(led|light|shown|paint|ink|level|on-level)$/;
+  const own = /^(led|light|shown|paint|ink|level|on-level|wide)$/;
   for (const [, name] of style.matchAll(/var\(--([\w-]+)/g)) assert.ok(own.test(name!) || name! in TOKENS, name);
 });
 
@@ -167,7 +167,7 @@ test('what is wrong with a theme is said, and what to do', () => {
     'x: theme.css: there\'s no file "no.png" in its folder',
     'x: theme.css: nothing has the class "buton". Did you mean "button"?',
   ]);
-  assert.deepEqual(its({}, { 'theme.css': '.shell { opacity: 0 }' }), ['x: theme.css: nothing has the class "shell". Did you mean "cell"?']);
+  assert.deepEqual(its({}, { 'theme.css': '.shell { opacity: 0 }' }), ['x: theme.css: nothing has the class "shell". Did you mean "sheet"?']);
 });
 
 test('one of the user’s own takes the place of one with its name', () => {

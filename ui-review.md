@@ -1,6 +1,6 @@
 # UI review
 
-A walk through the whole app with the user, one round at a time, to settle what stays, changes or goes. **Nothing here is built, and nothing gets built until the review is done.** Then each decision goes to `issues.md` or `improvements.md`.
+A walk through the whole app with the user, one round at a time, to settle what stays, changes or goes. **The Keyboard page and its editors are built** (2026-12-31, the user's go-ahead), with the bars that every page shares. The rest waits until the review is done. Then each decision goes to `issues.md` or `improvements.md`.
 
 Each round is a page on a private whiteboard with pictures, numbered findings and a table of the words on the screen: <https://claude.ai/artifact/EHbPvkwEgo2ixnKb5hXf7t>. Only the user closes a round. What's below is what the user decided, unless it says "Claude's".
 
@@ -195,7 +195,7 @@ It covers K11, K12, K15, K17 to K20, K24 and K26. What's settled for it:
 - **The caps look like the real ones,** with their own legends (many only have a bar), on the face of the thumb caps too.
 - **A trackball has a speed for scrolling and one for pointing.** The firmware has one speed for each ball on a layer, and one for drag-scroll on all layers, so this needs an addition there.
 - **A tool to try out what colours to print the keyboard in:** click a part of the model and change its colour.
-- The model file stays out of the repo until the app needs it, for its size only.
+- The model file stays out of the repo until the app needs it, for its size only. It's in since 2026-12-31 (the user), as `devices/arcboard_mk22.glb`. The CAD file isn't.
 - The pedals come later in the same way, from photos and a STEP file of the user's.
 
 Decided after trying the second version (2026-12-31):
@@ -218,7 +218,39 @@ Decided after trying the third version (2026-12-31):
 
 **The user approved the fourth version, which has all of that, without further notes** (2026-12-31). It's what to build once the review is done. Claude added these, not decided: both of a trackball's speeds as arcs beside the ball, "Off" and "Rotate 90°" for a trackball, and in the colour tool one half or one piece at a time, finishes, saved schemes and a list to copy.
 
-Still without a sketch: a layer's settings, and the marks on the keys (K4).
+**Claude's, inferred from the rest as the user asked, and not seen by the user yet** (2026-12-31):
+
+- **A layer's settings** (sketches 11 and 12) are an editor like the others. The camera goes to the right half's screen and fins, as that's where the layer's name and colour show. "Trackballs" there says how each is set and opens its editor, in place of the same settings a second time.
+- **The marks on the keys** (K4): a yellow dot for unsaved and a red triangle for a problem always show. A blue diamond for "not the default" and a purple wave for "own haptic" only show with "What they do", so that "As printed" looks like the real keyboard. The stripes go, as keys from the layer below are dimmed. The marks that are on show are explained at the bottom left, and the tooltip says them in words. A layer with unsaved changes has the dot in the list too.
+
+### Built (2026-12-31)
+
+The page, its editors, the marks, the words, and the tabs and Save buttons on every page. How it works is in `docs/app.md` and `docs/board-view.md`.
+
+**The user tried it on their keyboard the same day:** the page, each kind of editor, saving and the layer's settings are right, and the marks are fine for now. Added from their notes: the box that counts the marks is in the middle, the wheel zooms to the pointer, and holding the middle button turns the keyboard until it's let go.
+
+**Decided, but not in it yet:**
+
+- "Load previous save" with the last 25 saves. The button is still "Discard".
+- Broken things that can't be saved (G5). Until then the count of problems stays, as nothing else would say so.
+- The icon for each device, and the bar with the keyboard's name (G16, G18).
+- Several keys at once (K7), and the right-click menu on a layer (K27). Copy and Delete are in the layer's settings.
+- Every installed app in the list for a new layer (K29). It has those that run, and recent ones.
+- Separate speeds for scrolling and pointing, which needs firmware.
+- The pedals in 3D, which needs their photos and STEP file.
+
+### Before building it
+
+Claude's, from reading the app's code (2026-12-31), and followed.
+
+- **What's easy:** each page is on its own. Only the Keyboard page uses the flat picture (`app/ui/src/board/`) and the box for editing (`editor/Editor.tsx`), and the core gives the new page the same data. So it's replaced as a whole, with no switch between old and new.
+- **The top bar and the Save buttons go first, on every page at once,** or the app would have two ways to save.
+- **The inputs are shared** with Keycodes and Devices (`editor/Fields.tsx`). They change in place for all three, never as a second set.
+- **The pedals stay flat until their model is there.** That's the one place where old and new show together.
+- **The core keeps deciding what can be set.** The sketches have their settings written out, so their editors are a guide and not code to copy. The 3D scene can be moved over.
+- **To find out first:** how fast the 3D is in the app's own web view (it was only tried in Chrome), arrow keys and spoken names for parts, which the flat picture has, and the app's content rules, which block loading a model file.
+- **Needs the user:** the model file has to be in the app, and the repo is treated as public.
+- **Left out until the firmware can:** separate speeds for scrolling and pointing.
 
 ### Lists, and adding a layer
 

@@ -57,7 +57,7 @@
   pointer-events: none;
 }
 
-.board path {
+.board path:where(:not(.mark path)) {
   fill: var(--paint);
 }
 
@@ -107,8 +107,6 @@ stop.dimmed { stop-color: color-mix(in srgb, var(--led), #4d4d4d); }
 .part .light { --paint: var(--shown); }
 .part .glow { --paint: var(--shown); opacity: 0.35; }
 .part .ridges { --paint: color-mix(in srgb, black 18%, var(--shown)); }
-.part .hatch { --paint: rgb(115 115 115 / 85%); }
-.hatch-line { fill: rgb(115 115 115 / 85%); }
 
 .ring.lit .light { --paint: color-mix(in srgb, white 15%, var(--shown)); }
 .ring .edge { --paint: var(--line); }
@@ -132,12 +130,6 @@ stop.dimmed { stop-color: color-mix(in srgb, var(--led), #4d4d4d); }
 .part.faint text { fill: var(--legend-faint); }
 .wheel.lit text { fill: var(--ink); }
 .wheel.lit.faint text { fill: color-mix(in srgb, var(--shown) 45%, var(--ink)); }
-
-/* signs: changed, doesn't work, not saved, has a haptic of its own */
-.part .notch { --paint: var(--cap-accent); }
-.part .notch.bad { --paint: var(--danger); }
-.part .dot { --paint: var(--cap-highlight); stroke: var(--cap); stroke-width: 0.5; }
-.part .squiggle { --paint: var(--cap-accent); }
 
 .part:hover .edge, .part.open .edge { --paint: var(--cap-highlight); }
 .part:hover .edge, .part.open .edge { stroke-width: 2.5; }

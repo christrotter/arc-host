@@ -26,7 +26,7 @@ export type Keep = <V>(name: string, first: V) => [V, (value: V | undefined) => 
 let gesture = 0;
 for (const kind of ['pointerdown', 'keydown'] as const) window.addEventListener(kind, (event) => void ((event as KeyboardEvent).repeat || gesture++), true);
 
-const differing = (a: Kept, b: Kept) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key])).length;
+const differing = (a: Kept, b: Kept): string[] => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
 
 export function useHistory(layer: string, onLayer: (name: string) => void) {
   const [all, setAll] = useState<All>(() => ({ now: {}, undo: [], redo: [], saves: [{ at: new Date(), kept: {} }] }));
@@ -35,7 +35,7 @@ export function useHistory(layer: string, onLayer: (name: string) => void) {
     const own = gesture;
     setAll((was) => {
       const now = to(was.now);
-      if (!differing(now, was.now)) return was;
+      if (!differing(now, was.now).length) return was;
       const isSame = was.undo.at(-1)?.gesture === own && !was.redo.length;
       return { ...was, now, undo: isSame ? was.undo : [...was.undo, { kept: was.now, layer, gesture: own }], redo: [] };
     });
@@ -50,7 +50,9 @@ export function useHistory(layer: string, onLayer: (name: string) => void) {
     onLayer(last.layer);
   }, [all, onLayer]);
 
-  const unsaved = useMemo(() => differing(all.now, all.saves[0]!.kept), [all]);
+  /** as layer/part/setting */
+  const edited = useMemo(() => differing(all.now, all.saves[0]!.kept), [all]);
+  const unsaved = edited.length;
   const save = useCallback(() => void (unsaved && setAll({ ...all, saves: [{ at: new Date(), kept: all.now }, ...all.saves].slice(0, MOST_SAVES) })), [all, unsaved]);
 
   useEffect(() => {
@@ -70,6 +72,6 @@ export function useHistory(layer: string, onLayer: (name: string) => void) {
     return () => window.removeEventListener('keydown', press);
   }, [save, step]);
 
-  return { ...all, unsaved, change, step, save, load: (kept: Kept) => change(() => kept) };
+  return { ...all, edited, unsaved, change, step, save, load: (kept: Kept) => change(() => kept) };
 }
 export type History = ReturnType<typeof useHistory>;

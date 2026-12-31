@@ -87,7 +87,8 @@ export function Text({ value, onType, onDone, isWrong, field, ...more }: TextPro
       {...more} ref={input} className="field-text" type="text" value={typed ?? (isWrong ? last : null) ?? value}
       spellCheck={false} autoComplete="off" aria-invalid={isWrong}
       onChange={({ target }) => {
-        setTyped(target.value);
+        // without onDone, whoever has the value has what's typed too, and can clear it
+        if (onDone) setTyped(target.value);
         onType?.(target.value);
       }}
       onBlur={done}
@@ -136,9 +137,9 @@ export function Lines({ value, onType, ...more }: LinesProps) {
 
 const MARGIN = 10;
 
-/** The bar at the bottom stays in reach: Undo and Save are there. */
-const roomFor = (): [width: number, height: number] =>
-  [window.innerWidth, document.querySelector('.foot')?.getBoundingClientRect().top ?? window.innerHeight];
+/** The bar with Undo and Save stays in reach. */
+const roomFor = (): [width: number, height: number, top: number] =>
+  [window.innerWidth, window.innerHeight, document.querySelector('.changes')?.getBoundingClientRect().bottom ?? 0];
 
 interface PopoverProps {
   anchor: DOMRect;
@@ -171,8 +172,8 @@ export function Popover({ anchor, title, children, spares, isUnder, onClose }: P
 
   useLayoutEffect(() => {
     const own = box.current!.getBoundingClientRect();
-    const [width, tall] = size;
-    const within = (at: number, long: number, room: number) => Math.max(MARGIN, Math.min(at, room - long - MARGIN));
+    const [width, tall, first] = size;
+    const within = (at: number, long: number, room: number, least = 0) => Math.max(least + MARGIN, Math.min(at, room - long - MARGIN));
     const middle = [anchor.left + anchor.width / 2 - own.width / 2, anchor.top + anchor.height / 2 - own.height / 2] as const;
     const sides = [
       { left: anchor.right + MARGIN, top: middle[1], room: width - anchor.right },
@@ -180,7 +181,7 @@ export function Popover({ anchor, title, children, spares, isUnder, onClose }: P
     ].sort((a, b) => b.room - a.room);
     const beside = !isUnder && sides.find(({ room }) => room >= own.width + 2 * MARGIN);
     const { left, top } = beside || { left: isUnder ? anchor.left : middle[0], top: anchor.bottom + MARGIN };
-    setPlace({ left: within(left, own.width, width), top: within(top, own.height, tall), isPlaced: true });
+    setPlace({ left: within(left, own.width, width), top: within(top, own.height, tall, first), isPlaced: true });
   }, [anchor, size, height, isUnder]);
 
   useEffect(() => {
@@ -202,7 +203,7 @@ export function Popover({ anchor, title, children, spares, isUnder, onClose }: P
   return (
     <div
       ref={box} className="popover" role="dialog" aria-label={title}
-      style={{ left: place.left, top: place.top, maxHeight: size[1] - 2 * MARGIN, visibility: place.isPlaced ? 'visible' : 'hidden' }}
+      style={{ left: place.left, top: place.top, maxHeight: size[1] - size[2] - 2 * MARGIN, visibility: place.isPlaced ? 'visible' : 'hidden' }}
     >
       {children}
     </div>

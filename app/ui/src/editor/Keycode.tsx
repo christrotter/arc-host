@@ -1,12 +1,13 @@
 // The input for a keycode: a list to search, a key to press, or QMK's own way to write it.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button, Text, names } from '../controls.tsx';
 import { useHere, useStore } from '../context.ts';
 import type { Code, Row } from '../types.ts';
 import { useRecorder } from './record.ts';
-import { isCalled, search } from './search.ts';
+import { type Group, isCalled, search } from './search.ts';
 
 interface Typed extends Code {
   note: string | null;
@@ -14,6 +15,24 @@ interface Typed extends Code {
 
 /** Where another keycode still has to go in a name, as in "LT(_NAV, …)". */
 const HOLE = '…';
+
+const Spot = createContext<HTMLElement | null>(null);
+/** Where a key's tap and hold are shown, for an editor that has a place for them. */
+export const TapSpot = Spot.Provider;
+
+const bare = (text: string) => text.replaceAll(' ', '');
+
+/** A keycode that does one thing tapped and another held, as those two. */
+function halvesOf(name: unknown, codes: Code[]): { hold: Code; tap: string } | null {
+  if (typeof name !== 'string') return null;
+  for (const hold of codes) {
+    if (!hold.hold) continue;
+    const [before, after] = bare(hold.name).split(HOLE) as [string, string];
+    const text = bare(name);
+    if (text.startsWith(before) && text.endsWith(after)) return { hold, tap: text.slice(before.length, text.length - after.length) };
+  }
+  return null;
+}
 
 export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boolean; onSet(value: string): void }) {
   const { store, shell } = useHere();
@@ -24,22 +43,39 @@ export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boo
   /** one with a hole, which the next one that's picked goes in */
   const [around, setAround] = useState<Code | null>(null);
   const [written, setWritten] = useState<Typed | null>(null);
+  const spot = useContext(Spot);
+  const [side, setOnly] = useState<'tap' | 'hold'>('tap');
+  const setSide = (now: 'tap' | 'hold') => {
+    setOnly(now);
+    setTyped('');
+    setAround(null);
+    setAt(0);
+  };
+  /** the groups that the user wants all of */
+  const [whole, setWhole] = useState<string[]>([]);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
   const groups = about && (isPedals ? about.pedalKeycodes : about.keycodes);
+  const every = useMemo(() => (groups ?? []).flatMap(({ codes }) => codes), [groups]);
+  const halves = useMemo(() => (spot ? halvesOf(row.now, every) : null), [spot, row.now, every]);
+  /** what the list is about */
+  const called = !spot ? row.own : side === 'hold' ? halves?.hold.name : row.own === null ? null : (halves?.tap ?? row.own);
   const found = useMemo(() => {
-    const all = search(groups ?? [], typed);
+    if (spot && side === 'hold') {
+      return search([{ title: '', codes: every.filter(({ hold }) => hold) }], typed, ['']);
+    }
+    const all = search(groups ?? [], typed, whole);
     // something with a hole can't go in another
-    return around ? all.map(({ title, codes }) => ({ title, codes: codes.filter(({ name }) => !name.includes(HOLE)) })) : all;
-  }, [groups, typed, around]);
+    return around ? all.map(({ title, codes, ...rest }) => ({ ...rest, title, codes: codes.filter(({ name }) => !name.includes(HOLE)) })) : all;
+  }, [groups, every, typed, around, whole, spot, side]);
   const isListed = found.some(({ codes }) => codes.some((code) => isCalled(code, typed.trim())));
   const mine = written && !isListed ? [{ title: '', codes: [written as Code] }] : [];
   const shown = [...mine, ...found].filter(({ codes }) => codes.length > 0);
   const flat = shown.flatMap(({ codes }) => codes);
   // two of the user's own can do the same, so what it does only counts if its name isn't here
-  const isNamed = useMemo(() => !!groups?.some(({ codes }) => codes.some((code) => isCalled(code, row.own))), [groups, row.own]);
-  const isOn = (code: Code) => (isNamed ? isCalled(code, row.own) : code.number !== undefined && code.number === row.number);
+  const isNamed = useMemo(() => !!groups?.some(({ codes }) => codes.some((code) => isCalled(code, called))), [groups, called]);
+  const isOn = (code: Code) => (isNamed ? isCalled(code, called) : !halves && code.number !== undefined && code.number === row.number);
 
   // what's typed may be a keycode that's in no list, such as LGUI(LSFT(KC_4))
   useEffect(() => {
@@ -63,12 +99,16 @@ export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boo
   const pick = (code: Code) => {
     setTyped('');
     setAt(0);
+    // a hold goes round the tap that's there
+    const tap = halves?.tap ?? (typeof row.now === 'string' && row.now ? row.now : null);
+    if (spot && code.hold && side === 'hold' && tap) return onSet(code.name.replace(HOLE, tap));
     if (code.name.includes(HOLE)) {
       setAround(code);
       field.current?.focus();
       return;
     }
-    onSet(around ? around.name.replace(HOLE, code.name) : code.name);
+    const outer = around ?? (spot && side === 'tap' ? halves?.hold : null);
+    onSet(outer ? outer.name.replace(HOLE, code.name) : code.name);
     setAround(null);
   };
 
@@ -80,11 +120,30 @@ export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boo
     );
   }, () => setRecording(false));
 
+  const record = (
+    <Button className="record" isOn={isRecording} title="Esc to cancel" onClick={() => setRecording(!isRecording)}>
+      {isRecording ? 'Press a key...' : 'Record'}
+    </Button>
+  );
+  const tapCap = halves ? (every.find((code) => bare(code.name) === halves.tap || isCalled(code, halves.tap))?.cap ?? halves.tap) : row.cap;
   return (
     <>
+      {spot && createPortal(
+        <>
+          <button type="button" className={names({ on: side === 'tap' })} aria-pressed={side === 'tap'} onClick={() => setSide('tap')}>
+            <small>{halves ? 'Tap' : 'Key'}</small><b>{tapCap || 'None'}</b>
+          </button>
+          <i />
+          <button type="button" className={names({ on: side === 'hold', unset: !halves })} aria-pressed={side === 'hold'} onClick={() => setSide('hold')}>
+            <small>Hold</small><b>{halves?.hold.hold ?? '+'}</b>
+          </button>
+          {side === 'hold' && halves && <Button isSmall onClick={() => onSet(halves.tap)}>Remove hold</Button>}
+          {record}
+        </>, spot,
+      )}
       <div className="line-up">
         <Text
-          field={field} value={typed} autoFocus placeholder={around ? 'Search for the other key' : 'Search keys, or type a keycode'}
+          field={field} value={typed} autoFocus placeholder={around ? 'Search for the tap key' : 'Search or type a keycode'}
           aria-label="Search keycodes"
           onType={(text) => {
             setTyped(text);
@@ -101,18 +160,16 @@ export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boo
             event.preventDefault();
           }}
         />
-        <Button isOn={isRecording} title="Press a key to use it. Esc stops" onClick={() => setRecording(!isRecording)}>
-          {isRecording ? 'Press a key' : 'Record'}
-        </Button>
+        {!spot && record}
       </div>
       {around && (
         <p className="note">
-          {around.title}: now pick the other key
+          {around.title}: now pick {around.hold ? 'the tap key' : 'the key'}.
           <Button isSmall onClick={() => setAround(null)}>Cancel</Button>
         </p>
       )}
       <div className="choices" ref={list} role="listbox" aria-label="Keycodes">
-        {shown.map(({ title, codes }, i) => (
+        {shown.map(({ title, codes, all }: Group, i) => (
           <div key={`${title}${i}`}>
             {title && <h4>{title}</h4>}
             {codes.map((code) => (
@@ -126,9 +183,10 @@ export function KeycodeInput({ row, isPedals, onSet }: { row: Row; isPedals: boo
                 <span className="code">{code.name}</span>
               </button>
             ))}
+            {!!all && <button type="button" className="choice more" onClick={() => setWhole([...whole, title])}>Show all {all}</button>}
           </div>
         ))}
-        {groups && shown.length === 0 && <p className="none">There’s no such keycode.</p>}
+        {groups && shown.length === 0 && <p className="none">No match.</p>}
       </div>
     </>
   );

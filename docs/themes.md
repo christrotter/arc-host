@@ -98,7 +98,7 @@ While there's a mistake that a theme can't be worn with, the app goes on with ho
 This matters more than being true to the picture.
 
 - **Contrast:** at least 4.5:1 for text, and 3:1 for hints. A palette sees to that, until a theme or an exact colour changes it. The tool measures it, also with a `theme.css`. It leaves out text that's over a picture or a gradient, so look at that yourself.
-- **Size:** 13px for ordinary text and 11px for small, or more. A font that looks small needs bigger numbers. Check that nothing is cut off, and give the editor more room with `box-width` if the letters are wide.
+- **Size:** 13px for ordinary text and 11px for small, or more. A font that looks small needs bigger numbers. Check that nothing is cut off, and give the boxes that open more room with `box-width` if the letters are wide.
 - **Pixel fonts:** their letters are only even at the size that they're drawn for, and at 2 or 3 times that. In between, `"smoothing": "none"` makes them ragged, which is what was wrong with 8-bit at first. Leave `smoothing` alone unless every size is one of those, and that on a screen that isn't Retina too. A font with thin or stepped strokes stays hard to read anyway: take another.
 - **Only one weight in the font?** Then bold looks like the rest, so tell titles apart by their size. A font with many weights in one file has them all.
 
@@ -115,16 +115,17 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 
 | Class | What it is |
 |---|---|
-| `.window` | all of it. In it `.top`, `.side` (the list), `.main` (the page) and `.foot` |
+| `.window` | all of it. In it `.top`, `.side` (the list), `.main` (the page) and `.changes` (Undo, Redo, Discard and Save, at the top of the page) |
 | `.item`, `.item.on` | a line in the list, and the one that's picked. In it `.title`, `.words`, `.picture`, `.sign` |
 | `.button`, and with it `.main-one`, `.danger`, `.small`, `.plain`, `.on` | buttons |
 | `.segments`, with `button.on` | a choice in one row. The pages at the top are `.segments.tabs` |
 | `.field-text`, `input[type='range']` | fields and sliders |
-| `.popover` | the editor, and any box that opens. In it `.section`, `.field`, `.swatch` |
+| `.sheet` | the editor, which fills the page. In it `.column`, `.stage` (the picture), `.section`, `.field`, `.swatch` |
+| `.popover` | any box that opens, such as the list of unsaved changes |
 | `.choices`, `.choice`, `.choice.on` | the list of keycodes |
 | `.block`, `.rows`, `.note` | a part of a page, its lines, and less important text |
 | `.log`, `.line` | the Logs page. A line has to stay 22px high |
-| `.boards`, `.board`, `.board-bar` | the keyboard and the pedals, each one, and the bar over it. The picture itself stays as it is |
+| `.model`, `.boards`, `.board-bar` | the keyboard in 3D, the pedals, and the bar over them. The pictures themselves stay as they are |
 
 `app/ui/src/style.css` has the rest. The tool says if a class isn't there.
 

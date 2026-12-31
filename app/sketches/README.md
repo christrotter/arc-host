@@ -5,16 +5,11 @@ Working sketches for the redesign of the Keyboard page's editors (`ui-review.md`
     npm install
     npm run dev        # http://localhost:5312
 
-The 3D model isn't in the repo, as it's made from the keyboard's CAD file. To make it (needs `uv`):
+**The app has these editors now** (2026-12-31), and the keyboard in 3D is the app's own: `app/ui/src/model/` and `docs/board-view.md`. What's only here is the tool for print colours. The rest is for trying the next idea.
 
-    uv run --script model/convert.py ~/Documents/arc-host-sketches/mk22.step
-
-- `src/scene.ts`: the keyboard in 3D. There's one for the whole window, and it draws only while something moves. The screens' sparkle does for as long as they're in view, 15 times a second.
-- `src/lights.ts`: what a led shows at a moment, with its animations and fades.
-- `src/decal.ts`: the legends on the caps.
-- `src/screen.ts`: the keyboard's own screen, as the firmware's `ui.c` draws it.
 - `src/paint.ts` and `src/Colours.tsx`: the tool for print colours. It keeps them in the browser.
 - `src/editors.tsx`: an editor for each kind of part. The model is always the lowest thing in it.
 - `src/Editors.stories.tsx`: the list of sketches.
 - `src/history.ts`: undo, redo and saves, for all that's set in the sketches of the window.
+- `src/Marks.tsx`: the marks on the keys, and what they mean.
 - `src/data.ts`: the made-up layers, and what's printed on the real caps.

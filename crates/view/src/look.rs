@@ -23,6 +23,8 @@ pub struct Look {
     pub parts: BTreeMap<&'static str, Part>,
     /// the left one and the right one
     pub balls: [Ball; 2],
+    /// what the keyboard's screens call the layer. While the mouse layer is on they keep the name of the one below
+    pub screen: String,
     /// from front to back
     pub fins: [Option<Led>; 4],
     /// the lights between the pedals
@@ -65,7 +67,7 @@ pub struct Part {
     pub caps: Vec<Cap>,
     /// what the app calls it on this layer
     pub label: Option<String>,
-    /// for an encoder while it's still, turned ⟲ and turned ⟳
+    /// for an encoder at rest, turned left and turned right
     pub leds: Vec<Led>,
     /// whether the layer has a haptic for it
     pub has_haptic: bool,
@@ -207,6 +209,10 @@ pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
         layers: layers.iter().map(row).collect(),
         parts: PartId::all().map(|id| (id.name(), view.look(id))).collect(),
         balls: [true, false].map(|is_left| view.ball(is_left)),
+        screen: match shown.when {
+            When::Trackball => view.stack.layers.last().map(|layer| layer.screen_label()).unwrap_or_default(),
+            _ => shown.screen_label(),
+        },
         fins: view.fins(),
         posts: view.posts(),
         editor,
@@ -269,7 +275,7 @@ impl View<'_> {
                 PartField::Key => said(*field),
                 PartField::Ccw => format!("⟲ {}", said(*field)),
                 PartField::Cw => format!("⟳ {}", said(*field)),
-                PartField::Led => format!("led {}", said(*field)),
+                PartField::Led => format!("LED {}", said(*field)),
                 PartField::Animation if self.stack.led(id, PartField::Led).moves.is_some() => said(*field),
                 PartField::Haptic | PartField::CcwHaptic | PartField::CwHaptic
                     if self.layer().get(id, *field).is_some() =>
@@ -291,8 +297,8 @@ impl View<'_> {
         Ball {
             title: editor.title,
             words: match own.is_empty() {
-                true if self.stack.layers.len() == 1 => "as the keyboard's settings have it".into(),
-                true => "as the layer below has it".into(),
+                true if self.stack.layers.len() == 1 => "Default".into(),
+                true => "Same as the layer below".into(),
                 false => own.join(" · "),
             },
             is_changed: self.is_ball_changed(if is_left { "left" } else { "right" }),

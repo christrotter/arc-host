@@ -35,14 +35,14 @@ Don't post the logs in public: they have your keyboard's serial and the names of
 
 ## Not tried on a real keyboard yet: do these first
 
-- [ ] **A3. Pull the cable during a save.** Change a key's led, click "Save to the keyboard", and pull the cable out while the bar at the bottom still moves. Plug it in again and wait for "Connected". The led has the old colour or the new one, and all the other keys work as before. If it has the old one, your change is still at the bottom as unsaved, and saving it works. Do this three times.
+- [ ] **A3. Pull the cable during a save.** Change a key's LED, click "Save to keyboard", and pull the cable out while the bar under the buttons at the top still moves. Plug it in again and wait for "Connected". The led has the old colour or the new one, and all the other keys work as before. If it has the old one, your change is still there at the top as unsaved, and saving it works. Do this three times.
 
   If the keyboard shows a layout that isn't yours, leave it plugged in for a minute with Arc Host running. It should put that right by itself. Report it either way.
 - [ ] **A4. The speed during a save.** Run `arc savetest SERIAL` and don't unplug anything for two minutes. The last line is `passed`. It changes the top left key's colour and puts it back.
 
 ## The window
 
-- [ ] **A5. Your keyboard is there.** Open Arc Host. It says "Connected" at the top, and the picture shows your own keys and colours.
+- [ ] **A5. Your keyboard is there.** Open Arc Host. It says "Connected" at the top, and the keyboard in the picture has your own colours. At the top right, click "What they do": the keys have what they do on them. Click "As printed": they look like the real ones.
 - [ ] **A6. Every layer.** Click through the list on the left. Each layer's keys and leds match what the keyboard does on that layer.
 - [ ] **A7. How it looks.** On the Settings page, next to "Theme", try System, 8-bit, Art deco locomotives, Industrial supercomputer and Thinking Machines supercomputer, each with Light and Dark. Look at every page. All text can be read, and nothing is cut off or overlaps. In 8-bit the letters look like an old computer's, but are even and easy to read, on the computer's own screen and on another one if you have it. In Thinking Machines supercomputer there are big cubes with lights behind the keyboard, blurred and so faint that they don't draw the eye. They stay where they are when the page scrolls, and other pages don't have them. The picture of the keyboard and the pedals is the same in all five, with the same grey case, dark keys and letters. Only the page behind it and the bars with "ARCBOARD MK22" and "ARCPEDALS MK2" change.
 - [ ] **A78. A theme of your own.** On the Settings page, next to "Your own themes", click "Show the folder". Make a folder `mine` in the `themes` folder that's shown, and in it a text file `theme.json` with this line: `{ "name": "Mine", "from": "8-bit", "palettes": { "pink": { "name": "Pink", "base": "#20202a", "main": "#ff2a6d", "spark": "#ffd000" } } }`. Within two seconds "Mine" is next to "Theme". Pick it: "Pink" is picked next to "Palette", and what's picked on the page is pink. Change `#ff2a6d` to `#00aaff` in the file and save it: it turns blue by itself. Take away the last `}`: the look stays, and a red line that starts with "mine:" says what's wrong. Pick another theme and delete the folder `mine`: it's off the list.
@@ -50,32 +50,39 @@ Don't post the logs in public: they have your keyboard's serial and the names of
 - [ ] **A80. A palette of your own.** Next to "Palette", click "Customize…". Click the colour next to "Main" and pick another: the window changes as you pick. Type a name next to "Its name" and click "Save as new". It's under "Yours", and picked. Quit Arc Host and open it again: it's still on. Click "Customize…", change "Spark" and click "Cancel": it's as you saved it. Click "Customize…", "Delete…" and then the red button: it's off the list, and the theme has its first palette again.
 - [ ] **A81. Colours from somewhere else.** Click "Customize…" and paste `264653 e76f51 f4f1de 2a9d8f` next to "Bring colours in". The window has these colours: dark blue-green, orange, cream and green. Paste only `264653`: it says "It needs at least three colours, such as #1f3d36". Click "Cancel": the colours are what they were.
 - [ ] **A82. The keyboard's own colours.** Next to "Palette", pick "The keyboard’s own". Press the key on the keyboard that changes its sparkle colours, if you have one: the window's colours change with it.
-- [ ] **A8. The size.** Make the window as small and as big as it goes. The boards stay whole, or can be scrolled to.
+- [ ] **A8. The size.** Make the window as small and as big as it goes. The keyboard and the pedals stay whole.
 - [ ] **A9. Close and open.** Close the window and open it again. It's there at once, on the same layer.
 
 ## Changing things
 
-Save after each one with "Save to the keyboard". It's done when the bottom left says "Everything is on the keyboard".
+Save after each one with "Save to keyboard", in the middle at the top. It's done when "Saved." is next to it. A click on a part opens its editor, and Esc or the × closes it.
 
 - [ ] **A10. A key, by searching.** Click a key, search for `volume`, pick one and save. The key does that.
 - [ ] **A11. A key, by pressing.** Click a key, click "Record", press a key and save. The key types what you pressed.
-- [ ] **A12. A led.** Pick a colour for a key and save. The led on the keyboard has it within a second. Try a key on each half.
-- [ ] **A13. An encoder.** Click an encoder and set something else for each direction under "Turn". After saving, turning it does that, each way.
-- [ ] **A14. A haptic.** Click a key, click "Pick one" under "Haptic" and move slowly over the list. You feel each one in that half. Pick one and save: the key plays it.
-- [ ] **A15. A trackball.** Click a trackball, move "Speed" far to one side and save. The pointer is clearly faster or slower.
+- [ ] **A12. An LED.** Pick a colour for a key: it has it in the picture too. Save. The LED on the keyboard has it within a second. Try a key on each half.
+- [ ] **A13. An encoder.** Click an encoder and set another key under "Turn left" and under "Turn right", and save. Turning it does that, each way, and the arrows in the picture point the way you turn it.
+- [ ] **A14. A haptic.** Click a key, click "Choose..." under "Haptic" and move slowly over the list. You feel each one in that half. Click the star at one, close the list and open it again: that one is under "Starred". Pick one and save: the key plays it.
+- [ ] **A15. A trackball.** Click the trackball that moves the pointer, drag the handle of "Speed" beside the ball far to one side and save. The pointer is clearly faster or slower.
 - [ ] **A16. An animation.** Give a key a colour and an animation, and save. The led moves on the keyboard as it does in the window.
-- [ ] **A113. The mouse layer's colour.** Only with keyboard firmware 6.11 or newer. Show the mouse layer, click "The layer’s settings", pick another "Colour" and save. Move a trackball that moves the pointer: the mouse light, one of the four rows of indicator lights, comes on in that colour on both halves, and fades out after you stop.
+- [ ] **A113. The mouse layer's colour.** Only with keyboard firmware 6.11 or newer. Show the mouse layer, click "Layer settings", pick another "Colour" and save. Move a trackball that moves the pointer: the mouse light, one of the four rows of indicator lights, comes on in that colour on both halves, and fades out after you stop.
 - [ ] **A17. A pedal.** Click a pedal, give it another key and save. The pedal does that.
-- [ ] **A18. Reset.** On a part that you changed, click "Reset" and save. It's as it was made, in the window and on the keyboard.
-- [ ] **A19. Undo.** Make three changes without saving. "Undo" three times takes them back one by one, and "Redo" brings them back. "Discard" takes them all back.
+- [ ] **A18. Reset.** On a part that you changed, click "Reset to default" and save. It's as it was made, in the window and on the keyboard.
+- [ ] **A19. Undo.** Make three changes without saving. "Undo" three times takes them back one by one, and "Redo" brings them back. "Discard" takes them all back. Do it once more with an editor open: the buttons are there too, and Undo leaves the editor open.
+- [ ] **A117. Every kind of part.** Click a key, a thumb key, the dpad, a ring, a top encoder, a trackball, the LED panel on the outer side of a half, and a pedal. Each time the picture comes closer to that part, and the settings beside it are for that part. The keyboard you see there looks like the one on your desk. Report what's wrong or hard to make out.
+- [ ] **A118. One key for a tap and a hold.** Click a key that types a letter. In the middle, click "Hold", pick "Tap for a key, hold for ⇧" from the list, and save. Tapped, the key types its letter, and held it's Shift. Click "Hold" again, then "Remove hold", and save: it only types its letter.
+- [ ] **A119. The marks.** Change a key and don't save. It has a yellow dot in the picture, and so has its layer in the list. A box below the keyboard, in the middle, says "Unsaved". Click "What they do": there may also be blue diamonds, "Not the default", and purple waves, "Own haptic". Point at a key with one: the box next to it says the same.
+- [ ] **A120. Without the mouse.** On the Keyboard page, press Tab until a key has a ring round it. The arrow keys go to the keys next to it, Return opens one, and Esc closes it with the ring where it was.
+- [ ] **A121. It stays smooth.** Point at many keys, open a few and close them, and change the window's size, with a layer whose LEDs move. The picture never gets stuck, and the computer's fan stays as it was.
+- [ ] **A122. Zoom.** On the Keyboard page, point at a key and scroll: the picture comes closer, and that key stays under the pointer. Point at another key and scroll on: it goes there. Scroll all the way back: the whole keyboard is there, in the middle. Do it in a key's editor too, with the pointer on the picture.
+- [ ] **A123. Turn it.** Hold the middle mouse button on the keyboard and move the mouse: the keyboard turns, and you can look at it from the sides and from low down. Let go: it springs back to where it was. No editor opens.
 
 ## Layers for apps
 
-- [ ] **A20. Add one.** Click "Add an app" and pick an app that runs, such as a text editor. Give one key another keycode and another colour, and save.
+- [ ] **A20. Add one.** Click "Add app layer" and pick an app that runs, such as a text editor. Give one key another keycode and another colour, and save.
 - [ ] **A21. It comes and goes.** Switch to that app: the led changes at once, the key does the new thing, and the layer has an "on" sign in the list. Switch to another app: both are as before.
 - [ ] **A22. Switch quickly.** Go back and forth between the two apps ten times, fast. The keyboard ends on the right layer.
-- [ ] **A33. Copy a layer.** Open "The layer's settings" on any layer, click "Copy it for another app…" at the end and pick an app. The new layer has the same keys and colours. Save, and it's on while that app is in front.
-- [ ] **A23. Remove it.** Open "The layer's settings" on that layer, click "Remove this layer" and save. The app has no layer of its own any more.
+- [ ] **A33. Copy a layer.** Open "Layer settings" on any layer, click "Copy to another app..." and pick an app. The new layer has the same keys and colours. Save, and it's on while that app is in front.
+- [ ] **A23. Remove it.** Open "Layer settings" on that layer, click "Delete layer" and save. The app has no layer of its own any more.
 
 ## Firmware 6.0
 
@@ -83,7 +90,7 @@ Only if the line that starts with `keyboard` in `arc status` has 6.0.0 or later.
 
 - [ ] **A60. Everything looks and works as before.** Go through your layers on the keyboard, and hold each layer key in turn. The colours on both halves, and what the keys do, are as they were before the new firmware. Only this may differ: a led that has an animation, but gets its colour from the layer below, now moves.
 - [ ] **A61. Without Arc Host.** Quitting the app isn't enough, as its service keeps running. Run `arc service off`: after about 10 seconds "APPSENSE" on the keyboard's screen is red. Unplug the keyboard and plug it in. After about 5 seconds your own keys and colours are there. Then run `arc service on`: "APPSENSE" is green again.
-- [ ] **A62. Pull the cable right after a save.** Change a key and a led on each half and save. As soon as the bottom left says "Everything is on the keyboard", pull the cable out, and plug it in again. All the changes are there.
+- [ ] **A62. Pull the cable right after a save.** Change a key and a led on each half and save. As soon as the top says "Saved.", pull the cable out, and plug it in again. All the changes are there.
 - [ ] **A63. A key that's held during a switch.** You need an app with a layer of its own, where one key does something else (A20). Hold that key, switch to the app with the mouse and let the key go. It did only what it did when you pressed it, and nothing keeps repeating. Press it again: now it does the app's.
 - [ ] **A64. White.** Give a key the colour white and save. The led is white, on the keyboard as in the window.
 - [ ] **A65. An animation on the colour from below.** On a layer that you get to with a key, pick a part whose colour is the layer below's, give it an animation and no colour, and save. While that layer is on, the led moves in the colour from below.
@@ -99,18 +106,18 @@ Only if the line that starts with `keyboard` in `arc status` has 6.7.0 or later,
 - [ ] **A87. They follow it.** After A86. Turn the encoder, then move the volume on the computer itself: the bright part goes along both times, without a wait that you notice. At the loudest all of the leds are bright. Mute the computer: all are dim, and still green, yellow and red. Unmute it: the bright part is back.
 - [ ] **A88. Another output.** After A86, and only if you have headphones or a second speaker. Switch the sound to that: the leds show its volume. (A screen that has no volume of its own shows none, and the encoder looks as it did before A86.)
 - [ ] **A89. Only while it changes the volume.** After A86. Hold a layer key, or switch to an app with a layer, where that encoder does something else: its leds look as they did before, and the volume is back after that. Click an encoder that doesn't change the volume: there's no "volume" among its animations.
-- [ ] **A100. Its colours and brightness.** After A86. Click the encoder. Under "Plays" there's "Quiet", "Louder" and "Loudest", each with a colour, then "Brightness" and "Dimmed to, after the volume". Pick another colour for all three, move "Dimmed to, after the volume" far down, and save: the leds have the new colours, and those after the volume are much dimmer.
+- [ ] **A100. Its colours and brightness.** After A86. Click the encoder. Under "Animation" there's "Quiet", "Louder" and "Loudest", each with a colour, then "Brightness" and "Dimmed to, after the volume". Pick another colour for all three, move "Dimmed to, after the volume" far down, and save: the leds have the new colours, and those after the volume are much dimmer.
 - [ ] **A101. One colour after the volume.** After A86, and only with firmware 6.8.0 or later on both halves. Click the encoder. Under "After the volume" pick "one colour" and save: the leds that the volume doesn't reach are white. Pick another colour under "In" and save: they have it. Pick the black one, "off", and save: they're off, and "Brightness after the volume" is gone. Pick "their own colours, dimmed" and save: they're dim green, yellow and red again.
 
 ### Firmware 6.6 on the keyboard
 
 Only if the line that starts with `keyboard` in `arc status` has 6.6.0 or later, on both halves.
 
-- [ ] **A90. Turn recording on.** On the Devices page, with "Keyboard" picked, set "Record trackball motion" to "yes" and click "Save and restart it". Once it's back, the Trackball page says "Recording while a ball moves" next to "Now". Roll a ball: within a few seconds "On this computer" has "1 day" and a size.
+- [ ] **A90. Turn recording on.** On the Devices page, with "Keyboard" picked, set "Record trackball motion" to "On" and click "Save and restart". Once it's back, the Trackball page says "Recording while a ball moves" next to "Now". Roll a ball: within a few seconds "On this computer" has "1 day" and a size.
 - [ ] **A91. The pointer feels as it did.** After A90. Move the pointer slowly and fast, scroll with the left ball, drag something, and scroll with the right ball if you have a key for that. All of it is as it was before you turned recording on.
 - [ ] **A92. The distance is right.** After A90. Measure how wide the right ball is, in millimetres, and times 0.0314 that's how many metres ten full turns are (a ball of 34 mm: 1.07 m). On the Trackball page, click "Experiments" and note what "Right ball" has for today. Turn the right ball ten full turns in one direction, as steadily as you can; a dot on it helps to count. What's added is right to within about 5 cm for each metre.
 - [ ] **A93. Clicks.** After A90, with "Experiments" open. Press the key for the left mouse button ten times: "Clicks" for today goes up by ten within a few seconds. Then roll both balls for a minute: "Lost" for today stays 0, or goes up by a few at most.
-- [ ] **A94. The speed while it records.** After A90. Run `arc watch 15` and roll both balls all the time until it ends. In the lines with `"event":"telemetry"`, note the numbers after `"scans"`. Set "Record trackball motion" to "no", save, and do the same again. The numbers are about the same both times, and all are over 1000. Set it to "yes" again.
+- [ ] **A94. The speed while it records.** After A90. Run `arc watch 15` and roll both balls all the time until it ends. In the lines with `"event":"telemetry"`, note the numbers after `"scans"`. Set "Record trackball motion" to "Off", save, and do the same again. The numbers are about the same both times, and all are over 1000. Set it to "On" again.
 - [ ] **A95. It stays on.** After A90. On the keyboard's own screens, change a trackball's speed ("R BALL", under `MOUSE`). Unplug the keyboard and plug it in: the Trackball page still says "Recording while a ball moves". Put the speed back.
 - [ ] **A96. The cable in the other half.** After A90. Plug the cable into the other half and roll both balls. On "Experiments", both go up for today.
 - [ ] **A97. Stop the service while a ball moves.** After A90. On the Settings page, next to "Status", click "Stop" while you keep rolling a ball with the other hand. Go on for ten seconds, then type a few words: the pointer and the keys work all the time. Click "Start": the Trackball page is there again, with what it had.
@@ -122,12 +129,12 @@ Only if the line that starts with `pedals` in `arc status` has 2.0.0 or later.
 - [ ] **A69. The pedals work as before.** Press each pedal on both feet, on your bottom layer and while you hold each layer key in turn. They do what they did before the new firmware, and their colours are as they were. Only the lights between the pedals may differ: they have the layer's colour as the window shows it.
 - [ ] **A70. A pedal's led, off.** On an app's layer, set a pedal's led to off and save. While that app is in front the led is dark, and otherwise as before.
 - [ ] **A71. The cable on the other foot.** Give a pedal on each foot another key and save. Wait 5 seconds, then plug the cable into the other foot. Both pedals still do what you set.
-- [ ] **A72. A layer's colour.** Give a layer that you get to with a key another colour in "The layer's settings", and save. Hold its key: the lights between the pedals have the new colour, on both feet.
+- [ ] **A72. A layer's colour.** Give a layer that you get to with a key another colour in "Layer settings", and save. Hold its key: the lights between the pedals have the new colour, on both feet.
 - [ ] **A73. The pedals as they were made.** Unplug the pedals. On the foot that the cable goes in, hold the pedal on the right down while you plug it in. The pedals do what they were made with, and an app's layer changes nothing on them. Unplug them and plug them in without holding anything: yours are back.
 
 ### Firmware 6.1 on the keyboard
 
-- [ ] **A74. Both halves set to the same side.** Only if you can easily get at the small left/right switch on a half's mainboard. Unplug the keyboard, move the switch of the half that the USB cable goes in, and plug it in. Within 15 seconds both screens say "BOTH SET TO" and "LEFT" or "RIGHT", with which switch to check, and the bottom left of the window says that both halves are set to that side. Unplug it, move the switch back, and plug it in: all is as before.
+- [ ] **A74. Both halves set to the same side.** Only if you can easily get at the small left/right switch on a half's mainboard. Unplug the keyboard, move the switch of the half that the USB cable goes in, and plug it in. Within 15 seconds both screens say "BOTH SET TO" and "LEFT" or "RIGHT", with which switch to check, and the top of the window says that both halves are set to that side. Unplug it, move the switch back, and plug it in: all is as before.
 
 ## Your own keycodes
 
@@ -142,19 +149,19 @@ On the Keycodes page. Save after each one, as before.
 
 On the Devices page, with "Keyboard" picked.
 
-- [ ] **A38. A setting that restarts it.** Not tried on a real keyboard yet. Move "Held after", then click "Save and restart it". The keyboard says "Starting again…" and is back within about ten seconds, with the new value. All keys work as before.
-- [ ] **A56. The kind of haptic motor.** Only if you know which kind your keyboard has. Under "Haptics", set "Motors" to that kind, "LRA" or "ERM" (with firmware 6.3 or newer, the motor with that in its name), then click "Save and restart it". Once it's back, press a key on each half: both halves buzz. If it can't be set, a line under it says that it takes firmware 5.50.
-- [ ] **A57. The motors stay as they are.** After A56, with "ERM" set, or the motor with that in its name. Move "Held after" and don't save. Click "Reset" next to "Settings": "Held after" goes back, and "Motors" still says what you set.
+- [ ] **A38. A setting that restarts it.** Not tried on a real keyboard yet. Move "Held after", then click "Save and restart". The keyboard says "Starting again…" and is back within about ten seconds, with the new value. All keys work as before.
+- [ ] **A56. The kind of haptic motor.** Only if you know which kind your keyboard has. Under "Haptics", set "Motors" to that kind, "LRA" or "ERM" (with firmware 6.3 or newer, the motor with that in its name), then click "Save and restart". Once it's back, press a key on each half: both halves buzz. If it can't be set, a line under it says that it takes firmware 5.50.
+- [ ] **A57. The motors stay as they are.** After A56, with "ERM" set, or the motor with that in its name. Move "Held after" and don't save. Click "Reset to default" next to "Settings": "Held after" goes back, and "Motors" still says what you set.
 - [ ] **A76. What the motors need.** Only with keyboard firmware 6.3 or newer. Under "Haptics", "Motors" has the motor by its name, and under it "Voltage" and a few more. Move "Voltage" all the way down, then "Peak voltage" too: after each, both halves buzz once, and after the second it's softer than before. Press some keys: they're softer too. Do nothing for a minute, then press a key: it's as strong as it was. The motor is now called "Custom LRA" or "Custom ERM". (An ERM has only "Voltage".)
 - [ ] **A77. The motor's own values come back.** After A76. Pick the motor that you had, above "Voltage": "Voltage" is what it was, and there's nothing left to save.
-- [ ] **A39. Bring a backup back.** Under "Backups", click "Bring it back" at an older one. The bottom left lists what it changes, and nothing is saved yet. "Discard" takes that back. Do it again and save: the keyboard is as it was then.
-- [ ] **A40. Bring back a folder.** Click "From a folder…" and pick the one from A2. The bottom left lists what's different.
+- [ ] **A39. Bring a backup back.** Under "Backups", click "Bring it back" at an older one. At the top there are unsaved changes, and a click on them lists what it changes. Nothing is saved yet. "Discard" takes that back. Do it again and save: the keyboard is as it was then.
+- [ ] **A40. Bring back a folder.** Click "From a folder…" and pick the one from A2. A click on the unsaved changes at the top lists what's different.
 - [ ] **A41. The demo.** Under "Demo", click "Start it" next to "Animations": the leds go through the animations, and "Stop it" appears. With keyboard firmware 6.12 or newer the coloured and white keys breathe, pulse, blink, show moving stripes and then a rainbow, about 6 seconds each. Press a key: they stop, and "Stop it" is gone.
 - [ ] **A114. The rainbow wave.** Only with keyboard firmware 6.12 or newer on both halves. Under "Demo", click "Start it" next to "Rainbow wave": every led on both halves is lit, and a rainbow moves from left to right over both. Watch for a led that stays dark or misses a colour. Click "Stop it": the keyboard looks as before.
 - [ ] **A115. A demo on a keyboard that sleeps.** Only with keyboard firmware 6.12 or newer on both halves. Leave the keyboard alone for 15 minutes, until its screens are off, and use the mouse or another keyboard to click "Start it" next to "Animations". The keyboard wakes and shows them. Click "Stop it": it goes back to sleep.
 - [ ] **A116. A demo on the keyboard that's not in use.** Only with two keyboards. On the Devices page, click the one that says "not in use". "Demo" says "Only on this keyboard, as another one is in use, until a key is pressed on it". Click "Start it" next to "Animations": only that keyboard shows them. The other one, the pedals and WLED stay as they are.
 - [ ] **A47. What a firmware file would do.** Only if somebody gave you a file that ends in `.arcfirmware`. On the Devices page, under "Firmware", click "Open a file…" and pick it. Its version is in the list, and what you should know before it goes on your keyboard is under it. Click "Not now", then "Remove": it's off the list. Don't click "Install it": that's not part of these checks.
-- [ ] **A42. A later template.** Only if there's an "Upgrade to" button. Click it and look at the list at the bottom left. Your own changes aren't in it, unless you picked "The new one" for them.
+- [ ] **A42. A later template.** Only if there's an "Upgrade to" button. Click it and look at the list of unsaved changes at the top. Your own changes aren't in it, unless you picked "The new one" for them.
 - [ ] **A83. It falls asleep slowly.** Only with keyboard firmware 6.4 or newer on both halves. Press the key that has `UI_SLEEP`, and let go of all keys (on the layers that the keyboard is made with, it's where S is on the `_MGMT` layer). The screens go dark at once. Over about 10 seconds the leds of both halves go out one by one, here and there, each fading softly, and slow twinkles take their place. No led jumps or flashes. Wait until all have changed, and press a key: the normal lights fade in over about 2 seconds. Do it again and press a key after about 5 seconds: the leds that had gone come back, and the others stay as they are.
 - [ ] **A84. The pedals fall asleep with it.** Only with pedal firmware 2.2 or newer on both feet, and keyboard firmware 6.4 or newer. Do A83 and look at the pedals: their leds change one by one in the same 10 seconds, and fade in again when you press a key on the keyboard.
 
@@ -191,20 +198,20 @@ On the Insights page. These need no special firmware.
 - [ ] **A55. Beside qmk console.** Only if you have the `qmk` command. On the Logs page, turn on "Info" and click "boards". Run `qmk console` in Terminal: within 5 seconds there's one new line, "someone started qmk console". Stop it with Ctrl-C: within 5 seconds there's "qmk console closed, resuming logging".
 - [ ] **A53. Clear the logs.** Only if you don't need them for a report. Under "Logs" on the Settings page, click "Clear logs…", then "Delete them". The size next to it goes down, and on the Logs page only new lines are left.
 - [ ] **A44. Copies in a folder.** On the Settings page, click "Pick one…" and pick an empty folder. Your setup is written there within a few seconds, and again after each save. Click "Stop".
-- [ ] **A48. A folder that isn't it.** On the Settings page, next to "Firmware folder", click "Pick it…" and pick any other folder. The bottom left says that it isn't the keyboard's firmware folder, and nothing is set.
+- [ ] **A48. A folder that isn't it.** On the Settings page, next to "Firmware folder", click "Pick it…" and pick any other folder. The top says that it isn't the keyboard's firmware folder, and nothing is set.
 - [ ] **A45. The meeting keys, off.** Turn "Meeting keys" off. The keys do nothing in a call. Turn them on again.
 
 ## Cables and computers
 
-- [ ] **A24. Change something while it's unplugged.** Unplug the keyboard and change a key. "Save to the keyboard" is grey. Plug it in: your change is still there and can be saved.
+- [ ] **A24. Change something while it's unplugged.** Unplug the keyboard and change a key. "Save to keyboard" is grey. Plug it in: your change is still there and can be saved.
 - [ ] **A111. Plugged in, without a fuss.** Unplug the keyboard, wait five seconds and plug it in. Within about ten seconds the top of the window says "Connected", and before that it never says that the storage isn't there. On the Logs page, "Error" and "Warn" are on already. Click "boards" next to them: there's no new line "its storage isn't there" from that time.
 - [ ] **A25. Quit with an unsaved change.** Change a key, quit Arc Host without saving and open it again. The change is still there as unsaved.
 - [ ] **A26. The other half.** Save a change and wait a minute. Move the cable to the keyboard's other half. The change is there too.
 - [ ] **A27. Two keyboards.** Plug in a second keyboard. On the Devices page both are listed. One says "in use" and the other "not in use". Click that one, then "Use this one": they change places.
-- [ ] **A58. Change the one that's not in use.** Only with two keyboards. On the Devices page, click the one that says "not in use". The bar at the top names it and says "not in use", and its settings, backups and demo are there. Move "Held after", then click "Save and restart …" at the bottom right, which has the start of its name. That keyboard starts again with the new value. The other one can type all the time, and still says "in use".
+- [ ] **A58. Change the one that's not in use.** Only with two keyboards. On the Devices page, click the one that says "not in use". The bar at the top names it and says "not in use", and its settings, backups and demo are there. Move "Held after", then click "Save and restart" at the top. That keyboard starts again with the new value. The other one can type all the time, and still says "in use".
 - [ ] **A59. The layers of the one that's not in use.** After A58, go to the Keyboard page. The top still names the one that's not in use. Change a key there and save: the key does that on that keyboard, and not on the other. On the Devices page, click the one that says "in use": the Keyboard page has that one's layers again.
 - [ ] **A28. Two computers.** Save a change on one computer, then move the keyboard to a second one with Arc Host. The change is there.
-- [ ] **A29. The same key on two computers.** On the first, change a key and don't save. Move the keyboard to the second, set the same key to something else and save. Move it back and save on the first. The bottom left says "1 change needs a decision". Click it: "Keep mine" and "Use theirs" each do what they say.
+- [ ] **A29. The same key on two computers.** On the first, change a key and don't save. Move the keyboard to the second, set the same key to something else and save. Move it back and save on the first. The top says "1 unsaved change, 1 conflict". Click it: "Keep local changes" and "Use remote changes" each do what they say.
 
 ## WLED
 

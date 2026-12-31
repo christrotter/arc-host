@@ -6,23 +6,32 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import file from '../model/right-half.glb?url';
-import { Decal } from './decal.ts';
+import file from '../../../../devices/arcboard_mk22.glb?url';
+import { FINISHES, coatOf, painted } from './coats.ts';
+import { Cap, Glass } from './decal.ts';
+import { Hand } from './hand.ts';
 import { type Frame, axisOf, mirrored, topOf, turnFaces } from './frames.ts';
-import { Light, type Look, OFF, type Rgb } from './lights.ts';
-import { FRAME } from './screen.ts';
-import { FINISHES, coatOf, paints } from './paint.ts';
+import { type Glow, Light, OFF, type Rgb, still } from './lights.ts';
 
-export type { Look } from './lights.ts';
+/** What's said of a part. */
+export interface Shown {
+  /** what it does */
+  text: string;
+  glow: Glow;
+  /** what it does is the layer below's */
+  isBelow?: boolean;
+}
 export type Turn = 'left' | 'right' | null;
 export interface View {
   /** what the camera looks at, or null for all of it */
   part: string | null;
   /** what the parts do and how they're lit */
-  looks: Record<string, Look>;
+  looks: Record<string, Shown>;
   /** the layer's name on the screens, and the colours of the fins from front to back */
   screen?: string;
-  fins?: (string | null)[];
+  /** scans in a second, for the screen on the half with the cable */
+  scans?: number | undefined;
+  fins?: (Glow | null)[];
   /** what's on the real caps, or what their keys do */
   legends?: 'printed' | 'assigned';
   /** which way an encoder turns right now */
@@ -41,7 +50,12 @@ export interface View {
 /** The keyboard's middle to the inner edge of a half, in mm. */
 const GAP = 6;
 const FLIGHT = 950;
-const UNLIT: Look = { text: '', led: null };
+/** The least between straight up and where it's seen from, in radians. */
+const TOP = 0.25;
+/** What only moves by itself is drawn this often, in ms: leds as often as the keyboard's own, and the screens' sparkle. */
+const TICK = 50;
+const UNLIT: Shown = { text: '', glow: OFF };
+const WHITE = still('#ffffff');
 /** The outer edge of the shell: what's further out from above is the wing with its led panel. */
 const WING = 128;
 /** What isn't printed has a colour of its own: colour, roughness, metalness. */
@@ -101,7 +115,8 @@ export class Scene {
   private readonly pieces = new Map<string, Piece>();
   private readonly frames = new Map<string, Frame>();
   private readonly wheels = new Map<string, { group: T.Group; axis: T.Vector3; arrows: Record<'left' | 'right', T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>> }>();
-  private readonly decals = new Map<string, Decal>();
+  private readonly caps = new Map<string, Cap>();
+  private readonly screens = new Map<string, Glass>();
   private readonly lights = new Map<string, Light>();
   private readonly trays: Tray[] = [];
   /** The wing's face looks down and away from the sun, so it's lit from where it's seen. */
@@ -113,11 +128,14 @@ export class Scene {
   private now: Place | null = null;
   private started = -Infinity;
   private spin = { x: 0, y: 0, near: 1 };
+  private readonly hand = new Hand();
   private through = new Set<string>();
   private isReady = false;
   private frame = 0;
   private ticks = 0;
   private last = 0;
+  /** what's laid over the picture and has to stay on its parts */
+  private readonly followers = new Set<() => void>();
   private hovered: string | null = null;
   private flashed = -Infinity;
   private pointed = -Infinity;
@@ -136,7 +154,7 @@ export class Scene {
       this.aim();
       this.wake();
     }).observe(this.canvas);
-    paints.subscribe(() => this.wake());
+    painted.subscribe(() => this.wake());
     void loaded.then((scene) => {
       this.build(scene);
       this.isReady = true;
@@ -177,6 +195,7 @@ export class Scene {
     this.view = view;
     if (isOther) {
       this.spin = { x: 0, y: 0, near: 1 };
+      this.hand.reset();
       this.from = this.now;
       this.started = performance.now();
       this.aim();
@@ -214,7 +233,7 @@ export class Scene {
         const mesh = new T.Mesh(own, new T.MeshStandardMaterial({ color: colour, roughness, metalness }));
         const inside = /^in_(RING|TOP_UPPER|TOP_LOWER)_/.exec(name)?.[1];
         Object.assign(mesh.userData, { key, part: isPanel ? `${side}_PANEL` : name.startsWith('R_') || name === 'ball' ? key : name.startsWith('dpad') ? `${side}_DPAD` : null });
-        const base = new T.Color(coatOf(paints.get().paint, key)?.colour ?? colour);
+        const base = new T.Color(coatOf(painted.get(), key)?.colour ?? colour);
         this.pieces.set(key, { mesh, base, inside: inside ? `${side}_${inside}` : name === 'body_ringbody' ? `${side}_RING` : null, isPalm: PALM.test(name) });
         this.scene.add(mesh);
         if (name === 'ball') {
@@ -233,12 +252,21 @@ export class Scene {
       const id = name === 'dpad_pad' ? 'R_DPAD' : name === 'body_lcd' ? 'R_LCD' : name;
       for (const [frame, part] of [[right, id], [mirrored(right), leftOf(id)]] as const) {
         this.frames.set(part, frame);
-        if (!isCap(part) && !part.endsWith('_LCD')) continue;
-        const decal = new Decal(frame, 0.15, part);
-        this.decals.set(part, decal);
-        this.scene.add(decal.mesh);
+        if (isCap(part)) {
+          const cap = new Cap(frame, part);
+          this.caps.set(part, cap);
+          this.scene.add(cap.mesh);
+        } else if (part.endsWith('_LCD')) {
+          // which half has the cable isn't known. The right one has it on the user's
+          const glass = new Glass(frame, part.startsWith('R'));
+          this.screens.set(part, glass);
+          this.scene.add(glass.mesh);
+        }
       }
     }
+    // a layer's settings show on the right half's screen and fins
+    const lcd = this.frames.get('R_LCD')!;
+    this.frames.set('R_LAYER', { ...lcd, at: lcd.at.clone().addScaledVector(lcd.up, 24) });
     // what turns with a wheel
     for (const { mesh, inside } of this.pieces.values()) {
       if (inside && /hub|axle|gear|ringbody/.test(mesh.userData.key as string)) this.wheels.get(inside)!.group.attach(mesh);
@@ -354,6 +382,68 @@ export class Scene {
     this.wake();
   }
 
+  /** The wheel, with the pointer at a place in the window. A part is close already. */
+  closer(by: number, x: number, y: number) {
+    const box = this.canvas.getBoundingClientRect();
+    if (this.hand.isTurning || !box.width) return;
+    this.hand.zoom(by, ((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2, this.view.part ? 0.35 : 0.15);
+    this.wake();
+  }
+
+  /** Turns it for as long as it isn't let go. */
+  turnBy(x: number, y: number) {
+    this.hand.drag(x, y);
+    this.wake();
+  }
+
+  letGo() {
+    this.hand.letGo();
+    this.wake();
+  }
+
+  /** Goes up whenever the camera is somewhere else, or the picture has another size. */
+  moved = 0;
+
+  /** Calls back with each new picture, for as long as what it returns isn't called. */
+  follow(tell: () => void) {
+    this.followers.add(tell);
+    this.wake();
+    return () => void this.followers.delete(tell);
+  }
+
+  /** The box round a part in the picture, in points. A wing's panel can't be seen from above, so it's the wing's top there. */
+  box(part: string): [left: number, top: number, right: number, bottom: number] | null {
+    const mesh = this.trays.find((tray) => tray.part === part)?.mesh ?? this.pieces.get(part)?.mesh ?? this.pieces.get(part.replace(/DPAD_PRESS$/, 'dpad_pad'))?.mesh;
+    if (!mesh) return null;
+    const { geometry } = mesh;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!;
+    let all: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    const corner = new T.Vector3();
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+      corner.set(x, y, z).applyMatrix4(mesh.matrixWorld).project(this.camera);
+      const [h, v] = [((corner.x + 1) / 2) * this.canvas.clientWidth, ((1 - corner.y) / 2) * this.canvas.clientHeight];
+      all = [Math.min(all[0], h), Math.min(all[1], v), Math.max(all[2], h), Math.max(all[3], v)];
+    }
+    return all;
+  }
+
+  /** Where a part's lower edge is in the picture, in points. */
+  spot(part: string): [number, number] | null {
+    const frame = this.frames.get(Scene.key(part)!);
+    if (!frame) return null;
+    const at = frame.at.clone();
+    const piece = part.includes('DPAD_') && this.pieces.get(part);
+    if (piece) {
+      piece.mesh.geometry.computeBoundingSphere();
+      at.copy(piece.mesh.geometry.boundingSphere!.center);
+    } else if (isCap(part)) at.addScaledVector(frame.up, frame.size[1] * -0.4);
+    // its middle is where the trackball is
+    else if (part.endsWith('_RING')) at.addScaledVector(frame.up, frame.size[1] * -0.46);
+    at.project(this.camera);
+    return [((at.x + 1) / 2) * this.canvas.clientWidth, ((1 - at.y) / 2) * this.canvas.clientHeight];
+  }
+
   // ---- the camera
 
   /** Where the camera goes for what's shown. */
@@ -366,7 +456,7 @@ export class Scene {
     this.to = this.placeOf(this.view.part);
     this.now ??= this.from = whole;
     const { part } = this.view;
-    this.through = part && !isWheel(part) && !part.endsWith('_ball') ? this.inWay(part) : new Set();
+    this.through = part && !isWheel(part) && !/_(ball|LAYER)$/.test(part) ? this.inWay(part) : new Set();
   }
 
   private placeOf(part: string | null): Place {
@@ -388,6 +478,7 @@ export class Scene {
     // from outside, tilted towards the user and seen a bit from their side
     if (isWheel(part)) return { target: at.clone().addScaledVector(out, long * -0.18), way: from(Math.cos(degrees(30)), -Math.sin(degrees(30)), -Math.tan(degrees(30))), far: far(long * 1.45, long * 1.45) + long / 2, up: up.clone() };
     if (part.endsWith('_ball')) return { target: at.clone(), way: from(1, 0.35), far: far(long * 1.02, long * 1.02) + long / 2, up: up.clone() };
+    if (part.endsWith('_LAYER')) return { target: at.clone(), way: from(1, 0.12), far: far(76, 108) + 12, up: up.clone() };
     if (part.endsWith('_PANEL')) return { target: at.clone(), way: out.clone(), far: far(size[0] * 1.2, size[1] * 1.3) + 12, up: up.clone() };
     const target = at.clone().addScaledVector(out, -3);
     if (part.includes('DPAD')) return { target, way: from(1, 0.28), far: far(long * 1.5, long * 1.5) + long / 2, up: up.clone() };
@@ -415,7 +506,7 @@ export class Scene {
     return found;
   }
 
-  private place(time: number): boolean {
+  private place(time: number, past: number): boolean {
     const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const go = isStill ? 1 : Math.min(1, Math.max(0, (time - this.started) / FLIGHT));
     const ease = go < 0.5 ? 4 * go ** 3 : 1 - (-2 * go + 2) ** 3 / 2;
@@ -432,13 +523,24 @@ export class Scene {
       way.applyAxisAngle(up.clone().cross(way).normalize(), this.spin.y).applyAxisAngle(new T.Vector3(0, 1, 0), -this.spin.x);
       up.applyAxisAngle(new T.Vector3(0, 1, 0), -this.spin.x);
     }
-    const away = far * (this.view.isLoose ? this.spin.near : 1);
-    this.camera.position.copy(target).addScaledVector(way, away);
+    const isByHand = this.hand.step(past, isStill);
+    const { near, pan, turn } = this.hand;
+    const half = far * Math.tan((this.camera.fov * Math.PI) / 360);
+    const right = up.clone().cross(way).normalize();
+    const pivot = target.clone().addScaledVector(right, pan[0] * half * this.camera.aspect).addScaledVector(way.clone().cross(right), pan[1] * half);
+    if (turn[0] || turn[1]) {
+      // it never goes over the top, where up and down would change places
+      const angle = up.angleTo(way);
+      way.applyAxisAngle(right, Math.max(TOP, Math.min(Math.PI - TOP, angle - turn[1])) - angle);
+      for (const one of [way, up]) one.applyAxisAngle(new T.Vector3(0, 1, 0), -turn[0]);
+    }
+    const away = far * near * (this.view.isLoose ? this.spin.near : 1);
+    this.camera.position.copy(pivot).addScaledVector(way, away);
     this.camera.up.copy(up);
-    this.camera.lookAt(target);
+    this.camera.lookAt(pivot);
     this.camera.near = Math.max(1, away / 20);
     this.camera.updateProjectionMatrix();
-    return go < 1;
+    return go < 1 || isByHand;
   }
 
   // ---- a picture
@@ -453,20 +555,26 @@ export class Scene {
     const past = Math.min(50, time - this.last);
     this.last = time;
     if (!this.to) return;
-    let isMoving = this.place(time);
-    const { part, looks, turn, roll, background, legends = 'printed', isDark, hasPalm = true, marked, isLoose, screen = 'QWERTY', fins = ['#ffffff'] } = this.view;
+    const before = this.camera.projectionMatrix.clone().multiply(this.camera.matrixWorldInverse);
+    let isMoving = this.place(time, past);
+    this.camera.updateMatrixWorld();
+    if (!before.equals(this.camera.projectionMatrix.clone().multiply(this.camera.matrixWorldInverse))) this.moved++;
+    const { part, looks, turn, roll, background, legends = 'printed', isDark, hasPalm = true, marked, isLoose, screen = '', scans, fins = [WHITE] } = this.view;
     this.scene.background = background ? new T.Color(background) : null;
     /** nearer to what it should be with each picture */
     const step = 1 - Math.exp(-past / 90);
-    const light = (key: string, own?: Look): Rgb => {
+    let isTicking = false;
+    const light = (key: string, own?: Glow): Rgb => {
       if (!this.lights.has(key)) this.lights.set(key, new Light());
       const one = this.lights.get(key)!;
-      if (one.show(isDark ? { text: '', led: OFF } : own ?? looks[key] ?? UNLIT, time)) isMoving = true;
+      const glow = isDark ? OFF : own ?? (looks[key] ?? UNLIT).glow;
+      if (one.show(glow, time)) isMoving = true;
+      if (glow.moves) isTicking = true;
       return one.now;
     };
     const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isAlone = !!part && (isWheel(part) || part.endsWith('_ball'));
-    const { paint } = paints.get();
+    const paint = painted.get();
     const fading = (since: number) => Math.max(0, 1 - (time - since) / 700);
     const flash = fading(this.flashed);
     const hover = isLoose ? fading(this.pointed) : 1;
@@ -495,7 +603,7 @@ export class Scene {
         }
         material.emissiveIntensity = (key.includes('DPAD_') ? 0.9 : 0.3) * (isOther ? 0.25 : 1);
       } else if (key.includes('_fins_')) {
-        const [r, g, b] = light(key, { text: '', led: fins[Number(key.at(-1)) - 1] ?? OFF });
+        const [r, g, b] = light(key, fins[Number(key.at(-1)) - 1] ?? OFF);
         asColour(scratch, [r, g, b]);
         const lit = Math.max(r, g, b);
         // an unlit one is dim, except where its own colour is what's looked at
@@ -544,18 +652,20 @@ export class Scene {
       material.color.set('#2f7fd6');
       mesh.visible = material.opacity > 0;
     }
-    for (const [key, decal] of this.decals) {
-      const on = key.endsWith('_LCD') ? `${key[0]}_body_lcd` : key;
-      const { opacity } = this.pieces.get(on)!.mesh.material;
-      decal.mesh.material.opacity = opacity;
-      decal.mesh.visible = opacity > 0.02;
-      if (key.endsWith('_LCD')) {
-        const at = decal.mesh.position.clone().project(this.camera);
-        // it sparkles for as long as it can be seen
-        const isSeen = opacity > 0.02 && Math.abs(at.x) < 1.4 && Math.abs(at.y) < 1.4;
-        decal.screen(isDark ? null : { layer: screen, isMouseLocked: false }, time, !isSeen || isStill);
-        if (isSeen && !isDark && !isStill) this.ticks ||= window.setTimeout(() => ((this.ticks = 0), this.wake()), FRAME);
-      } else decal.cap(light(key), legends === 'assigned' ? looks[key]?.text ?? '' : null, coatOf(paint, key)!.colour, looks[key]?.isBelow);
+    for (const [key, cap] of this.caps) {
+      const { opacity } = this.pieces.get(key)!.mesh.material;
+      cap.mesh.visible = opacity > 0.02;
+      const { text, isBelow } = looks[key] ?? UNLIT;
+      cap.show(light(key), legends === 'assigned' ? text : null, coatOf(paint, key)!.colour, !!isBelow, opacity);
+    }
+    for (const [key, glass] of this.screens) {
+      const { opacity } = this.pieces.get(`${key[0]}_body_lcd`)!.mesh.material;
+      glass.mesh.visible = opacity > 0.02;
+      const at = glass.mesh.position.clone().project(this.camera);
+      // it sparkles for as long as it can be seen
+      const isSeen = opacity > 0.02 && Math.abs(at.x) < 1.4 && Math.abs(at.y) < 1.4;
+      glass.show(isDark || !screen ? null : { layer: screen, isMouseLocked: false, scans }, time, !isSeen || isStill, opacity);
+      if (isSeen && !isDark && screen) isTicking = true;
     }
     for (const [key, { group, axis, arrows }] of this.wheels) {
       for (const [side, arrow] of Object.entries(arrows)) {
@@ -568,8 +678,10 @@ export class Scene {
     if (part?.endsWith('_ball') && roll) (isMoving = true), this.pieces.get(part)!.mesh.rotateOnWorldAxis(new T.Vector3(0.35, 0, -1).normalize(), past * 0.0004 * (0.3 + roll * 14));
     this.renderer.render(this.scene, this.camera);
     this.drawn++;
+    this.followers.forEach((tell) => tell());
     // nothing's drawn while nothing moves
     if (isMoving) this.wake();
+    else if (isTicking && !isStill) this.ticks ||= window.setTimeout(() => ((this.ticks = 0), this.wake()), TICK);
   };
 }
 

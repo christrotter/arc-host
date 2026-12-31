@@ -152,7 +152,7 @@ impl View<'_> {
     pub fn keyboard(&self) -> Editor {
         let section = |title, fields: &[KeyboardField]| {
             let fields = fields.iter().map(|field| self.setting(*field)).collect();
-            Section { title, tabs: vec![Tab { title: "", fields }] }
+            Section { title, column: "", tabs: vec![Tab { title: "", fields }] }
         };
         let mut sections = vec![
             section("Keys", &[KeyboardField::HoldMode, KeyboardField::Term, KeyboardField::OneShot]),

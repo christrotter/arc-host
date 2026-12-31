@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, Segments, names } from '../../ui/src/controls.tsx';
 import { ANIMATIONS, CODES, COLOURS, type Code, HAPTICS, TRIGGERS } from './data.ts';
-import { BELOW, type Look } from './lights.ts';
+import { BELOW, type Look } from './looks.ts';
 
 export function Box({ title, value, isDefault, onClear, children, className }: {
   title: string; value?: string; isDefault?: boolean; onClear?(): void; children?: ReactNode; className?: string;

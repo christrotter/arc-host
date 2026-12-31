@@ -9,7 +9,7 @@ import type { Row } from '../types.ts';
 export function AnimationInput({ row, offers, title, onSet }: { row: Row; offers: string[]; title: string; onSet(name: string): void }) {
   const { about } = useStore();
   const { own, now } = row;
-  if (offers.length === 0) return <p className="note">The keyboard has no animations yet.</p>;
+  if (offers.length === 0) return null;
   return (
     <div className="chips" role="radiogroup" aria-label={title}>
       {about?.animations.filter(({ name }) => offers.includes(name)).map(({ name, moves }) => (

@@ -1,6 +1,6 @@
 // Made up, so that no one's own layers are in a sketch. Names and ranges are the core's where it has them.
 
-import type { Look } from './lights.ts';
+import type { Look } from './looks.ts';
 
 export const COLOURS: [string, string][] = [
   ['Red', '#ff0000'], ['Coral', '#ff7c4d'], ['Orange', '#ff8000'], ['Amber', '#ffbf26'], ['Gold', '#ffd900'], ['Yellow', '#ffff00'],
@@ -37,12 +37,6 @@ export const CODES: Code[] = [
   { cap: 'click', title: 'Left click', name: 'MS_BTN1', group: 'Mouse' },
 ];
 export const codeOf = (cap: string): Code => CODES.find((one) => one.cap === cap) ?? { cap, title: cap, name: cap, group: '' };
-
-/** What's on the real caps, as in the user's photos. ▬ is a cap with only a bar. */
-const PRINTED = { L: ['~1▬▬▬▬', '▬QWERT', '▬ASDFG', '▬ZXCVB'], R: [['▬', '▬', '▬', '▬', '9', '▬'], ['Y', 'U', 'I', 'O', 'P', '▬'], ['H', 'J', 'K', 'L', '▬', ':;'], ['N', 'M', '<,', '>.', '?/', '▬']] };
-export const LEGENDS: Record<string, string> = Object.fromEntries(
-  (['L', 'R'] as const).flatMap((side) => PRINTED[side].flatMap((row, r) => [...row].map((legend, c) => [`${side}_R${r + 1}_C${c + 1}`, legend]))),
-);
 
 const RIGHT = ['67890-', 'YUIOP=', "HJKL';", 'NM,./⇧'];
 const LEFT = ['~12345', '⇥QWERT', '⎋ASDFG', '⇧ZXCVB'];
@@ -83,6 +77,14 @@ export const LAYERS: Layer[] = [
 ];
 /** From front to back: the layer, shift, command, and the mouse layer. */
 export const finsOf = ({ name, colour }: Layer): (string | null)[] => (name === 'MOUSE' ? [LAYERS[0]!.colour, null, null, colour] : [colour, null, null, null]);
+
+export type Mark = 'unsaved' | 'problem' | 'changed' | 'haptic';
+/** What a real keyboard would have by itself: a keycode that's gone, and some that aren't the default. */
+export const MARKS: Record<string, Partial<Record<Mark, string[]>>> = {
+  QWERTY: { changed: ['L_R1_C1', 'R_R2_C5', 'R_R4_C6', 'L_THUMB_3', 'R_RING'], haptic: ['R_R4_C6', 'R_THUMB_4', 'L_DPAD_PRESS'] },
+  SYMBOLS: { problem: ['R_R4_C5'], changed: ['L_R2_C3', 'R_R3_C5'] },
+  NAV: { changed: ['R_R3_C1', 'R_R3_C2', 'R_R3_C3', 'R_R3_C4'], haptic: ['R_R3_C1'] },
+};
 
 /** What the layers over QWERTY set, by half, row and column. */
 const OWN: Record<string, Record<string, string>> = {

@@ -2,14 +2,16 @@
 //! nothing about what they're for.
 
 use model::{
-    After, Animation, BallMode, Device, HapticEffect, HapticWhen, Hs, Keycode, Layer, LayerField, LayerHaptic,
-    LayerValue, Led, Lookup, PartAnimation, PartField, PartId, PartKind, PartValue, Place, Problem, Rest, RestColour,
-    Target, Tuning, Turn, VOLUME, When, screen_label,
+    After, Animation, BallMode, Device, HapticEffect, HapticWhen, Hs, KeyboardField, KeyboardSettings, Keycode, Layer,
+    LayerField, LayerHaptic, LayerValue, Led, Lookup, PartAnimation, PartField, PartId, PartKind, PartValue, Place,
+    Problem, Rest, RestColour, Target, Tuning, Turn, VOLUME, When, screen_label,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use wire::files::{BASE, Change, OFF, Templates, part_json, place_json, read_matches, setting_json, when_json};
-use wire::gaps::{Gap, ITS_OWN_LAYERS, Of, gap as gap_of};
+use wire::files::{
+    BASE, Change, OFF, Templates, keyboard_json, part_json, place_json, read_matches, setting_json, when_json,
+};
+use wire::gaps::{Gap, Of, gap as gap_of};
 
 use crate::keycodes::said_mods;
 use crate::stack::{LEDS, Stack};
@@ -62,6 +64,8 @@ pub struct Use {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Section {
     pub title: &'static str,
+    /// where it goes beside the picture of what's edited: "left", "middle" or "right". Empty where there's no picture
+    pub column: &'static str,
     pub tabs: Vec<Tab>,
 }
 
@@ -114,6 +118,8 @@ pub struct Row {
     pub from: Option<String>,
     /// what it would be if this didn't say it, if it can do without
     pub clear: Option<String>,
+    /// the value of that, if it's known
+    pub otherwise: Value,
     /// something to know about it
     pub note: Option<String>,
     /// something that the user can't be let miss
@@ -220,10 +226,11 @@ impl Shape {
 }
 
 pub fn plain(fields: Vec<Field>) -> Section {
-    Section { title: "", tabs: vec![Tab { title: "", fields }] }
+    Section { title: "", column: "", tabs: vec![Tab { title: "", fields }] }
 }
 
-pub const SETTINGS: &str = "the keyboard's setting";
+/// What comes from the keyboard's own settings or its firmware.
+pub const DEFAULT: &str = "Default";
 const PRESET: &str = "preset";
 
 pub fn options<T>(all: &[(&'static str, T)], titles: &[&str]) -> Vec<Choice> {
@@ -232,11 +239,11 @@ pub fn options<T>(all: &[(&'static str, T)], titles: &[&str]) -> Vec<Choice> {
 
 pub fn yes_or_no() -> Input {
     let option = |value: bool, title: &str| Choice { value: json!(value), title: title.into() };
-    Input::Choice { options: vec![option(true, "yes"), option(false, "no")] }
+    Input::Choice { options: vec![option(true, "On"), option(false, "Off")] }
 }
 
 fn haptic_when() -> Input {
-    Input::Choice { options: options(&HapticWhen::ALL, &["when it's pressed", "both ways", "when it's let go"]) }
+    Input::Choice { options: options(&HapticWhen::ALL, &["Press", "Both", "Release"]) }
 }
 
 /// The name of what's after the volume.
@@ -250,7 +257,7 @@ fn animation_shapes(look: &Lookup, own: Option<&PartAnimation>, is_layers: bool,
     let presets = look.setup.animations.keys().map(String::as_str);
     let all = presets.chain((!look.setup.animations.contains_key(VOLUME)).then_some(VOLUME));
     let names = all.filter(|name| has_volume || !look.is_volume(name)).map(String::from).collect();
-    let plays = shape(&[PRESET], "Plays", Input::Animation { names }, "nothing");
+    let plays = shape(&[PRESET], "", Input::Animation { names }, "none");
     if let Some(own) = own.filter(|own| look.is_volume(&own.preset)) {
         let is_one_colour = look.has_volume_rest(own);
         let percent = |least| Input::Number { least, most: 100, step: 1, unit: "%" };
@@ -296,7 +303,7 @@ fn part_shapes(stack: &Stack, part: PartId, field: PartField) -> Vec<Shape> {
     let half = Some(if side(part) { "left" } else { "right" });
     match field {
         PartField::Key | PartField::Ccw | PartField::Cw => {
-            one(Input::Keycode { pedals: part.kind() == PartKind::Pedal }, "nothing")
+            one(Input::Keycode { pedals: part.kind() == PartKind::Pedal }, "None")
         }
         PartField::Led | PartField::CcwLed | PartField::CwLed => {
             let cannot = [(Led::Off, OFF), (Led::Base, BASE)].into_iter().filter_map(|(led, value)| {
@@ -304,7 +311,7 @@ fn part_shapes(stack: &Stack, part: PartId, field: PartField) -> Vec<Shape> {
                 Some(Choice { value: json!(value), title: gap.why.into() })
             });
             let otherwise = match part.kind() {
-                PartKind::Encoder => "the template's colour",
+                PartKind::Encoder => "default colour",
                 PartKind::Panel if part.name().ends_with("LOGO") => "the firmware's cyan",
                 _ => words::BASE,
             };
@@ -320,15 +327,12 @@ fn part_shapes(stack: &Stack, part: PartId, field: PartField) -> Vec<Shape> {
                 part.kind() == PartKind::Encoder && stack.changes_volume(part) && stack.look.board.shows_volume;
             animation_shapes(stack.look, own, false, has_volume)
         }
-        PartField::Turn => one(
-            Input::Choice { options: options(&Turn::ALL, &["on the side it turns to", "as a meter"]) },
-            "on the side it turns to",
-        ),
+        PartField::Turn => one(Input::Choice { options: options(&Turn::ALL, &["Direction", "Meter"]) }, "Direction"),
         PartField::Haptic => vec![
-            shape(&["effect"], "Feels like", Input::Haptic { half }, SETTINGS),
-            shape(&["when"], "Plays", haptic_when(), SETTINGS),
+            shape(&["effect"], "Effect", Input::Haptic { half }, DEFAULT),
+            shape(&["when"], "Triggers", haptic_when(), DEFAULT),
         ],
-        PartField::CcwHaptic | PartField::CwHaptic => one(Input::Haptic { half }, SETTINGS),
+        PartField::CcwHaptic | PartField::CwHaptic => one(Input::Haptic { half }, DEFAULT),
         PartField::Label => one(Input::Text, ""),
     }
 }
@@ -348,35 +352,35 @@ fn led_value(field: PartField, led: Led) -> PartValue {
 
 fn ball_shapes(is_left: bool) -> Vec<Shape> {
     let side = if is_left { "left" } else { "right" };
-    let moves = Input::Choice { options: options(&BallMode::ALL, &["the pointer", "the page", "nothing"]) };
+    let moves = Input::Choice { options: options(&BallMode::ALL, &["Pointer", "Scroll", "Off"]) };
     vec![
-        shape(&[side, "mode"], "Moves", moves, SETTINGS),
-        shape(&[side, "cpi"], "Speed", Input::Number { least: 100, most: 12_000, step: 100, unit: "CPI" }, SETTINGS),
+        shape(&[side, "mode"], "Controls", moves, DEFAULT),
+        shape(&[side, "cpi"], "Speed", Input::Number { least: 100, most: 12_000, step: 100, unit: "CPI" }, DEFAULT),
         shape(
             &[side, "divisor"],
-            "Turn for a scroll step",
+            "Scroll distance per step",
             Input::Number { least: 1, most: 64, step: 1, unit: "" },
-            SETTINGS,
+            DEFAULT,
         ),
-        shape(&[side, "invertX"], "Left and right swapped", yes_or_no(), SETTINGS),
-        shape(&[side, "invertY"], "Up and down swapped", yes_or_no(), SETTINGS),
-        shape(&[side, "swapXY"], "Turned by a quarter", yes_or_no(), SETTINGS),
+        shape(&[side, "invertX"], "Invert horizontal", yes_or_no(), DEFAULT),
+        shape(&[side, "invertY"], "Invert vertical", yes_or_no(), DEFAULT),
+        shape(&[side, "swapXY"], "Rotate 90°", yes_or_no(), DEFAULT),
     ]
 }
 
 fn automouse_shapes() -> Vec<Shape> {
     let timeout = Input::Number { least: 100, most: 10_000, step: 50, unit: "ms" };
     vec![
-        shape(&["automouse", "on"], "Turns the mouse layer on", yes_or_no(), SETTINGS),
-        shape(&["automouse", "timeout"], "Off again after", timeout, SETTINGS),
+        shape(&["automouse", "on"], "Turn on automatically", yes_or_no(), DEFAULT),
+        shape(&["automouse", "timeout"], "Turn off after", timeout, DEFAULT),
     ]
 }
 
 pub fn haptic_shapes() -> Vec<Shape> {
-    let effect = |name, title| shape(&[name], title, Input::Haptic { half: None }, SETTINGS);
+    let effect = |name, title| shape(&[name], title, Input::Haptic { half: None }, DEFAULT);
     vec![
         effect("keys", "Keys"),
-        shape(&["when"], "Keys play", haptic_when(), SETTINGS),
+        shape(&["when"], "Keys trigger on", haptic_when(), DEFAULT),
         effect("ring", "Rings"),
         effect("upper", "Upper encoders"),
         effect("lower", "Lower encoders"),
@@ -398,24 +402,24 @@ pub fn layer_shapes(look: &Lookup, field: LayerField) -> Vec<Shape> {
 /// What it's called where nothing around it says what it is.
 pub fn title(field: PartField) -> &'static str {
     match field {
-        PartField::Key => "Keycode",
-        PartField::Ccw => "Turned ⟲",
-        PartField::Cw => "Turned ⟳",
-        PartField::Led => "Led",
-        PartField::CcwLed => "Leds, turned ⟲",
-        PartField::CwLed => "Leds, turned ⟳",
+        PartField::Key => "Key",
+        PartField::Ccw => "Turn left",
+        PartField::Cw => "Turn right",
+        PartField::Led => "LED",
+        PartField::CcwLed => "LED, turn left",
+        PartField::CwLed => "LED, turn right",
         PartField::Animation => "Animation",
-        PartField::Turn => "Shows a turn",
+        PartField::Turn => "Turn display",
         PartField::Haptic => "Haptic",
-        PartField::CcwHaptic => "Haptic, turned ⟲",
-        PartField::CwHaptic => "Haptic, turned ⟳",
+        PartField::CcwHaptic => "Haptic, turn left",
+        PartField::CwHaptic => "Haptic, turn right",
         PartField::Label => "Name",
     }
 }
 
 pub fn layer_title(field: LayerField) -> &'static str {
     match field {
-        LayerField::Label => "Label",
+        LayerField::Label => "Name on keyboard screen",
         LayerField::Colour => "Colour",
         LayerField::Animation => "Animation",
         LayerField::Trackball => "Trackballs",
@@ -543,13 +547,22 @@ impl View<'_> {
             let now = found.map(|(value, _)| within(value, &path).clone()).unwrap_or_default();
             let clear = (!own.is_null() && !is_needed).then(|| match find(1) {
                 Some((value, from)) if from.is_empty() => said(&self.stack, &input, within(value, &path)),
+                Some((value, from)) if from == DEFAULT => {
+                    format!("{DEFAULT}: {}", said(&self.stack, &input, within(value, &path)))
+                }
                 Some((value, from)) => format!("{} from {from}", said(&self.stack, &input, within(value, &path))),
                 None if otherwise.is_empty() => "nothing".into(),
                 None => otherwise.into(),
             });
+            let theirs = found.filter(|_| own.is_null()).map_or("", |(_, from)| from);
             let mut row = Row {
-                words: if now.is_null() { otherwise.into() } else { said(&self.stack, &input, &now) },
-                from: found.filter(|(_, from)| own.is_null() && !from.is_empty()).map(|(_, from)| from.clone()),
+                words: match said(&self.stack, &input, &now) {
+                    _ if now.is_null() => otherwise.into(),
+                    words if theirs == DEFAULT => format!("{DEFAULT}: {words}"),
+                    words => words,
+                },
+                from: Some(theirs.to_string()).filter(|from| !from.is_empty() && from != DEFAULT),
+                otherwise: find(1).map(|(value, _)| within(value, &path).clone()).unwrap_or_default(),
                 cap: None,
                 colour: None,
                 number: None,
@@ -651,7 +664,52 @@ impl View<'_> {
         let for_all = for_all.into_iter().enumerate().map(|(at, (value, layer))| {
             (value, if at == 0 { "the layer's haptics".into() } else { format!("{layer}'s haptics") })
         });
-        own.into_iter().zip(for_all).flat_map(|(own, for_all)| [own, for_all]).collect()
+        let of_all = self.default_of(KeyboardField::Haptic);
+        let of_all = match (part.kind(), part.index() % 3) {
+            (PartKind::Key, _) => json!({"effect": of_all["keys"], "when": of_all["when"]}),
+            (_, at) => of_all[["lower", "upper", "ring"][at]].clone(),
+        };
+        let own = own.into_iter().zip(for_all).flat_map(|(own, for_all)| [own, for_all]);
+        own.chain([(of_all, DEFAULT.into())]).collect()
+    }
+
+    /// What the keyboard is set to, or its firmware has. Null if it hasn't said.
+    fn default_of(&self, field: KeyboardField) -> Value {
+        if !self.has_settings {
+            return Value::Null;
+        }
+        let of = |settings: &KeyboardSettings| keyboard_json(settings)[field.name()].take();
+        let mut all = of(&KeyboardSettings::built_in());
+        match (of(&self.stack.look.setup.keyboard), &mut all) {
+            (Value::Null, _) => {}
+            (Value::Object(own), Value::Object(all)) => {
+                all.extend(own.into_iter().filter(|(_, value)| !value.is_null()));
+            }
+            (own, all) => *all = own,
+        }
+        all
+    }
+
+    /// What the trackballs do where no layer says it: `arcboard_mk22.c` and its keymap's `config.h` have it.
+    fn default_balls(&self, own: &[Source]) -> Value {
+        if !self.has_settings {
+            return Value::Null;
+        }
+        let ball = |mode: &str, cpi: KeyboardField, divisor: u32| {
+            json!({
+                "mode": mode, "cpi": self.default_of(cpi), "divisor": divisor,
+                "invertX": false, "invertY": false, "swapXY": false,
+            })
+        };
+        // the right one has a speed of its own for scrolling
+        let mode = own.iter().map(|(value, _)| &value["right"]["mode"]).find(|mode| !mode.is_null());
+        let is_scrolling = mode.is_some_and(|mode| mode == "scroll");
+        let right = if is_scrolling { KeyboardField::DragCpi } else { KeyboardField::RightCpi };
+        json!({
+            "left": ball("scroll", KeyboardField::LeftCpi, 8),
+            "right": ball("pointer", right, 1),
+            "automouse": {"on": true, "timeout": 650},
+        })
     }
 
     /// An animation's tuning is over its preset's, and never over a lower layer's.
@@ -740,7 +798,13 @@ impl View<'_> {
                 shapes.truncate(1);
                 vec![]
             }
-            (LayerField::Trackball | LayerField::Haptic, _) => own,
+            (LayerField::Trackball, _) => {
+                let default = self.default_balls(&own);
+                own.into_iter().chain([(default, DEFAULT.into())]).collect()
+            }
+            (LayerField::Haptic, _) => {
+                own.into_iter().chain([(self.default_of(KeyboardField::Haptic), DEFAULT.into())]).collect()
+            }
         };
         let mut rows = self.rows(shapes, &sources);
         if let Some(LayerValue::Label(label)) = &value
@@ -760,8 +824,8 @@ impl View<'_> {
         let is_app = layer.when.is_app();
         let name = shape(&[], "", if is_app { Input::Name } else { Input::Fixed }, "").needed();
         let when = if is_app {
-            let matches = shape(&["match"], "One of these is in front", Input::Matches, "nothing yet").needed();
-            let page = shape(&["shortcutsUrl"], "Its shortcuts are listed at", Input::Address, "");
+            let matches = shape(&["match"], "In front", Input::Matches, "nothing yet").needed();
+            let page = shape(&["shortcutsUrl"], "Shortcuts page", Input::Address, "");
             self.rows(vec![matches, page], &[(when_json(&layer.when), String::new())])
         } else {
             let words = words::when(self.stack.look, layer);
@@ -773,9 +837,9 @@ impl View<'_> {
                 "Name",
                 self.rows(vec![name], &[(json!(layer.name), String::new())]),
             ),
-            self.field(Place::When(layer.name.clone()), "On when", when),
+            self.field(Place::When(layer.name.clone()), "Active when", when),
         ]
-        .map(|field| Field { cannot: (!is_app).then(|| ITS_OWN_LAYERS.into()), ..field })
+        .map(|field| Field { cannot: (!is_app).then(|| "Set by firmware.".into()), ..field })
     }
 
     pub fn editor(&self, open: Open) -> Editor {
@@ -784,7 +848,8 @@ impl View<'_> {
             is_changed.then(|| json!({"do": "reset", "at": at, "path": path}))
         };
         let tab = |title, fields| Tab { title, fields };
-        let section = |title, tabs| Section { title, tabs };
+        let section = |title, column, tabs| Section { title, column, tabs };
+        let one = |title, column, fields| section(title, column, vec![tab("", fields)]);
         // one of the trackballs, or what both have
         let only = |of: &str| {
             let mut field = self.own(LayerField::Trackball);
@@ -800,15 +865,24 @@ impl View<'_> {
                 let of = |fields: &[PartField]| fields.iter().map(|field| self.part(id, *field)).collect();
                 use PartField::*;
                 let sections = match id.kind() {
-                    PartKind::Encoder => vec![
-                        section("Turn", vec![tab("⟲", of(&[Ccw, CcwHaptic])), tab("⟳", of(&[Cw, CwHaptic]))]),
-                        section(
-                            "Leds",
-                            vec![tab("Still", of(&[Led, Animation])), tab("⟲", of(&[CcwLed])), tab("⟳", of(&[CwLed]))],
-                        ),
-                        plain(of(&[Turn, Label])),
-                    ],
-                    _ => vec![plain(of(id.fields()))],
+                    PartKind::Encoder => {
+                        // what's over them says which turn they're for
+                        let turn = |fields: [PartField; 3]| {
+                            let titles = [title(Key), title(Led), title(Haptic)];
+                            let named = |(field, title)| Field { title, ..self.part(id, field) };
+                            fields.into_iter().zip(titles).map(named).collect()
+                        };
+                        vec![
+                            one("Turn left", "left", turn([Ccw, CcwLed, CcwHaptic])),
+                            one("At rest", "middle", of(&[Led, Animation, Turn, Label])),
+                            one("Turn right", "right", turn([Cw, CwLed, CwHaptic])),
+                        ]
+                    }
+                    PartKind::Panel => vec![one("", "middle", of(id.fields()))],
+                    _ => {
+                        let more: Vec<_> = id.fields().iter().copied().filter(|field| *field != Key).collect();
+                        vec![one("", "left", of(&[Key])), one("", "right", of(&more))]
+                    }
                 };
                 let is_changed = id.fields().iter().any(|field| self.is_changed(id, *field));
                 let reset = reset(is_changed, json!({"layer": name, "part": id.name()}), &[]);
@@ -816,10 +890,8 @@ impl View<'_> {
             }
             Open::Ball { is_left } => {
                 let (side, title) = if is_left { ("left", "Left trackball") } else { ("right", "Right trackball") };
-                let sections = vec![
-                    plain(vec![only(side)]),
-                    section("When either ball moves", vec![tab("", vec![only("automouse")])]),
-                ];
+                let sections =
+                    vec![one("", "middle", vec![only(side)]), one("Mouse layer", "middle", vec![only("automouse")])];
                 let at = place_json(&Place::Setting(name.clone(), LayerField::Trackball));
                 let reset = reset(self.is_ball_changed(side), at, &[side]);
                 Editor { title: title.into(), words: None, sections, reset, remove: None, uses: vec![] }
@@ -827,19 +899,18 @@ impl View<'_> {
             Open::Layer => {
                 let own = |fields: &[LayerField]| fields.iter().map(|field| self.own(*field)).collect();
                 let names = self.names().into_iter();
-                let first = names.chain([LayerField::Label, LayerField::Colour].map(|field| self.own(field)));
-                let balls = [("Left", "left"), ("Right", "right"), ("Either", "automouse")];
+                let first = names.chain([self.own(LayerField::Label)]);
+                let balls = [("Left", "left"), ("Right", "right"), ("Mouse layer", "automouse")];
                 let sections = vec![
-                    plain(first.collect()),
-                    plain(own(&[LayerField::Animation])),
-                    plain(own(&[LayerField::Haptic])),
-                    section("Trackballs", balls.map(|(title, of)| tab(title, vec![only(of)])).into()),
+                    one("", "left", first.collect()),
+                    section("Trackballs", "left", balls.map(|(title, of)| tab(title, vec![only(of)])).into()),
+                    one("", "right", own(&[LayerField::Colour, LayerField::Animation, LayerField::Haptic])),
                 ];
                 let theirs = |field: &LayerField| self.templates().and_then(|layer| layer.settings.get(*field));
                 let is_changed = LayerField::ALL.iter().any(|field| self.layer().settings.get(*field) != theirs(field));
                 let at = json!({"layer": name});
                 let edit = json!({"do": "remove", "at": at});
-                let remove = Removal { title: "Remove this layer".into(), edit, cannot: None };
+                let remove = Removal { title: "Delete layer".into(), edit, cannot: None };
                 Editor {
                     title: words::layer(self.layer()),
                     words: None,

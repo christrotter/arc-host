@@ -433,7 +433,9 @@ export class Store {
     if (EDITED.includes(where.tab) && id === this.#state.board?.id) {
       // the page of devices can have been left at another keyboard's
       const isOthers = where.device !== id && keyboardsOf(this.#state.status?.boards ?? []).some((one) => one.id === where.device);
-      this.#go(isOthers ? { ...where, device: id } : where);
+      const there = isOthers ? { ...where, device: id } : where;
+      // what's open stays open, if it's all in the same place
+      if (JSON.stringify({ ...this.#where(), ...there }) !== JSON.stringify(this.#where())) this.#go(there);
     }
     this.#use(id, from === 'undo' ? step.before : step.after);
   }

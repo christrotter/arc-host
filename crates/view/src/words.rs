@@ -54,7 +54,7 @@ pub fn layer(layer: &Layer) -> String {
     layer.settings.label.clone().unwrap_or_else(|| layer.name.trim_start_matches('_').into())
 }
 
-fn layer_named(look: &Lookup, name: &str) -> String {
+pub fn layer_named(look: &Lookup, name: &str) -> String {
     look.setup.layer(name).map_or_else(|| name.trim_start_matches('_').into(), layer)
 }
 
@@ -88,45 +88,45 @@ fn number(look: &Lookup, number: u16, on: Device) -> Words {
         }
         0x2000..=0x3FFF => {
             let tap = inner(number & 0xFF);
-            Words::new(tap.cap, format!("{} when tapped, {} when held", tap.title, mods(number >> 8 & 0xF)))
+            Words::new(tap.cap, format!("Tap for {}, hold for {}", tap.title, mods(number >> 8 & 0xF)))
         }
         0x4000..=0x4FFF => {
             let tap = inner(number & 0xFF);
-            Words::new(tap.cap, format!("{} when tapped, {} when held", tap.title, layer(number >> 8 & 0xF)))
+            Words::new(tap.cap, format!("Tap for {}, hold for {}", tap.title, layer(number >> 8 & 0xF)))
         }
         0x5000..=0x51FF => {
             let (layer, mods) = (layer(number >> 5 & 0xF), mods(number & 0xF));
             Words::new(format!("LM {layer}"), format!("{layer} with {mods} while it's held"))
         }
         0x5200..=0x521F => {
-            Words::new(format!("TO {}", layer(number & 0x1F)), format!("Switches to {}", layer(number & 0x1F)))
+            Words::new(format!("TO {}", layer(number & 0x1F)), format!("Switch to {}", layer(number & 0x1F)))
         }
         0x5220..=0x523F => {
             let layer = layer(number & 0x1F);
-            Words::new(format!("MO {layer}"), format!("{layer} while it's held"))
+            Words::new(format!("MO {layer}"), format!("Hold for {layer}"))
         }
         0x5240..=0x525F => {
             let layer = layer(number & 0x1F);
-            Words::new(format!("DF {layer}"), format!("{layer} as the bottom layer, until a restart"))
+            Words::new(format!("DF {layer}"), format!("Make {layer} the bottom layer until restart"))
         }
         0x5260..=0x527F => {
-            Words::new(format!("TG {}", layer(number & 0x1F)), format!("{} on or off", layer(number & 0x1F)))
+            Words::new(format!("TG {}", layer(number & 0x1F)), format!("Toggle {}", layer(number & 0x1F)))
         }
         0x5280..=0x529F => {
             let layer = layer(number & 0x1F);
-            Words::new(format!("OSL {layer}"), format!("{layer} for the next key"))
+            Words::new(format!("OSL {layer}"), format!("{layer} for one key"))
         }
         0x52A0..=0x52BF => {
             let mods = mods(number & 0xF);
-            Words::new(format!("OSM {mods}"), format!("{mods} for the next key"))
+            Words::new(format!("OSM {mods}"), format!("{mods} for one key"))
         }
         0x52C0..=0x52DF => {
             let layer = layer(number & 0x1F);
-            Words::new(format!("TT {layer}"), format!("{layer} while it's held, or on or off with a few taps"))
+            Words::new(format!("TT {layer}"), format!("Hold for {layer}, multi-tap to toggle"))
         }
         0x52E0..=0x52FF => {
             let layer = layer(number & 0x1F);
-            Words::new(format!("PDF {layer}"), format!("{layer} as the bottom layer from now on"))
+            Words::new(format!("PDF {layer}"), format!("Make {layer} the bottom layer from now on"))
         }
         _ => own(look, number, on)
             .unwrap_or_else(|| Words::new(format!("{number:04X}"), format!("Keycode {number:04X}"))),
@@ -176,15 +176,14 @@ fn does(look: &Lookup, does: &Does, on: Device) -> Option<String> {
             Some(upper_first(&steps.iter().map(step).collect::<Vec<_>>().join(", then ")))
         }
         Does::TapHold(TapHold { tap, hold, double_tap, tap_then_hold, .. }) => {
-            let ways =
-                [(tap, "tapped"), (hold, "held"), (double_tap, "tapped twice"), (tap_then_hold, "tapped, then held")];
+            let ways = [(tap, "tap"), (hold, "hold"), (double_tap, "double tap"), (tap_then_hold, "tap, then hold")];
             let ways = ways.into_iter().filter_map(|(k, way)| {
                 let title = title(k.as_ref()?);
-                let title = title.trim_end_matches(" while it's held").trim_end_matches(" held");
-                Some(format!("{title} when {way}"))
+                let title = title.trim_start_matches("Hold for ").trim_end_matches(" held");
+                Some(format!("{way} for {title}"))
             });
             let ways: Vec<_> = ways.collect();
-            Some(if ways.is_empty() { NOTHING.into() } else { ways.join(", ") })
+            Some(if ways.is_empty() { NOTHING.into() } else { upper_first(&ways.join(", ")) })
         }
         _ => None,
     }
@@ -258,7 +257,7 @@ pub fn hex(Hs(hue, saturation): Hs) -> String {
 
 /// What the leds do that isn't a colour.
 pub const OFF: &str = "off";
-pub const BASE: &str = "the base effect";
+pub const BASE: &str = "default effect";
 
 /// Every colour with a name once, QMK's first: its teal is the same as its cyan. The layers' own colours aren't among them,
 /// as they're other ones under another name, and neither is what the firmware has for no colour, such as `___o___`.
@@ -331,8 +330,8 @@ pub fn used_at(look: &Lookup, at: &Place) -> String {
     match at {
         Place::Part(layer, id, field) => {
             let turned = match field {
-                PartField::Ccw => " turned ⟲",
-                PartField::Cw => " turned ⟳",
+                PartField::Ccw => ", turn left",
+                PartField::Cw => ", turn right",
                 _ => "",
             };
             format!("{}, {}{turned}", layer_named(look, layer), lower_first(&part(*id)))
@@ -388,14 +387,16 @@ pub fn list(all: &[String], last: &str) -> String {
 /// When a layer is on.
 pub fn when(look: &Lookup, layer: &Layer) -> String {
     match &layer.when {
-        When::Always => "Always, under the others".into(),
-        When::App(app) if app.matches.is_empty() => "No app or site yet".into(),
+        When::Always => "Always on".into(),
+        When::App(app) if app.matches.is_empty() => "No app assigned".into(),
         When::App(app) => list(&app.matches.iter().map(matched).collect::<Vec<_>>(), "or"),
         When::Key | When::Trackball => {
-            let moves = (layer.when == When::Trackball).then(|| "A trackball moves".into());
+            let moves = (layer.when == When::Trackball).then(|| "On when a trackball moves".into());
             let all: Vec<_> = moves.into_iter().chain(ways_to(look, &layer.name)).collect();
+            let all: Vec<_> =
+                all.iter().enumerate().map(|(at, way)| if at == 0 { way.clone() } else { lower_first(way) }).collect();
             match all.len() {
-                0 => "No key turns it on".into(),
+                0 => "No key assigned".into(),
                 1..=3 => list(&all, "or"),
                 more => format!("{}, {} or {} others", all[0], all[1], more - 2),
             }
@@ -403,7 +404,7 @@ pub fn when(look: &Lookup, layer: &Layer) -> String {
     }
 }
 
-/// Every key that turns a layer on, and how: "Left thumb 2 held".
+/// Every key that turns a layer on, and how: "Hold left thumb 2".
 fn ways_to(look: &Lookup, name: &str) -> Vec<String> {
     let Some(to) = look.board.layer(name) else { return Vec::new() };
     let mut layers: Vec<_> = look.setup.layers.iter().filter(|layer| layer.name != name).collect();
@@ -412,15 +413,15 @@ fn ways_to(look: &Lookup, name: &str) -> Vec<String> {
     for from in layers {
         for (id, set) in from.parts() {
             let on = if id.kind() == PartKind::Pedal { Device::Pedals } else { Device::Keyboard };
-            let keys = [(&set.key, ""), (&set.ccw, " turned ⟲"), (&set.cw, " turned ⟳")];
+            let keys = [(&set.key, ""), (&set.ccw, " left"), (&set.cw, " right")];
             for (keycode, turned) in keys {
                 let Some(how) = keycode.as_ref().and_then(|keycode| way_to(look, keycode, on, to.into())) else {
                     continue;
                 };
-                let how = if turned.is_empty() { how } else { turned };
+                let how = if turned.is_empty() { how } else { "Turn" };
                 let where_ =
                     if from.when == When::Always { String::new() } else { format!(" on {}", self::layer(from)) };
-                ways.push(format!("{}{how}{where_}", part(id)));
+                ways.push(format!("{how} {}{turned}{where_}", lower_first(&part(id))));
             }
         }
     }
@@ -431,8 +432,7 @@ fn ways_to(look: &Lookup, name: &str) -> Vec<String> {
 fn way_to(look: &Lookup, keycode: &Keycode, on: Device, to: u16) -> Option<&'static str> {
     if let Some(Does::TapHold(ways)) = look.setup.keycodes.get(keycode.0.trim()).map(|named| named.does_on(look.os)) {
         let TapHold { tap, hold, double_tap, tap_then_hold, .. } = ways;
-        let all =
-            [(hold, " held"), (tap, " tapped"), (double_tap, " tapped twice"), (tap_then_hold, " tapped, then held")];
+        let all = [(hold, "Hold"), (tap, "Tap"), (double_tap, "Double tap"), (tap_then_hold, "Tap, then hold")];
         // a tap / hold can't have another in it
         let is_to = |inner: &Keycode| {
             look.keycode(inner, on).is_ok_and(|number| layer_of(number).is_some_and(|(at, _)| at == to))
@@ -445,10 +445,10 @@ fn way_to(look: &Lookup, keycode: &Keycode, on: Device, to: u16) -> Option<&'sta
 /// The layer that a keycode is about, and how the key turns it on.
 fn layer_of(number: u16) -> Option<(u16, &'static str)> {
     match number {
-        0x4000..=0x4FFF => Some((number >> 8 & 0xF, " held")),
-        0x5000..=0x51FF => Some((number >> 5 & 0xF, " held")),
-        0x5220..=0x523F | 0x52C0..=0x52DF => Some((number & 0x1F, " held")),
-        0x5200..=0x521F | 0x5240..=0x529F | 0x52E0..=0x52FF => Some((number & 0x1F, " pressed")),
+        0x4000..=0x4FFF => Some((number >> 8 & 0xF, "Hold")),
+        0x5000..=0x51FF => Some((number >> 5 & 0xF, "Hold")),
+        0x5220..=0x523F | 0x52C0..=0x52DF => Some((number & 0x1F, "Hold")),
+        0x5200..=0x521F | 0x5240..=0x529F | 0x52E0..=0x52FF => Some((number & 0x1F, "Press")),
         _ => None,
     }
 }

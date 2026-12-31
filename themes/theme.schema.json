@@ -104,7 +104,7 @@
         "border": { "type": "string", "description": "How wide lines and borders are, in px. 1px to 3px." },
         "raised": { "type": "string", "description": "A button's shadow, as CSS box-shadow has it, or none." },
         "shadow": { "type": "string", "description": "The shadow of a box that opens." },
-        "box-width": { "type": "string", "description": "The editor's box, in px. 412px goes with 13px text in an ordinary font. A font with wide letters needs more." },
+        "box-width": { "type": "string", "description": "The width of a box that opens, in px. 412px goes with 13px text in an ordinary font. A font with wide letters needs more." },
         "gap": { "type": "string", "description": "Between things in a row, in px." },
         "log-error": { "type": "string", "description": "The Logs page: an error's edge and button.", "format": "color" },
         "on-log-error": { "type": "string", "description": "Text on it.", "format": "color" },

@@ -53,11 +53,6 @@ export function ColourInput({ row, led, hasOff = false, onSet }: Props) {
         disabled={!!cannot} style={colour ? ({ '--led': colour } as React.CSSProperties) : undefined}
         className={names({ swatch: true, on: isOn, below: isBelow, off: !colour && title === 'off', base: !colour && title !== 'off' })}
         onClick={() => onSet(value)}
-        onContextMenu={(event) => {
-          if (!own.some((one) => same(one, value))) return;
-          event.preventDefault();
-          store.set({ colours: own.filter((one) => !same(one, value)) });
-        }}
       />
     );
   };
@@ -66,17 +61,20 @@ export function ColourInput({ row, led, hasOff = false, onSet }: Props) {
       <div className="swatches" role="group" aria-label="Colours">
         <button
           type="button" className={names({ swatch: true, clear: true, on: row.own === null })} aria-pressed={row.own === null}
-          title="Leave it to the layer below" aria-label="Leave it to the layer below" onClick={() => onSet(null)}
+          title="No colour (use layer below)" aria-label="No colour (use layer below)" onClick={() => onSet(null)}
         />
         {named.map(({ value, title, colour }) => swatch(value, title, colour))}
-        {more.map((value) => swatch(value, `Hue ${value[0]}, saturation ${value[1]}. Right-click forgets it`, cssOf(value)))}
+        {more.map((value) => swatch(value, `Hue ${value[0]}, saturation ${value[1]}`, cssOf(value)))}
         <button
-          type="button" className="swatch" title="Another colour" aria-label="Another colour" aria-expanded={isMixing}
+          type="button" className="swatch" title="Custom colour" aria-label="Custom colour" aria-expanded={isMixing}
           onClick={() => setMixing(!isMixing)}
         >
           {isMixing ? '–' : '+'}
         </button>
       </div>
+      {isOwn && (
+        <div><Button isSmall onClick={() => store.set({ colours: own.filter((one) => !same(one, row.own)) })}>Remove from saved colours</Button></div>
+      )}
       {isMixing && (
         <Pad
           value={isPair(row.now) ? row.now : pairOf(row.colour)} onSet={onSet}
@@ -121,8 +119,8 @@ function Pad({ value, isKept, onSet, onKeep }: PadProps) {
         {value && <i style={{ left: `${(value[0] * 100) / 255}%`, top: `${100 - (value[1] * 100) / 255}%`, background: cssOf(value) }} />}
       </div>
       <div className="line-up">
-        <span className="note">{value ? `Hue ${value[0]}, saturation ${value[1]}` : 'Pick one from it'}</span>
-        {value && !isKept && <Button isSmall onClick={onKeep}>Keep it with the others</Button>}
+        <span className="note">{value ? `Hue ${value[0]}, saturation ${value[1]}` : 'Pick a colour'}</span>
+        {value && !isKept && <Button isSmall onClick={onKeep}>Save colour</Button>}
       </div>
     </>
   );

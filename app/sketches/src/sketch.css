@@ -1,0 +1,187 @@
+/* Only for the sketches. Colours and fonts are the theme's, as in the app. */
+.ladle-main { padding: 0 !important; min-width: 0; }
+.sketch { position: relative; height: 100vh; overflow: hidden; display: grid; grid-template-rows: 30px minmax(0, 1fr); }
+.looks { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #26282c; color: #c8ccd2; font: 12px system-ui; }
+.looks :is(select, button) { font: inherit; }
+.grow { flex: 1; }
+/* the bar, the strip with the changes, and the page. The colour tool has no strip */
+.frame { position: relative; display: grid; grid-template: 44px minmax(0, 1fr) / 220px minmax(0, 1fr); min-height: 0; background: var(--window); }
+.frame > .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--sidebar); border-bottom: var(--border) solid var(--line); }
+.bar .state::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); }
+.bar nav { display: flex; margin-left: 12px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--button); }
+.bar nav span { padding: 4px 12px; }
+.bar nav .on { background: var(--selection); color: var(--on-selection); border-radius: inherit; }
+.frame > aside { padding: 12px 6px; background: var(--sidebar); border-right: var(--border) solid var(--line); }
+.frame > aside h2 { padding: 6px 8px; color: var(--faint); font-size: var(--small-size); }
+.layer { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: var(--radius); }
+.layer.on { background: var(--selection); color: var(--on-selection); }
+.layer > i { width: 18px; height: 18px; border: 1px solid #0005; border-radius: 4px; }
+.layer small { display: block; font-size: var(--small-size); }
+.frame > main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.frame > main > header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.frame > main h1 { font-size: var(--title-size); font-weight: var(--bold); }
+.app { grid-template-rows: 44px auto minmax(0, 1fr); }
+.app > aside { grid-area: 2 / 1 / 4 / 2; }
+.app > main { grid-area: 3 / 2; grid-template-rows: minmax(0, 1fr); }
+.strip { grid-area: 2 / 2; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px 14px; min-height: 48px; padding: 8px 14px; }
+.strip > * { display: flex; align-items: center; gap: 8px; }
+.strip h1 { font-size: var(--title-size); font-weight: var(--bold); }
+.strip .shows { justify-content: end; }
+/* the editor covers the list too, but the buttons stay where they were */
+.app.editing > .strip { grid-column: 1 / -1; z-index: 1; padding-left: 234px; background: var(--window); }
+.editing .which { margin-left: -220px; }
+.editing .shows { visibility: hidden; }
+.saving .note { min-width: 122px; text-align: right; }
+.saving .waits { color: var(--text); font-weight: var(--bold); }
+.saves { position: relative; }
+.saves ul { position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; width: 210px; max-height: 260px; overflow-y: auto; padding: 4px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); }
+.holder { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.picture { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+.tip { position: fixed; z-index: 5; display: grid; padding: 5px 9px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); font-size: var(--small-size); pointer-events: none; }
+.tip b { font-size: var(--title-size); }
+.check { display: flex; align-items: center; gap: 5px; }
+
+/* under the strip, so Save stays in reach */
+.cover { grid-area: 3 / 1 / 4 / -1; min-height: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--window) 55%, transparent); }
+.sheet { position: relative; display: grid; gap: 12px; width: min(820px, 100% - 32px); height: min(580px, 100% - 24px); padding: 14px; border: var(--border) solid var(--line); border-radius: calc(var(--radius) * 1.6); background: var(--panel); box-shadow: var(--shadow); animation: comes 0.22s ease-out; }
+.frame.wide .sheet { width: 100%; height: 100%; border-width: 0; border-radius: 0; box-shadow: none; }
+@keyframes comes { from { opacity: 0; scale: 0.97; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.sheet > * { min-width: 0; min-height: 0; }
+.sheet-title { grid-area: title; display: flex; align-items: center; text-align: center; }
+.sheet-title .grow { flex: 1 1 0; }
+.sheet-title .end { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.sheet-title h1 { font-size: calc(var(--title-size) * 1.35); font-weight: var(--bold); overflow-wrap: anywhere; }
+.sheet-title small { color: var(--faint); font-size: var(--small-size); }
+.stage { grid-area: stage; position: relative; overflow: hidden; border-radius: var(--radius); background: #0c0d0f; }
+.stage > .holder { position: absolute; inset: 0; }
+.box { min-width: 0; padding: 10px; border: var(--border) solid var(--line); border-radius: var(--radius); }
+.box > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-height: 24px; margin-bottom: 6px; }
+.box h2 { font-weight: var(--bold); }
+.box header b { font-weight: 400; color: var(--text); }
+.box header b.dim { color: var(--faint); }
+.inline { display: flex; gap: 8px; }
+.inline > .field-text { flex: 1; min-width: 0; }
+.swatches.tight .swatch { width: 20px; height: 20px; }
+.swatches.tight { gap: 5px; }
+.box select { width: 100%; }
+.picks li { display: flex; }
+.pick { flex: 1; display: flex; gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: calc(var(--radius) * 0.7); background: none; color: var(--text); font: inherit; text-align: left; }
+.pick:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pick.on { background: var(--selection); color: var(--on-selection); }
+.pick.below { outline: 1px dashed var(--faint); outline-offset: -1px; }
+.star { border: 0; background: none; color: var(--text); font: inherit; }
+.under { display: grid; justify-items: start; gap: 5px; margin-top: 10px; }
+.slider { display: grid; gap: 2px; }
+.slider span { display: flex; justify-content: space-between; gap: 8px; }
+.slider input { width: 100%; accent-color: var(--accent); }
+.sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 4px 14px; margin-top: 8px; }
+.sliders + .swatches { margin-top: 8px; }
+.unused { opacity: 0.35; pointer-events: none; }
+.sheet .reset { border-color: var(--danger); background: none; color: var(--danger); }
+
+.codes { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; height: 100%; min-height: 0; }
+.codes ul { overflow-y: auto; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--field); padding: 4px; }
+.codes h3 { padding: 8px 8px 2px; color: var(--faint); font-size: var(--small-size); }
+.codes .pick b { flex: 0 0 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codes .pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codes .pick i { color: var(--faint); font-style: normal; font-size: var(--small-size); }
+.codes .pick.on i { color: inherit; }
+.over { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: minmax(0, 1fr); padding: 10px; background: var(--panel); border: var(--border) solid var(--line); border-radius: inherit; }
+.over:has(> .note) { grid-template-rows: auto minmax(0, 1fr); gap: 6px; }
+.record, .search { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; font-weight: var(--bold); }
+.record i { width: 13px; height: 13px; border-radius: 50%; background: #e02020; box-shadow: 0 0 0 3px var(--button), 0 0 0 4px var(--line); }
+.record.waits i { animation: waits 0.8s infinite alternate; }
+@keyframes waits { to { opacity: 0.2; } }
+.search i { font-style: normal; font-size: 1.6em; line-height: 0.6; }
+
+
+.key-sheet { grid-template: 'title title title' auto 'left hold right' auto 'left stage right' minmax(0, 1fr) / minmax(250px, 1fr) minmax(0, 2fr) minmax(230px, 1fr); }
+.key-sheet > .left { grid-area: left; overflow: hidden; contain: size; }
+.key-sheet > .right { grid-area: right; display: grid; align-content: start; gap: 10px; overflow-y: auto; contain: size; }
+.taphold { grid-area: hold; display: flex; justify-content: center; align-items: stretch; }
+.taphold button:not(.record) { min-width: 84px; padding: 4px 12px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--text); font: inherit; }
+.taphold small { display: block; color: var(--faint); font-size: 10px; }
+.taphold b { font-size: var(--title-size); }
+.taphold button.unset { border-style: dashed; }
+.taphold button.on { outline: 2px solid var(--accent); outline-offset: -1px; }
+.taphold .term { width: 64px; align-self: center; text-align: center; }
+.taphold .term i { display: block; height: 2px; margin-bottom: 3px; background: var(--faint); }
+.taphold .record { margin-left: 18px; }
+
+.encoder-sheet { grid-template: 'title title title' auto 'left middle right' minmax(0, 1fr) / minmax(210px, 1fr) minmax(0, 1.8fr) minmax(210px, 1fr); }
+.encoder-sheet .left { grid-area: left; } .encoder-sheet .right { grid-area: right; }
+.encoder-sheet .turn-side { display: grid; align-content: start; gap: 8px; padding: 4px; border-radius: calc(var(--radius) * 1.4); overflow-y: auto; }
+.encoder-sheet .turn-side.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.encoder-sheet .middle { grid-area: middle; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; }
+.encoder-sheet .stage { grid-area: auto; }
+.encoder-sheet .codes { height: 250px; }
+.encoder-sheet .codes .pick i { display: none; }
+.abreast { display: flex; gap: 8px; }
+.abreast > * { flex: 1; }
+.code { flex: 1; min-width: 0; padding: 4px 8px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--text); font: inherit; text-align: left; }
+.code b { display: block; font-size: var(--title-size); } .code span { color: var(--faint); font-size: var(--small-size); }
+.action .record { font-weight: 400; padding: 4px 8px; }
+
+.panel-sheet { grid-template-rows: auto auto minmax(0, 1fr); }
+.panel-sheet > .sheet-title, .panel-sheet > .stage { grid-area: auto; }
+
+.ball-sheet { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.ball-sheet .sheet-title { grid-area: auto; }
+.ball-sheet :is(.modes, .flips) { display: flex; gap: 8px; }
+.ball-sheet .wide { flex: 1; min-height: 34px; }
+.ball-sheet .modes .wide { min-height: 38px; font-size: var(--title-size); font-weight: var(--bold); }
+.ball-sheet .modes .wide:last-child { flex: 0.4; }
+.ball-sheet .abreast > :first-child { flex: 1.7; }
+.ball-sheet .auto { display: flex; align-items: center; gap: 18px; }
+.ball-sheet .auto header { margin: 0; }
+.ball-sheet .auto .slider { flex: 1; }
+.dial { container-type: size; position: relative; overflow: hidden; }
+.dial > * { --wide: min(100cqw - 300px, 176cqh, 900px); }
+/* as big as there's room for beside the two speeds, straight under the settings. A lower window cuts the ball off */
+.dial .ball { position: absolute; left: calc(50% - var(--wide) / 2); top: 0; width: var(--wide); aspect-ratio: 300 / 240; overflow: hidden; }
+.dial .holder { position: absolute; left: 16.6%; width: 66.8%; aspect-ratio: 1; top: 14.7%; }
+.dial svg { position: absolute; inset: 0 0 auto; width: 100%; pointer-events: none; }
+.dial g { pointer-events: stroke; touch-action: none; cursor: pointer; }
+.dial path { fill: none; stroke-width: 6; stroke-linecap: round; stroke: var(--line); }
+.dial .wide { stroke: transparent; stroke-width: 26; }
+.dial .done { stroke: var(--accent); }
+.dial circle { fill: var(--panel); stroke: var(--accent); stroke-width: 3; pointer-events: all; }
+.dial .resting :is(.done, circle) { stroke: var(--faint); }
+.speed { position: absolute; top: calc(var(--wide) * 0.16); left: max(0px, 50% - var(--wide) / 2 - 146px); width: 140px; padding: 8px 12px; border: var(--border) solid var(--line); border-radius: var(--radius); }
+.speed:last-child { left: auto; right: max(0px, 50% - var(--wide) / 2 - 146px); }
+.speed:not(.resting) { border-color: var(--accent); }
+.speed b { display: block; font-size: 20px; }
+.speed input { width: 100%; accent-color: var(--accent); }
+.speed.resting b { color: var(--faint); }
+
+.print { grid-template-rows: 44px minmax(0, 1fr); }
+.print aside { overflow-y: auto; }
+.frame > aside button.layer { width: 100%; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+.frame > aside button.layer.on { background: var(--selection); color: var(--on-selection); }
+.frame > main > .painter { flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
+.painter > div { display: grid; gap: 6px; justify-items: start; }
+.painter > div > span { color: var(--faint); }
+.painter .swatches { max-width: 400px; }
+.metal { background-image: linear-gradient(135deg, #fff9 0%, #fff0 35%, #0004 60%, #fff6 100%); }
+/* side by side, so the keyboard keeps its room */
+.painter .more { display: grid; grid-template-columns: auto minmax(120px, 1fr); gap: 6px 24px; width: 100%; }
+.painter .more span { color: var(--faint); }
+.painter .any { position: relative; display: grid; place-items: center; }
+.painter .any input { position: absolute; inset: 0; opacity: 0; }
+.painter .schemes > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.painter form { display: flex; gap: 4px; }
+.painter form input { width: 130px; }
+
+/* a small window has two rows of them */
+@media (max-width: 1290px) {
+  .strip { grid-template-columns: 1fr auto; }
+  .strip .shows { grid-column: 1 / -1; }
+  .editing .shows { display: none; }
+}
+@media (max-width: 1000px) {
+  .strip { grid-template-columns: auto 1fr; }
+  .strip .saving { grid-area: 1 / 1 / 2 / -1; justify-content: end; }
+  .strip .shows { grid-column: 2; }
+  :is(.which .note, .editing .which) { display: none; }
+}

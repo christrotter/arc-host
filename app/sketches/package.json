@@ -1,0 +1,22 @@
+{
+  "name": "arc-host-sketches",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "ladle serve",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@fontsource/vt323": "^6.0.2",
+    "@ladle/react": "5.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2"
+  }
+}

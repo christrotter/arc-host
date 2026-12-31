@@ -1,0 +1,4 @@
+node_modules
+build
+# from the CAD file of the keyboard: not public until its owner says so
+model/*.glb

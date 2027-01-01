@@ -30,6 +30,7 @@ Added with `/idea`, not sorted yet.
 | idea | have trackball flick style tests in the input test to record a baseline for the board. | the user, `/idea` | 2026-12-28 |
 | improvement | add small beeps/chirps as you navigate the config menu - i.e. utilize the piezos more | the user, `/idea` | 2026-12-28 |
 | improvement | have the sleep 'fade in' be mirrored on the way out of sleep, too | the user, `/idea` | 2026-12-28 |
+| improvement | if you are only flashing one half, the installer should be able to detect that a slave is not plugged in and the flash should note 'hey you don't have a slave plugged in, so we're only doing one board' | the user, `/idea` | 2027-01-01 |
 
 ## Ideas
 

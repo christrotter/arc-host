@@ -12,8 +12,6 @@ export function dayOf(date: string, today = new Date()): string {
   return (at.getUTCFullYear() === today.getFullYear() ? day : dayAndYear).format(at);
 }
 
-export const spanOf = (from: string, to: string) => (from === to ? dayOf(from) : `${dayOf(from)} to ${dayOf(to)}`);
-
 /** How far a ball has rolled. */
 export function lengthOf(mm: number): string {
   if (mm < 1000) return `${Math.round(mm / 10)} cm`;
@@ -26,19 +24,18 @@ export function timeOf(ms: number): string {
   return seconds < 100 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 }
 
-const many = (days: number) => (days === 1 ? '1 day' : `${days} days`);
+export const many = (days: number) => (days === 1 ? '1 day' : `${days} days`);
 
 /** When a ball was cleaned. */
-export function sinceOf({ cleaned, days }: BallCare): string {
-  if (!cleaned || days === null) return 'No cleaning entered yet';
-  return days === 0 ? 'Cleaned today' : `Cleaned ${many(days)} ago, on ${dayOf(cleaned)}`;
+export function sinceOf({ days }: BallCare): string {
+  if (days === null) return 'Never cleaned';
+  return days === 0 ? 'Cleaned today' : `Cleaned ${many(days)} ago`;
 }
 
-/** After how far it has rolled. */
 export function dueOf({ dueInDays }: BallCare): string {
   if (dueInDays === null) return '';
-  if (dueInDays === 0) return '. It’s due today';
-  return dueInDays > 0 ? `. It’s due in ${many(dueInDays)}` : `. It was due ${many(-dueInDays)} ago`;
+  if (dueInDays === 0) return 'Due today';
+  return dueInDays > 0 ? `Due in ${many(dueInDays)}` : `${many(-dueInDays)} overdue`;
 }
 
 /** How a board is, or that one of its balls should be cleaned if there's nothing worse. */

@@ -880,6 +880,28 @@ ol {
   text-align: right;
 }
 
+.things .overdue,
+.days .high {
+  color: var(--warn);
+  font-weight: var(--bold);
+}
+
+.things .facts {
+  margin-bottom: 8px;
+}
+
+.things .facts:not(.overdue) {
+  color: var(--faint);
+}
+
+.things .past {
+  margin-top: 8px;
+}
+
+.things .box > :is(p, .inline) + .inline {
+  margin-top: 8px;
+}
+
 .days.summary {
   width: auto;
 }
@@ -904,13 +926,6 @@ ol {
   --series-3: #00a888;
   --series-4: #d28e05;
   --series-5: #e24d8b;
-}
-
-.graph-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-  margin-bottom: 12px;
 }
 
 .graph svg {

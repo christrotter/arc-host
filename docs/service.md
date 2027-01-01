@@ -155,8 +155,8 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `restore` | `board`, and `time` or `folder` | as `save` |
 | `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `logSpace`, `metricsSpace`, `debug` (`off`, `service`, `keyboard` or `all`), `trackballDays` (7 to 365 until a ball is due for cleaning, or null for no reminder), and `app` for whatever the app keeps there |
 | `space` | | how much there is of `logs` and of `metrics`, in bytes |
-| `trackball` | `board` | whether it `records` (`on`, `off`, `cannot`, or null while it isn't there) and that in `words`, how each of its `balls` is since its cleaning, its `days` and `marks`, and how big the `recordings` are |
-| `mark` | `board`, `what` (`cleaned` or `needed`), `balls` (`right`, `left`), and maybe a `date`, today without one | the same as `trackball` |
+| `trackball` | `board` | whether it `records` (`on`, `off`, `cannot`, or null while it isn't there) and that in `words`, which of them it was last set to record (`recorded`), how each of its `balls` is since its cleaning, its `days` and `marks`, and how big the `recordings` are |
+| `mark` | `board`, `what` (`cleaned`), `balls` (`right`, `left`), and maybe a `date`, today without one | the same as `trackball` |
 | `unmark` | `board`, `mark` as it's among the `marks` | the same |
 | `wear` | `board` | for each of the `balls` how much worse it rolls than when it was clean: its `measures`, with a point for each day, what else changed, and a typical `flick` |
 | `scans` | `board`, and maybe `from` and `to`, in seconds since 1970 | how the keyboard was in that time, or in all of it: at most 1,000 `points`, each with the least, middle and most scans, the seconds `under` the `floor`, and more. `every` is how many seconds a point is, and `first` when the first ever was. For an hour or less each second is a point, if `telemetry.csv` still has them |

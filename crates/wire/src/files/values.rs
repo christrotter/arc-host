@@ -9,7 +9,7 @@ use model::{
     Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticMotor, HapticWhen, HoldMode, Hs,
     KeyHaptic, KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue,
     Led, Lookup, MOTORS, Match, Mod, MotorKind, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind,
-    PartValue, Preset, Rest, RestColour, Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
+    PartValue, Preset, Recorded, Rest, RestColour, Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
 };
 use serde_json::{Map, Value, json};
 
@@ -318,6 +318,16 @@ pub fn read_setting(field: LayerField, value: &Value) -> Result<Option<LayerValu
     })
 }
 
+/// Which trackballs are recorded. `true` or `false` is both, as versions before 0.4 wrote it.
+pub fn recorded(value: &Value) -> Result<Recorded> {
+    if let Some(is_on) = value.as_bool() {
+        return Ok(if is_on { Recorded::BOTH } else { Recorded::NONE });
+    }
+    let mut fields = Object::new(value)?;
+    let mut ball = |name| fields.take(name).map_or(Ok(false), boolean);
+    Ok(Recorded { right: ball("right")?, left: ball("left")? })
+}
+
 /// The keyboard has no room for one that isn't right, so there's none in a setup.
 pub fn read_keyboard(field: KeyboardField, value: &Value) -> Result<Option<KeyboardValue>> {
     let in_range = |value: &Value| field.range().expect("it's a number").check(number(value)?);
@@ -328,7 +338,7 @@ pub fn read_keyboard(field: KeyboardField, value: &Value) -> Result<Option<Keybo
         KeyboardField::RightCpi => Some(KeyboardValue::RightCpi(in_range(value)?)),
         KeyboardField::LeftCpi => Some(KeyboardValue::LeftCpi(in_range(value)?)),
         KeyboardField::DragCpi => Some(KeyboardValue::DragCpi(in_range(value)?)),
-        KeyboardField::RecordMotion => Some(KeyboardValue::RecordMotion(boolean(value)?)),
+        KeyboardField::RecordMotion => Some(KeyboardValue::RecordMotion(recorded(value)?)),
         KeyboardField::Haptic => {
             let haptic = layer_haptic(value)?;
             haptic.numbers()?;
@@ -690,7 +700,7 @@ pub fn write_keyboard(value: &KeyboardValue) -> Value {
         | KeyboardValue::RightCpi(number)
         | KeyboardValue::LeftCpi(number)
         | KeyboardValue::DragCpi(number) => json!(number),
-        KeyboardValue::RecordMotion(is_on) => json!(is_on),
+        KeyboardValue::RecordMotion(Recorded { right, left }) => json!({"right": right, "left": left}),
         KeyboardValue::Haptic(haptic) => write_haptic(haptic),
         KeyboardValue::HapticMotor(motor) => write_haptic_motor(motor),
         KeyboardValue::Wled(address) => json!(address),

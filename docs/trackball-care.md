@@ -8,7 +8,7 @@ Dirt in a trackball's bearings makes the ball harder to move, and that hurts the
 
 - **The proof comes from the tracking data** (the user, 2026-12-27). The keyboard sends its raw ball motion and mouse clicks to the app, which keeps them, does all the maths and draws the graph. The user does nothing for it but work as usual.
 - **How it feels isn't a measure.** It gets worse so slowly that the user notices when a cleaning is already urgent. The light has to come on well before that.
-- **Four measures on one graph:** flick distance, time in slow movement, speeding up and slowing down. Each is compared with the same ball just after a cleaning.
+- **Four measures on one graph:** flick distance, time in slow movement, acceleration and deceleration. Each is compared with the same ball just after a cleaning.
 - **It should also say how often to clean.** Cleaning by the calendar probably works. The data can say whether it's too often or too late.
 - **Recording starts first.** The bearings are mostly clean now, and that's the state everything is compared with. Raw motion is kept for whole cycles, so the graph and better formulas can come later and still cover it.
 
@@ -51,7 +51,9 @@ Firmware 6.6.0. The user flashes both halves. The code is `motion.c` and `motion
 
 ## In the app
 
-**The setting** is "Record trackball motion", with the keyboard's own settings on the Devices page. It's saved like the others there, with a restart of the keyboard. With older firmware the app says that it needs newer.
+**The setting** is "Record motion" on the Trackball page, with a switch for each ball. It waits for "Save to keyboard" like every setting, with a restart if the recording as a whole goes on or off. With older firmware the app says that it needs newer.
+
+**The keyboard knows only on or off,** and sends both balls while either is recorded. Arc Host leaves the other one out. Which one it is goes in the setup file on the keyboard (`recordMotion`, `crates/wire/src/files/setup_files.rs`), so every computer has it. Both are recorded at first, as the ball that wasn't cleaned is the check for the one that was.
 
 **What's kept,** in plain text files with a JSON object on each line, as the logs are. They're by the board's id, which is the left half's serial, so it's the same board whichever half has the cable.
 
@@ -66,7 +68,7 @@ Firmware 6.6.0. The user flashes both halves. The code is `motion.c` and `motion
 |---|---|---|
 | `recordings/` | the raw motion, a file per day | until they're over 500 MB (*proposed*), then the oldest day goes |
 | `days.jsonl` | each day's results per ball, with how many moves they come from and which version of the formulas made them | always |
-| `marks.jsonl` | cleanings, and when the user noticed that one was needed | always |
+| `marks.jsonl` | cleanings. An older file can also have `needed`, for when the user noticed that one was. That isn't shown or entered any more | always |
 
 A line in a recording is one stretch of motion, or one change of the mouse buttons:
 
@@ -82,9 +84,9 @@ A line in a recording is one stretch of motion, or one change of the mouse butto
 - `days.jsonl` is written once a minute if there's something new. What a crash loses of it is worked out from the recording again. It has each ball's distance, the time that it moved and its stretches, the day's clicks, lost packets and firmware, and under `measures` what the flicks said, by bands of top speed.
 - A cleaning that's entered on the day itself also keeps how far the ball had rolled that day by then (`mm`), so that doesn't count for the clean one.
 - The graph reads only `days.jsonl` and `marks.jsonl`. Recordings are read a day at a time, to work out results.
-- "Delete recordings" leaves the other two files.
+- "Delete…" leaves the other two files.
 
-**"Export history…"** writes `days.jsonl` and `marks.jsonl` to a folder that the user picks, with the recordings too if they want them. Those two files can't be made again once the recordings are gone, and they're only on this computer.
+**"Export…"** writes `days.jsonl` and `marks.jsonl` to a folder that the user picks, with the recordings too if they want them. Those two files can't be made again once the recordings are gone, and they're only on this computer.
 
 A day with two hours of actual ball motion is about 4 MB (*estimate*), so a 45-day cycle is about 200 MB and the limit holds two cycles or more. The first week shows the real number. When the formulas change, days that still have a recording are worked out again. Older ones keep their results and the graph shows the break.
 
@@ -108,14 +110,14 @@ At a reading every 10 ms, a flick of 200 ms has about 20 of them (*estimate*). T
 
 | Measure | What's taken | With more friction | Expected to be |
 |---|---|---|---|
-| **Slowing down** | how quickly the speed falls after the top, from 90% to 30% of it, among flicks with about the same top speed | quicker | the best: the hand pushes no more by then |
+| **Deceleration** | how quickly the speed falls after the top, from 90% to 30% of it, among flicks with about the same top speed | quicker | the best: the hand pushes no more by then |
 | **Flick distance** | how far the ball rolls after its top speed, among flicks with about the same top speed | shorter | good |
 | **Slow movement** | time under about 20 mm/s, in stretches of 100 ms or more, as a share of all the time the ball moves. Also seconds a day, and for each click | more | good, and closest to what the user sees: stopping short and creeping up |
-| **Speeding up** | how quickly the speed rises, from 30% to 90% of the top, in the quickest tenth of the flicks | slower | the weakest: the hand can push harder to make up for it, and that push may be what hurts |
+| **Acceleration** | how quickly the speed rises, from 30% to 90% of the top, in the quickest tenth of the flicks | slower | the weakest: the hand can push harder to make up for it, and that push may be what hurts |
 
 **Why "about the same top speed":** a plain average flick distance mostly says how far away things were on the screen that day. Among flicks that got equally fast, what's left is mostly the ball. The plain distance can be drawn too.
 
-**The hand also brakes.** Once it stops pushing, a finger can only make the ball stop sooner than friction would, never later. So the gentlest fifth of the slowing-down flicks is the closest to a ball that rolls freely. It's a fifth measure, "Rolling out", which is off on the graph at first.
+**The hand also brakes.** Once it stops pushing, a finger can only make the ball stop sooner than friction would, never later. So the gentlest fifth of the slowing-down flicks is the closest to a ball that rolls freely. It's a fifth measure, "Glide", which is off on the graph at first.
 
 **How much is the hand's isn't known.** In the first recordings the ball stops about 80 ms after its top speed, so it hardly ever rolls out freely. If most of that is the finger, dirt shows less in slowing down and distance than hoped, and the first cleaning will tell.
 
@@ -156,38 +158,38 @@ Each cycle gives one number: how many days, and how much rolling, until the meas
 
 - **Until then, clean by the calendar,** with a reminder. Nobody waits for a dirty ball to get worse for the sake of data. A cleaning at any moment is a result.
 - **If the lines are still flat at a cleaning,** the next one can wait a week or two longer. If they were already well up, it should come sooner. So the interval finds its place without an urgent one.
-- "It needed cleaning" is one click, for when the user does notice. The light has to come on before that, or it's no use.
+- **A cleaning that isn't by the calendar says that the user noticed,** as they clean at once then (the user, 2026-12-31). The light has to come on before that, or it's no use.
 
 ## What the user sees
 
 A page of its own, **Trackball**, beside Devices (the user, 2026-12-27). It's about the keyboard on show, as the other pages are, and has two tabs.
 
-**Overview** (built): for each ball, the days and the distance since the last cleaning, and when the next is due. "I cleaned it…" with its day, "It needs cleaning", the reminder, whether it records, "Delete recordings…", "Export history…", and what was entered, to remove a mistake.
+**Overview** (built): for each ball, the days and the distance since the last cleaning, and when the next is due. "Cleaned" enters today, with "Undo", and "Other date…" another day. "History" lists the cleanings, to remove a mistake. Below are the reminder, a switch for recording each ball, and "Export…" and "Delete…" for what's recorded.
 
-**Experiments** (built) has the graph and what it's from. At its top: which ball, by days or by the distance rolled, and since the last cleaning or all of it. The numbers here are made up:
+**Experiments** (built) has the graph and what it's from. At its top: which ball if both are recorded, by days or by the distance rolled, and since the last cleaning or all of it. The numbers here are made up:
 
 ```
- [Right ball | Left ball]    [Days | Distance rolled]    [Since cleaning | All]
+ [Right trackball | Left trackball]    [Days | Distance]    [Since cleaning | All]
 
- Compared with clean
+ Change from clean
   +30% |                                                  ___---|
   +20% |                                    ____------            |
   +10% |                    ____-------                           |
     0% |====================                                      |=========
-       Dec 28          Jan 11          Jan 25          Feb 8    cleaned
+       Dec 28          Jan 11          Jan 25          Feb 8    Cleaned
 
- [Slowing down] [Flick distance] [Slow movement] [Speeding up]  Rolling out
+ [Deceleration] [Flick distance] [Slow movement] [Acceleration]  Glide
 
- Measure           Days   When clean     Now
- Slowing down        36   1,363 mm/s²    21% worse than when it was clean   [Open]
- Flick distance      38   12.4 mm        Learning what clean is, 3 of 7 days [Open]
+ Measure           Days         Clean                        Now
+ Deceleration        36   1,363 mm/s²                       +21%   [Open]
+ Flick distance      38       12.4 mm   Calibrating, day 3 of 7   [Open]
 ```
 
 - The measures are on one graph, each with its own line. A line can be hidden, and pointing at a day shows its values.
 - "Open" shows one measure by itself: in its own unit, a dot for each day, and a typical flick from just after the cleaning under one from the last 7 days.
-- A cleaning, and "needed cleaning", are lines with their name. A change of the firmware, the CPI or the half with the cable is a thin line, and is named below the graph.
+- A change of over 20% is yellow. A cleaning is a line with its name. A change of the firmware, the CPI or the half with the cable is a thin line, and is named below the graph.
 - A line has a gap where there's nothing for over a week, and at a cleaning.
-- What's there is this computer's. The page says so.
+- What's there is this computer's.
 - `arc wear SERIAL` prints the table.
 
 **The light,** in release 3, shows on this page and on the menu bar icon. An icon on the keyboard's own screen would need more firmware, so that's for later.
@@ -196,7 +198,7 @@ A page of its own, **Trackball**, beside Devices (the user, 2026-12-27). It's ab
 
 | | What's in it | Done when |
 |---|---|---|
-| **1. Record** (built) | the firmware, the setting, recordings, and the Trackball page with "I cleaned it", "It needed cleaning", the reminder, the distance and what's been recorded | on the first day: the pointer feels the same, a ball rolled a measured distance reads right within 5%, clicks have the right times, and the scan rate has barely changed |
+| **1. Record** (built) | the firmware, the setting, recordings, and the Trackball page with its cleanings, the reminder, the distance and what's been recorded | on the first day: the pointer feels the same, a ball rolled a measured distance reads right within 5%, clicks have the right times, and the scan rate has barely changed |
 | **2. Show** (built) | flicks, the four measures, the Experiments tab with its graph, and the export | flicks that the user makes on purpose are found, and a week's numbers look sensible. It covers everything since release 1 |
 | **3. The light** | the checks for whether it's real, the light, and how often to clean | a measure is shown to be real, and the light would have come on before the user noticed, and not in the first two weeks after a cleaning |
 

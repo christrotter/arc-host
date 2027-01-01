@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use model::{
-    AppPlace, Colour, Hs, Layer, LayerField, LayerValue, Led, Lookup, Names, Os, PartField, PartId, PartKind,
-    PartValue, Place, Problem, Setup, When,
+    AppPlace, Colour, Hs, KeyboardValue, Layer, LayerField, LayerValue, Led, Lookup, Names, Os, PartField, PartId,
+    PartKind, PartValue, Place, Problem, Recorded, Setup, When,
 };
 use serde_json::{Value, json};
 
@@ -19,6 +19,9 @@ use crate::keycodes::keycode_section;
 use crate::layer_cells::layer_cells;
 use crate::layer_files::{FileKind, Files, KEYCODES, MAX_FILES, SETUP, file, layer_file, list, parts};
 use crate::numbers::Built;
+
+/// Which trackballs are recorded, if it's only one of them.
+const RECORD: &str = "recordMotion";
 
 /// The files' JSON.
 #[derive(Clone, Debug)]
@@ -86,6 +89,11 @@ impl SetupFiles {
         json!({"version": 1, "setup": self.setup, "keycodes": self.keycodes, "layers": self.layers})
     }
 
+    /// Which trackballs are recorded, while the keyboard records.
+    pub fn recorded(&self) -> Recorded {
+        self.setup.get(RECORD).and_then(|balls| values::recorded(balls).ok()).unwrap_or(Recorded::BOTH)
+    }
+
     /// The other way.
     pub fn read_json(text: &[u8]) -> Result<Setup, String> {
         let mut all = document("the setup", text)?;
@@ -117,6 +125,8 @@ impl SetupFiles {
             setup.app_place = Some(AppPlace { name, label: settings.label, colour: settings.colour });
         }
         setup.keyboard.wled = fields.take("wled").and_then(Value::as_str).and_then(|typed| wled_address(typed).ok());
+        // it only counts while the keyboard records, which its memory says
+        fields.take(RECORD);
         setup.unread.extend(fields.left().map(|field| unknown(&Place::File(SETUP.into()), field)));
 
         let document = Value::Object(self.keycodes.clone());
@@ -197,6 +207,8 @@ impl SetupFiles {
         };
         set("template", setup.template.as_ref().map(template_json));
         set("wled", setup.keyboard.wled.as_ref().map(|address| json!(address)));
+        let one = setup.keyboard.record_motion.filter(|balls| balls.is_on() && *balls != Recorded::BOTH);
+        set(RECORD, one.map(|balls| values::write_keyboard(&KeyboardValue::RecordMotion(balls))));
         if let Some(AppPlace { name, label, colour }) = &setup.app_place {
             let place = document.entry("appPlace").or_insert_with(|| json!({}));
             if !place.is_object() {

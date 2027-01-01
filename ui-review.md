@@ -10,7 +10,7 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 | 2. Keyboard, with its editors | closed 2026-12-28 |
 | 3. Keycodes | closed 2026-12-31, built the same night: the tab is gone, and the key's editor took over |
 | 4. Devices, with firmware | closed 2026-12-31, built the same night |
-| 5. Trackball | closed 2026-12-31 |
+| 5. Trackball | closed 2026-12-31, built the same night |
 | 6 and 7. Metrics: Insights and Logs | closed 2026-12-31, built the same night |
 | 8. Settings | closed 2026-12-31, built the same night |
 
@@ -515,7 +515,7 @@ Claude's drafts in QMK's terms, as the user asked for. They closed the round wit
 
 ## 5. Trackball
 
-The user's answers of 2026-12-31. Sketch 16 in `app/sketches` shows them. None of it is built yet.
+The user's answers of 2026-12-31. Sketch 16 in `app/sketches` shows them. **All of it is built** (2026-12-31). What Claude decided while building it: which ball is recorded is kept in the setup file on the keyboard, only if it's exactly one, and changing it needs no restart. "Undo" takes back only the cleaning that the last click entered. "Needed" that was entered earlier stays in the file, and isn't shown.
 
 - **The tab stays, and so do the graphs** (E1, E8). This is an experiment, so the page is for that. Another layout comes later, once it's over.
 - **The shape of a flick and the 31 days of numbers stay too** (E12, E13), for the same reason.
@@ -536,7 +536,7 @@ What's Claude's in the sketch:
 - The switches wait for "Save to keyboard". No new firmware is needed: with one ball off the keyboard still sends both, and the app doesn't keep that ball's. With both off, the keyboard's own setting goes off too.
 - With both off, the graphs still show what was recorded before.
 
-When this is built, `docs/trackball-care.md` has to follow: "It needed cleaning" goes, which was to help find the limit for the light. A cleaning that isn't by the calendar says the same, as the user cleans at once.
+"It needed cleaning" went from `docs/trackball-care.md` too. It was to help find the limit for the light. A cleaning that isn't by the calendar says the same, as the user cleans at once.
 
 ### The words
 

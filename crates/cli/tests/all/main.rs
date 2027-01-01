@@ -240,12 +240,12 @@ fn the_keyboards_own_settings() {
 
     let trackball = machine.arc(&["trackball", board]).out;
     assert!(
-        trackball.starts_with("Its firmware can't record. It can from 6.6 on, on both halves\nRight ball"),
+        trackball.starts_with("Its firmware can't record. It can from 6.6 on, on both halves\nRight trackball"),
         "{trackball}"
     );
     assert!(trackball.ends_with("recordings: 0 days, 0.0 MB\n"), "{trackball}");
     let wear = machine.arc(&["wear", board]).out;
-    assert!(wear.starts_with("Right ball\n") && wear.contains("Slowing down    0 days    Nothing yet"), "{wear}");
+    assert!(wear.starts_with("Right trackball\n") && wear.contains("Deceleration    0 days    Nothing yet"), "{wear}");
 
     assert_eq!(machine.arc(&["demo", board]).out, "done\n");
     wait_until("it shows off", || machine.bench.keyboard(machine.keyboard, |keyboard| keyboard.demo() == 1));

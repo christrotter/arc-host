@@ -11,6 +11,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, mem};
 
 use engine::{APPS, Backup, LAYERS, Level, SETTINGS, Tag, WHOLE};
+use model::Recorded;
 use os::{Connection, Listener};
 use serde_json::{Value, json};
 use wire::files::Change;
@@ -333,12 +334,16 @@ impl Parts {
         let today = trackball::date(self.computer.time());
         let mut out = self.trackballs.json(board, &today, self.settings.trackball_days())?;
         let records = self.engine.setup(board).map(|setup| match setup.setup.keyboard.record_motion {
-            Some(true) => ("on", "Recording while a ball moves"),
-            Some(false) => ("off", "Not recording"),
+            Some(Recorded { right: true, left: true }) => ("on", "Recording both trackballs while they move"),
+            Some(Recorded { right: true, .. }) => ("on", "Recording the right trackball while it moves"),
+            Some(Recorded { left: true, .. }) => ("on", "Recording the left trackball while it moves"),
+            Some(_) => ("off", "Not recording"),
             None => ("cannot", "Its firmware can't record. It can from 6.6 on, on both halves"),
         });
         out["records"] = json!(records.map(|(records, _)| records));
         out["words"] = json!(records.map_or("Not known until the keyboard is there and read", |(_, words)| words));
+        let recorded = self.engine.last_setup(board).and_then(|setup| setup.setup.keyboard.record_motion);
+        out["recorded"] = recorded.map_or(Value::Null, |balls| json!({"right": balls.right, "left": balls.left}));
         out["trouble"] = json!(lock(&self.now).trackball_trouble);
         Ok(out)
     }

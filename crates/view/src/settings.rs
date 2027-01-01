@@ -33,7 +33,7 @@ fn short_title(field: KeyboardField) -> &'static str {
         KeyboardField::RightCpi => "Pointer CPI",
         KeyboardField::LeftCpi => "Scroll CPI",
         KeyboardField::DragCpi => "Drag scroll CPI",
-        KeyboardField::RecordMotion => "Record trackball motion",
+        KeyboardField::RecordMotion => "Record motion",
         KeyboardField::Haptic => "",
         KeyboardField::HapticMotor => "Motor",
         KeyboardField::Wled => "Address",
@@ -108,7 +108,10 @@ pub fn shapes(field: KeyboardField, value: &Value) -> Vec<Shape> {
         KeyboardField::Term => number(5, "ms"),
         KeyboardField::OneShot => number(50, "ms"),
         KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => number(100, ""),
-        KeyboardField::RecordMotion => yes_or_no(),
+        KeyboardField::RecordMotion => {
+            let ball = |side: &'static str, title| shape(&[side], title, yes_or_no(), "");
+            return vec![ball("right", "Right trackball"), ball("left", "Left trackball")];
+        }
         KeyboardField::Haptic => return haptic_shapes(),
         KeyboardField::HapticMotor => return motor_shapes(value),
         KeyboardField::Wled => Input::Wled,
@@ -152,17 +155,10 @@ impl View<'_> {
         };
         let mut sections = vec![
             section("Tapping", "", &[KeyboardField::Term, KeyboardField::OneShot, KeyboardField::HoldMode]),
-            section(
-                "Trackball",
-                "",
-                &[KeyboardField::RightCpi, KeyboardField::LeftCpi, KeyboardField::DragCpi, KeyboardField::RecordMotion],
-            ),
+            section("Trackball", "", &[KeyboardField::RightCpi, KeyboardField::LeftCpi, KeyboardField::DragCpi]),
             section("Haptic", "haptic", &[KeyboardField::Haptic]),
             section("Motor", "hardware", &[KeyboardField::HapticMotor]),
         ];
-        let record = sections[1].tabs[0].fields.last_mut().expect("they're listed above");
-        // Reset leaves it
-        record.is_changed = false;
         let motors = sections[3].tabs[0].fields.first_mut().expect("they're listed above");
         // Reset leaves them
         motors.is_changed = false;
@@ -177,11 +173,21 @@ impl View<'_> {
         }
     }
 
+    /// Which trackballs are recorded.
+    pub fn motion(&self) -> Editor {
+        self.alone("Record motion", KeyboardField::RecordMotion)
+    }
+
     pub fn wled(&self) -> Editor {
-        let mut field = self.setting(KeyboardField::Wled);
+        self.alone("WLED", KeyboardField::Wled)
+    }
+
+    /// One that Reset leaves.
+    fn alone(&self, title: &str, field: KeyboardField) -> Editor {
+        let mut field = self.setting(field);
         field.is_changed = false;
         Editor {
-            title: "WLED".into(),
+            title: title.into(),
             words: None,
             sections: vec![plain(vec![field])],
             reset: None,

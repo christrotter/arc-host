@@ -13,8 +13,6 @@ const FLICKS: f64 = 20.0;
 const SECONDS: f64 = 60.0;
 /// A band with fewer flicks isn't compared.
 const IN_BAND: f64 = 5.0;
-/// Fewer percent than this come and go by themselves, so they aren't called better or worse.
-const NOTHING: f64 = 3.0;
 
 struct Measure {
     id: &'static str,
@@ -32,7 +30,7 @@ struct Measure {
 const MEASURES: [Measure; 5] = [
     Measure {
         id: "slowing",
-        title: "Slowing down",
+        title: "Deceleration",
         words: "How quickly the ball loses speed after a flick. A dirty bearing stops it sooner",
         unit: "mm/s²",
         worse: 1.0,
@@ -59,7 +57,7 @@ const MEASURES: [Measure; 5] = [
     },
     Measure {
         id: "speeding",
-        title: "Speeding up",
+        title: "Acceleration",
         words: "How quickly the quickest tenth of the flicks gets to its top speed. Slower is worse",
         unit: "mm/s²",
         worse: -1.0,
@@ -68,8 +66,8 @@ const MEASURES: [Measure; 5] = [
     },
     Measure {
         id: "gentle",
-        title: "Rolling out",
-        words: "Slowing down, in the fifth of the flicks that lose speed most gently: the least of it is your finger’s",
+        title: "Glide",
+        words: "Deceleration, in the fifth of the flicks that lose speed most gently: the least of it is your finger’s",
         unit: "mm/s²",
         worse: 1.0,
         needs: FLICKS,
@@ -226,11 +224,12 @@ fn of_measure(measure: &Measure, days: &[Day], cycles: &[Option<usize>], at: &[(
     }
     let has_clean = clean_days == CLEAN_DAYS;
     let words = match now {
-        None if points.is_empty() => "Nothing yet".to_string(),
-        None => "Nothing yet since the cleaning".to_string(),
-        Some(_) if !has_clean => format!("Learning what clean is, {clean_days} of {CLEAN_DAYS} days"),
-        Some(now) if now.abs() < NOTHING => "About as when it was clean".into(),
-        Some(now) => format!("{:.0}% {} than when it was clean", now.abs(), if now > 0.0 { "worse" } else { "better" }),
+        None => "Nothing yet".to_string(),
+        Some(_) if !has_clean => format!("Calibrating, day {clean_days} of {CLEAN_DAYS}"),
+        Some(now) => match now.round() {
+            0.0 => "0%".into(),
+            whole => format!("{}{}%", if whole > 0.0 { "+" } else { "−" }, whole.abs()),
+        },
     };
     json!({
         "id": measure.id,
@@ -324,7 +323,7 @@ mod tests {
         let graph = graph(&all, &[]);
         let one = slowing(&graph);
         assert_eq!((&one["clean"], &one["now"], &one["days"]), (&json!(1000.0), &json!(20.0), &json!(20)));
-        assert_eq!(one["state"], "20% worse than when it was clean");
+        assert_eq!(one["state"], "+20%");
         let lines: Vec<_> = (0..20).map(|i| one["points"][i]["line"].as_f64().unwrap()).collect();
         assert_eq!((lines[6], lines[9], lines[10]), (0.0, 0.0, 20.0), "the line is the middle of 7 days");
         assert_eq!((&one["points"][7]["worse"], &one["points"][7]["value"]), (&json!(20.0), &json!(1200.0)));
@@ -351,7 +350,7 @@ mod tests {
         let graph = graph(&all, &[12]);
         let one = slowing(&graph);
         assert_eq!((&one["days"], &one["clean"], &one["now"]), (&json!(15), &json!(900.0), &Value::Null));
-        assert_eq!(one["state"], "Learning what clean is, 3 of 7 days");
+        assert_eq!(one["state"], "Calibrating, day 3 of 7");
         let after = &one["points"][12];
         assert_eq!((&after["cycle"], &after["worse"], &after["rolled"]), (&json!(1), &json!(0.0), &json!(170.0)));
         assert_eq!(after["total"], 1400.0);

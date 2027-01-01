@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use model::{
     Drive, HapticEffect, HapticMotor, HapticWhen, HoldMode, KeyboardField, KeyboardSettings, LayerHaptic, MotorKind,
+    Recorded,
 };
 
 /// The settings' bytes by the firmware's names for them.
@@ -133,7 +134,8 @@ pub fn read_settings(memory: &Memory) -> KeyboardSettings {
         left_cpi: cpi(LEFT_CPI, KeyboardField::LeftCpi),
         drag_cpi: cpi(DRAG_CPI, KeyboardField::DragCpi),
         // this one says what's built in too, for the same reason as the motors below
-        record_motion: bytes(MOTION, 1).map(|bytes| bytes[0] == 2),
+        // which of them is in a file
+        record_motion: bytes(MOTION, 1).map(|bytes| if bytes[0] == 2 { Recorded::BOTH } else { Recorded::NONE }),
         haptic: (haptic != LayerHaptic::default()).then_some(haptic),
         // unlike the others it says what's built in, so that without one it's clear that the firmware has no such setting
         haptic_motor: bytes(MOTOR, 1).map(|motor| {
@@ -173,7 +175,7 @@ pub fn memory(settings: &KeyboardSettings) -> Memory {
         (EFFECTS, [ring, upper, lower, keys].map(effect).into()),
         (WHEN, vec![when.map_or(0, |when| when as u8 + 1)]),
     ]);
-    memory.extend(record_motion.map(|is_on| (MOTION, vec![u8::from(is_on) + 1])));
+    memory.extend(record_motion.map(|balls| (MOTION, vec![u8::from(balls.is_on()) + 1])));
     if let Some(HapticMotor { kind, drive }) = *haptic_motor {
         memory.insert(MOTOR, vec![kind as u8 + 1]);
         memory.extend(drive.map(|drive| (DRIVE, drive_bytes(kind, drive).into())));
@@ -203,7 +205,7 @@ mod tests {
             right_cpi: Some(1600),
             left_cpi: Some(100),
             drag_cpi: Some(12_000),
-            record_motion: Some(true),
+            record_motion: Some(Recorded::BOTH),
             haptic: Some(LayerHaptic {
                 ring: effect("STRONG_CLICK_100"),
                 upper: None,
@@ -241,7 +243,7 @@ mod tests {
             assert_eq!(read(MOTOR, &[byte]).haptic_motor, Some(HapticMotor::only(MotorKind::Lra)), "{byte}");
         }
         for byte in [0, 1, 3] {
-            assert_eq!(read(MOTION, &[byte]).record_motion, Some(false), "{byte}");
+            assert_eq!(read(MOTION, &[byte]).record_motion, Some(Recorded::NONE), "{byte}");
         }
         let drive = |kind: u8, bytes: [u8; 4]| {
             let memory = Memory::from([(MOTOR, vec![kind]), (DRIVE, bytes.into())]);

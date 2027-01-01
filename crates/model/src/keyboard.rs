@@ -18,13 +18,29 @@ fields! {
     left_cpi: u32 = LeftCpi, "leftCpi";
     /// the right trackball's while it scrolls
     drag_cpi: u32 = DragCpi, "dragCpi";
-    /// whether it sends how its trackballs move, to be recorded. `None` if its firmware can't, as before 6.6
-    record_motion: bool = RecordMotion, "recordMotion";
+    /// whose moves it's to have recorded. `None` if its firmware can't send them, as before 6.6
+    record_motion: Recorded = RecordMotion, "recordMotion";
     haptic: LayerHaptic = Haptic, "haptic";
     /// which motors the board has. `None` if its firmware has no setting for them, as before 5.50
     haptic_motor: HapticMotor = HapticMotor, "hapticMotor";
     /// where WLED is on the network
     wled: String = Wled, "wled";
+}
+
+/// Which trackballs are recorded. The keyboard itself only knows whether any is, and then it says how both move.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Recorded {
+    pub right: bool,
+    pub left: bool,
+}
+
+impl Recorded {
+    pub const BOTH: Recorded = Recorded { right: true, left: true };
+    pub const NONE: Recorded = Recorded { right: false, left: false };
+
+    pub fn is_on(self) -> bool {
+        self.right || self.left
+    }
 }
 
 /// The least and the most that a number can be, and its steps.
@@ -87,7 +103,7 @@ impl KeyboardSettings {
             right_cpi: Some(500),
             left_cpi: Some(100),
             drag_cpi: Some(100),
-            record_motion: Some(false),
+            record_motion: Some(Recorded::NONE),
             haptic: Some(LayerHaptic {
                 ring: click(),
                 upper: click(),
@@ -102,7 +118,13 @@ impl KeyboardSettings {
 
     /// Whether going from one to the other takes a restart.
     pub fn needs_restart(&self, to: &KeyboardSettings) -> bool {
-        KeyboardField::ALL.iter().any(|field| field.needs_restart() && self.get(*field) != to.get(*field))
+        KeyboardField::ALL.iter().any(|field| match field {
+            // which one it is doesn't matter to it
+            KeyboardField::RecordMotion => {
+                self.record_motion.map(Recorded::is_on) != to.record_motion.map(Recorded::is_on)
+            }
+            field => field.needs_restart() && self.get(*field) != to.get(*field),
+        })
     }
 }
 

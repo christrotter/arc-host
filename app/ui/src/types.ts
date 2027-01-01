@@ -84,14 +84,12 @@ export interface BallCare {
   mm: number;
   /** null without a reminder or a cleaning. 0 or less once it's due */
   dueInDays: number | null;
-  /** when the user noticed that it needs cleaning */
-  neededOn: string | null;
 }
 
-/** Something about a trackball that the user has entered. */
+/** A cleaning that the user has entered. */
 export interface Mark {
   date: string;
-  what: 'cleaned' | 'needed';
+  what: 'cleaned';
   ball: BallCare['ball'];
 }
 
@@ -108,6 +106,8 @@ export interface Trackball {
   records: 'on' | 'off' | 'cannot' | null;
   /** the same in words */
   words: string;
+  /** which of them it was last set to record, or null if its firmware can't */
+  recorded: Record<BallCare['ball'], boolean> | null;
   /** why the last of it couldn't be kept, if it couldn't */
   trouble: string | null;
   balls: BallCare[];
@@ -156,7 +156,6 @@ export interface Wear {
   /** what else could be taken for dirt */
   changes: { date: string; words: string }[];
   cleaned: string[];
-  needed: string[];
   since: { date: string; rolled: number; total: number }[];
   /** a typical flick's speed in percent of its top, every 10 ms, when it was clean and lately */
   flick: { from: number; to: number; clean: number[] | null; now: number[] | null };

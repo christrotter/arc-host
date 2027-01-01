@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use model::{
     Board, Front, HapticMotor, KeyboardSettings, Layer, Lookup, MotorKind, Names, Os, PartKind, Pedals, Place, Problem,
-    Setup,
+    Recorded, Setup,
 };
 use serde_json::{Value, json};
 use wire::files::{
@@ -195,10 +195,15 @@ impl Loaded {
         Loaded { has_settings: true, ..self.clone().set_to(settings) }
     }
 
-    /// Where WLED is stays, as that's in a file.
+    /// Where WLED is stays, as that's in a file, and so is which of the trackballs is recorded.
     fn set_to(mut self, settings: &KeyboardSettings) -> Loaded {
         let wled = self.setup.keyboard.wled.take();
-        self.setup.keyboard = KeyboardSettings { wled, ..settings.clone() };
+        let balls = match &self.kept {
+            Kept::Each(files) => files.recorded(),
+            Kept::Older { .. } => Recorded::BOTH,
+        };
+        let record_motion = settings.record_motion.map(|now| if now.is_on() { balls } else { now });
+        self.setup.keyboard = KeyboardSettings { wled, record_motion, ..settings.clone() };
         self
     }
 
@@ -240,7 +245,7 @@ impl Loaded {
             (None, Some(_)) => {
                 return Err("its firmware can't record how the trackballs move, which came with 6.6".into());
             }
-            (own, now) => settings.record_motion = now.or(own.map(|_| false)),
+            (own, now) => settings.record_motion = now.or(own.map(|_| Recorded::NONE)),
         }
         Ok(new.set_to(&settings))
     }

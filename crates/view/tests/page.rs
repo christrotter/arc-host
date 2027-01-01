@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use model::{
     Board, Colour, HapticMotor, Hs, KeyboardSettings, Keycode, Layer, LayerAnimation, LayerField, LayerName,
     LayerValue, Led, Lookup, Mod, MotorKind, Names, Os, PartAnimation, PartField, PartId, PartKind, PartValue, Pedals,
-    Setup, Target, Tuning, When,
+    Recorded, Setup, Target, Tuning, When,
 };
 use serde_json::{Value, json};
 use view::{Now, about, look, read_page, recorded, typed};
@@ -374,18 +374,28 @@ fn the_keyboards_own_settings() {
     assert_eq!(case.edit(changes.clone(), reset), changes);
     assert_eq!(field["feel"], Value::Null, "its firmware can't try one");
 
-    // the same for recording how the trackballs move
+    // the same for recording how the trackballs move, which is on a page of its own
     let record = |case: &Case, changes: &[Change]| {
-        let page = case.page("_NAV", &json!("keyboard"), changes);
-        let is_it = |field: &&Value| field["at"] == json!({"keyboard": "recordMotion"});
-        let field = fields(&page["editor"]).iter().find(is_it).unwrap().clone();
-        (field["cannot"].clone(), field["rows"][0]["words"].clone(), page["editor"]["reset"].clone())
+        let page = case.page("_NAV", &json!("motion"), changes);
+        let field = fields(&page["editor"])[0].clone();
+        let balls = [&field["rows"][0]["words"], &field["rows"][1]["words"]].map(Value::clone);
+        assert_eq!(page["editor"]["reset"], Value::Null, "Reset leaves it");
+        (field["cannot"].clone(), balls, page["restarts"].clone())
     };
+    let words = |right: &str, left: &str| [json!(right), json!(left)];
     assert_eq!(record(&case, &[]).0, "Requires firmware 6.6");
-    case.setup.keyboard.record_motion = Some(false);
-    assert_eq!(record(&case, &[]), (Value::Null, json!("Off"), Value::Null));
-    let on = case.edit(vec![], json!({"do": "set", "at": {"keyboard": "recordMotion"}, "now": true}));
-    assert_eq!(record(&case, &on), (Value::Null, json!("On"), Value::Null), "Reset leaves it");
+    case.setup.keyboard.record_motion = Some(Recorded::NONE);
+    assert_eq!(record(&case, &[]), (Value::Null, words("Off", "Off"), json!(false)));
+    let set = |case: &Case, changes, side: &str, now: bool| {
+        case.edit(changes, json!({"do": "set", "at": {"keyboard": "recordMotion"}, "path": [side], "now": now}))
+    };
+    let on = set(&case, vec![], "left", true);
+    assert_eq!(record(&case, &on), (Value::Null, words("Off", "On"), json!(true)));
+    let changes = set(&case, on, "left", false);
+    assert_eq!(changes, [], "it's as it was");
+    case.setup.keyboard.record_motion = Some(Recorded::BOTH);
+    let one = set(&case, vec![], "left", false);
+    assert_eq!(record(&case, &one), (Value::Null, words("On", "Off"), json!(false)), "the keyboard sends it anyway");
 
     // from 6.3 on it has their values too
     case.setup.keyboard.haptic_motor = KeyboardSettings::built_in().haptic_motor;
@@ -421,9 +431,7 @@ fn the_keyboards_own_settings() {
         let rows = |field: &Value| field["rows"].as_array().unwrap().clone();
         fields(&page["editor"])
             .iter()
-            .filter(|field| {
-                !["hapticMotor", "recordMotion"].iter().any(|name| field["at"] == json!({"keyboard": name}))
-            })
+            .filter(|field| field["at"] != json!({"keyboard": "hapticMotor"}))
             .flat_map(|field| rows(field).into_iter().map(|row| (field["at"].clone(), row)))
             .collect()
     };

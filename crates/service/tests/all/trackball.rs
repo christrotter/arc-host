@@ -33,7 +33,7 @@ fn a_ball_is_recorded_once_its_set_to() {
     let id = machine.plug(&bench, keyboard);
     wait_until("it knows", || ask(&machine, &id)["records"] == "off");
     assert!(!roll(&bench, keyboard, 1_000), "it isn't set to");
-    let change = json!({"keyboard": "recordMotion", "was": false, "now": true});
+    let change = json!({"keyboard": "recordMotion", "was": {"right": false, "left": false}, "now": {"right": true, "left": true}});
     machine.ok(json!({"do": "save", "board": id, "changes": [change]}));
     wait_until("it records", || machine.board(&id)["stage"] == "ready" && ask(&machine, &id)["records"] == "on");
     let mut app = machine.client();
@@ -44,6 +44,18 @@ fn a_ball_is_recorded_once_its_set_to() {
     let answer = ask(&machine, &id);
     assert_eq!((&answer["days"][0]["date"], &answer["days"][0]["firmware"]), (&json!("2026-12-25"), &json!("6.8.0")));
     assert_eq!((&answer["recordings"]["days"], &answer["trouble"]), (&json!(1), &Value::Null));
+
+    // only the other one, for which the keyboard has nothing to change
+    let both = json!({"right": true, "left": true});
+    let change = json!({"keyboard": "recordMotion", "was": both, "now": {"right": false, "left": true}});
+    let saved = machine.ok(json!({"do": "save", "board": id, "changes": [change]}));
+    assert_eq!(saved["restarts"], false);
+    wait_until("it knows which", || ask(&machine, &id)["recorded"] == json!({"right": false, "left": true}));
+    wait_until("it still says it", || roll(&bench, keyboard, 120_000));
+    let click = |keyboard: &mut sim::Keyboard| keyboard.moves(std::time::Instant::now(), 121_000, Moved::Buttons(1));
+    bench.say(keyboard, bench.keyboard(keyboard, click));
+    wait_until("it's counted", || ask(&machine, &id)["days"][0]["clicks"] == 1);
+    assert_eq!(ask(&machine, &id)["balls"][0]["mm"], 25.4);
 
     // the setting is about this keyboard, so none of its backups turns it off
     machine.stop();
@@ -66,10 +78,10 @@ fn a_cleaning_and_its_reminder() {
     assert_eq!((&answer["balls"][0]["days"], &answer["balls"][0]["dueInDays"]), (&json!(35), &json!(10)));
     assert_eq!(due(), json!([]));
     machine.ok(json!({"do": "settings", "change": {"trackballDays": 35}}));
-    assert_eq!(due(), json!(["Right ball", "Left ball"]));
+    assert_eq!(due(), json!(["Right trackball", "Left trackball"]));
     let first = answer["marks"][0].clone();
     machine.ok(json!({"do": "unmark", "board": id, "mark": first}));
-    assert_eq!(due(), json!(["Left ball"]));
+    assert_eq!(due(), json!(["Left trackball"]));
     machine.ok(json!({"do": "settings", "change": {"trackballDays": null}}));
     assert_eq!(due(), json!([]));
     assert!(machine.ask(json!({"do": "mark", "board": id, "what": "cleaned"}))["error"].is_string());
@@ -83,7 +95,7 @@ fn older_firmware_cant() {
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
     assert_eq!(ask(&machine, &id)["records"], "cannot");
-    let change = json!({"keyboard": "recordMotion", "was": null, "now": true});
+    let change = json!({"keyboard": "recordMotion", "was": null, "now": {"right": true, "left": true}});
     let refused = machine.ask(json!({"do": "save", "board": id, "changes": [change]}));
     assert!(refused["error"].as_str().unwrap().contains("6.6"), "{refused}");
 }

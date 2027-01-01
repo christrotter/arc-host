@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use engine::write_whole;
+use model::Recorded;
 use serde_json::{Map, Value, json};
 use wire::signals::{Motion, Moved, READING_MS, READINGS, Roll, Time};
 
@@ -39,7 +40,7 @@ const FIRMWARE: &str = "firmware";
 const MEASURES: &str = "measures";
 
 /// The balls by what they're called in the files, the one for the pointer first.
-const BALLS: [(&str, &str); 2] = [("right", "Right ball"), ("left", "Left ball")];
+const BALLS: [(&str, &str); 2] = [("right", "Right trackball"), ("left", "Left trackball")];
 
 /// The day's name, as `2026-12-27`.
 pub fn date(Time { year, month, day, .. }: Time) -> String {
@@ -419,6 +420,7 @@ impl Board {
         &mut self,
         Motion { number, time, what }: Motion,
         today: &str,
+        recorded: Recorded,
         firmware: impl FnOnce() -> Option<String>,
     ) -> Result<(), String> {
         let mut results = vec![];
@@ -443,6 +445,10 @@ impl Board {
         }
         self.last = Some((number, time));
         match what {
+            // it says how both move if either is recorded
+            Moved::Ball(Roll { is_left, .. }) if !(if is_left { recorded.left } else { recorded.right }) => {
+                results.push(self.close(usize::from(is_left), today));
+            }
             Moved::Ball(roll) => {
                 let ball = usize::from(roll.is_left);
                 if !self.open[ball].as_ref().is_some_and(|open| open.goes_on(time, &roll)) {
@@ -538,7 +544,6 @@ impl Board {
         let mm: f64 = self.days.iter().filter(counts).map(|day| day.balls[ball].mm).sum();
         let days = on.and_then(|on| days_since(on, today));
         let due_in = days.zip(reminder).map(|(days, reminder)| i64::from(reminder) - days);
-        let needed = self.last_mark("needed", name).and_then(|mark| mark["date"].as_str());
         json!({
             "ball": name,
             "title": title,
@@ -546,8 +551,6 @@ impl Board {
             "days": days,
             "mm": tenths((mm - before.unwrap_or_default()).max(0.0)),
             "dueInDays": due_in,
-            // that the user noticed it counts until the next cleaning
-            "neededOn": needed.filter(|needed| on.is_none_or(|on| *needed > on)),
         })
     }
 
@@ -583,7 +586,6 @@ impl Board {
             out["ball"] = json!(name);
             out["title"] = json!(title);
             out["cleaned"] = json!(dates("cleaned"));
-            out["needed"] = json!(dates("needed"));
             out
         });
         json!({"balls": balls.collect::<Vec<_>>()})
@@ -600,7 +602,8 @@ impl Board {
             "today": today,
             "balls": [self.ball(0, today, reminder), self.ball(1, today, reminder)],
             "days": self.days.iter().map(day).collect::<Vec<_>>(),
-            "marks": self.marks,
+            // before 0.4 that a ball needed cleaning could be entered too. It stays in the file
+            "marks": self.marks.iter().filter(|mark| mark["what"] == "cleaned").collect::<Vec<_>>(),
             "recordings": {
                 "bytes": self.sizes.values().sum::<u64>(),
                 "days": self.sizes.len(),
@@ -642,9 +645,10 @@ impl Trackballs {
         id: &str,
         motion: Motion,
         today: &str,
+        recorded: Recorded,
         firmware: impl FnOnce() -> Option<String>,
     ) -> Result<(), String> {
-        self.with(id, |board| board.hear(motion, today, firmware))
+        self.with(id, |board| board.hear(motion, today, recorded, firmware))
     }
 
     /// Now and then: closes what's over, and writes the days. The keyboards that have something new.
@@ -726,9 +730,9 @@ impl Trackballs {
         self.with(id, due).unwrap_or_default()
     }
 
-    /// That a ball was cleaned on a day, or that it needed that.
+    /// That balls were cleaned on a day.
     pub fn mark(&self, id: &str, what: &str, balls: &[&str], date: &str, today: &str) -> Result<(), String> {
-        if !["cleaned", "needed"].contains(&what) {
+        if what != "cleaned" {
             return Err(format!("a trackball can't be {what}"));
         }
         if balls.is_empty() || !balls.iter().all(|ball| BALLS.iter().any(|(name, _)| name == ball)) {
@@ -746,7 +750,7 @@ impl Trackballs {
             let mut marks = board.marks.clone();
             for (at, (name, _)) in BALLS.iter().enumerate().filter(|(_, (name, _))| balls.contains(name)) {
                 let mut mark = json!({"date": date, "what": what, "ball": name});
-                if what == "cleaned" && date == today {
+                if date == today {
                     let mm = board.days.iter().find(|day| day.date == today).map_or(0.0, |day| day.balls[at].mm);
                     mark["mm"] = json!(tenths(mm));
                 }
@@ -803,6 +807,7 @@ mod tests {
     struct Try {
         folder: PathBuf,
         balls: Trackballs,
+        recorded: Recorded,
         number: u8,
         time: u32,
     }
@@ -811,12 +816,14 @@ mod tests {
         fn new(name: &str) -> Try {
             let folder = std::env::temp_dir().join(format!("arc-host-trackball-{name}-{}", std::process::id()));
             _ = fs::remove_dir_all(&folder);
-            Try { balls: Trackballs::new(folder.clone(), 1), folder, number: 0, time: 5_000 }
+            Try { balls: Trackballs::new(folder.clone(), 1), recorded: Recorded::BOTH, folder, number: 0, time: 5_000 }
         }
 
         fn say(&mut self, what: Moved) {
             self.balls
-                .hear("ONE", Motion { number: self.number, time: self.time, what }, TODAY, || Some("6.6.0".into()))
+                .hear("ONE", Motion { number: self.number, time: self.time, what }, TODAY, self.recorded, || {
+                    Some("6.6.0".into())
+                })
                 .unwrap();
             self.number = self.number.wrapping_add(1);
         }
@@ -973,15 +980,19 @@ mod tests {
         assert_eq!(one.json()["balls"][1]["cleaned"], Value::Null, "only that one");
         let due = |one: &Try, today: &str, reminder| one.balls.due("ONE", today, reminder);
         assert_eq!(due(&one, "2027-02-09", Some(45)), [""; 0]);
-        assert_eq!(due(&one, "2027-02-10", Some(45)), ["Right ball"]);
+        assert_eq!(due(&one, "2027-02-10", Some(45)), ["Right trackball"]);
         assert_eq!(due(&one, "2027-02-10", None), [""; 0]);
 
-        one.balls.mark("ONE", "needed", &["right"], TODAY, TODAY).unwrap();
-        assert_eq!(ball(&one)["neededOn"], Value::Null, "it was cleaned that day");
+        // as it was entered before 0.4
+        let needed = json!({"date": TODAY, "what": "needed", "ball": "right"});
+        let file = one.folder.join("ONE").join(MARKS);
+        fs::write(&file, format!("{}{needed}\n", fs::read_to_string(&file).unwrap())).unwrap();
+        one.again();
+        assert_eq!(one.json()["marks"].as_array().unwrap().len(), 1);
         one.balls.mark("ONE", "cleaned", &["right"], TODAY, TODAY).unwrap();
-        assert_eq!(one.lines(MARKS).len(), 2, "the same day again takes its place");
+        assert_eq!(one.lines(MARKS).len(), 2, "the same day again takes its place, and the old one stays");
         for (what, balls, date) in [
-            ("washed", vec!["right"], TODAY),
+            ("needed", vec!["right"], TODAY),
             ("cleaned", vec![], TODAY),
             ("cleaned", vec!["middle"], TODAY),
             ("cleaned", vec!["right"], "2026-12-28"),
@@ -993,10 +1004,26 @@ mod tests {
         one.again();
         one.balls.unmark("ONE", &mark).unwrap();
         one.balls.unmark("ONE", &mark).unwrap_err();
-        assert_eq!((&ball(&one)["cleaned"], &ball(&one)["neededOn"]), (&Value::Null, &json!(TODAY)));
+        assert_eq!(ball(&one)["cleaned"], Value::Null);
         one.balls.mark("ONE", "cleaned", &["left", "right"], "2026-12-20", TODAY).unwrap();
         assert_eq!((&ball(&one)["days"], &ball(&one)["mm"]), (&json!(7), &json!(7.6)));
         assert!(one.balls.json("../ONE", TODAY, None).is_err(), "it's the name of a folder");
+    }
+
+    #[test]
+    fn a_ball_thats_off_isnt_kept() {
+        let mut one = Try::new("one-ball");
+        one.recorded = Recorded { right: false, left: true };
+        one.roll(20, true);
+        one.say(Moved::Buttons(1));
+        one.balls.finish(TODAY).unwrap();
+        assert!(one.lines("recordings/2026-12-27.jsonl").iter().all(|line| line["ball"].is_null()));
+        let now = one.json();
+        assert_eq!((&now["balls"][0]["mm"], &now["days"][0]["clicks"]), (&json!(0.0), &json!(1)));
+        assert_eq!(now["days"][0]["lost"], 0, "what's left out isn't lost");
+        one.recorded = Recorded::BOTH;
+        one.roll(20, true);
+        assert_eq!(one.json()["balls"][0]["mm"], 2.5);
     }
 
     #[test]
@@ -1129,7 +1156,7 @@ mod tests {
     fn an_export_has_all_of_it() {
         let mut one = Try::new("export");
         one.roll(20, true);
-        one.balls.mark("ONE", "needed", &["left"], TODAY, TODAY).unwrap();
+        one.balls.mark("ONE", "cleaned", &["left"], TODAY, TODAY).unwrap();
         let to = one.folder.join("to");
         fs::create_dir_all(&to).unwrap();
         let first = one.balls.export("ONE", &to, TODAY, false).unwrap();

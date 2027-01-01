@@ -1,7 +1,7 @@
 //! The keyboard's own settings, which it has in its memory and only reads when it starts, and where WLED is. And what its
 //! firmware is.
 
-use model::{HapticEffect, HapticMotor, HoldMode, KeyboardSettings, MotorKind};
+use model::{HapticEffect, HapticMotor, HoldMode, KeyboardSettings, MotorKind, Recorded};
 use serde_json::json;
 use sim::{Fate, Power};
 use wire::packet::Kind;
@@ -210,6 +210,34 @@ fn settings_that_dont_get_there() {
     machine.plug(&bench, keyboard);
     assert_eq!(uses(&bench, keyboard, "tapping_term"), [181, 0]);
     assert_eq!(machine.status(&id).unwrap().warning, None);
+}
+
+#[test]
+fn one_trackball_can_be_recorded() {
+    let bench = Bench::default();
+    let keyboard = bench.add_keyboard(made_up::newest_keyboard(1, Times::faster(FAST)));
+    let machine = Machine::new(&bench);
+    let id = machine.plug(&bench, keyboard);
+    let now = || settings(&machine, &id).record_motion.unwrap();
+    let save = |right: bool, left: bool| {
+        let change = setting(&machine, &id, "recordMotion", json!({"right": right, "left": left}));
+        let saved = machine.save(&id, &[change]).unwrap();
+        machine.wait_for(&bench, keyboard);
+        assert_eq!(now(), Recorded { right, left });
+        saved.restarts
+    };
+    assert_eq!(now(), Recorded::NONE);
+    assert!(save(false, true), "it starts to record");
+    assert!(!save(true, false), "it records already, and sends both");
+    assert!(!save(true, true));
+    assert!(!save(false, true));
+    // which one is on the keyboard, so another computer has it too
+    bench.unplug(keyboard, Power::Goes);
+    machine.wait_until_gone();
+    machine.plug(&bench, keyboard);
+    assert_eq!(now(), Recorded { right: false, left: true });
+    assert!(save(false, false));
+    assert!(save(true, true), "what it was before doesn't come back");
 }
 
 #[test]

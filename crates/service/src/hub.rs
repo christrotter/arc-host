@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{io, mem, thread};
 
 use engine::{Event, Level, Tag, Tags};
-use model::Front;
+use model::{Front, Recorded};
 use serde_json::json;
 use wire::console::{Chip, InputTest, Printed};
 use wire::ident::Product;
@@ -248,7 +248,9 @@ impl Parts {
                 Some(as_json::version(ident.version))
             };
             let today = trackball::date(self.computer.time());
-            self.note_trackballs(self.trackballs.hear(board, motion, &today, version));
+            let setup = self.engine.last_setup(board);
+            let recorded = setup.and_then(|setup| setup.setup.keyboard.record_motion).unwrap_or(Recorded::BOTH);
+            self.note_trackballs(self.trackballs.hear(board, motion, &today, recorded, version));
             return;
         }
         if let Signal::Awake { .. } | Signal::Asleep(_) = signal {

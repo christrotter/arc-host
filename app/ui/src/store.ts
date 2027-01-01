@@ -121,7 +121,7 @@ const DAY = 24 * 3600 * 1000;
 const MOST_LINES = 200;
 
 /** The pages with something on them that can be edited. */
-const EDITED: TabName[] = ['keyboard', 'devices'];
+const EDITED: TabName[] = ['keyboard', 'devices', 'trackball'];
 
 /** What a board is known by, also while it hasn't said who it is. */
 export const keyOf = ({ id, serial }: Board) => id ?? serial;
@@ -372,7 +372,8 @@ export class Store {
   };
 
   /** What the editor is for: what the user has opened on the boards, or the device on show if it has settings. */
-  #opened(): Open | 'keyboard' | 'wled' | null {
+  #opened(): Open | 'keyboard' | 'wled' | 'motion' | null {
+    if (this.#state.tab === 'trackball') return 'motion';
     if (this.#state.tab !== 'devices') return this.#state.open;
     const on = deviceOf(this.#state);
     return on === 'wled' ? 'wled' : typeof on === 'string' ? null : on.id === this.#state.board?.id ? 'keyboard' : null;
@@ -408,6 +409,7 @@ export class Store {
   goTo = ({ layer, part, field, keycode, keyboard, template }: At) => {
     if (keycode) return this.openKeycode(keycode);
     if (keyboard === 'wled') return this.showDevice('wled');
+    if (keyboard === 'recordMotion') return this.openTab('trackball');
     if (keyboard || template) {
       this.#go({ tab: 'devices', device: null, part: template ? 'Firmware' : 'Config' });
       return this.#set({ sought: keyboard ? { keyboard } : null });

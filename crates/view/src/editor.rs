@@ -28,6 +28,8 @@ pub enum Open {
     Layer,
     /// the keyboard's own settings
     Keyboard,
+    /// which trackballs are recorded
+    Motion,
     /// where WLED is
     Wled,
 }
@@ -865,6 +867,7 @@ impl View<'_> {
         };
         match open {
             Open::Keyboard => self.keyboard(),
+            Open::Motion => self.motion(),
             Open::Wled => self.wled(),
             Open::Part(id) => {
                 let of = |fields: &[PartField]| fields.iter().map(|field| self.part(id, *field)).collect();

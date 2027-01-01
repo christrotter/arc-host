@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use model::{Layer, LayerField, Lookup, PartField, PartId, Place, Problem, When};
+use model::{KeyboardField, Layer, LayerField, Lookup, PartField, PartId, Place, Problem, When};
 use serde::Serialize;
 use serde_json::{Value, json};
 use wire::files::{Change, Refused, Templates, keycode_name, place_json, when_json};
@@ -207,7 +207,7 @@ pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
         editor: page.open.map(|open| view.editor(open)),
         keycode: page.keycode.as_ref().and_then(|name| keycodes::made(&view, name)),
         template: (page.open == Some(Open::Keyboard)).then(|| view.made()),
-        restarts: changes.iter().any(|change| matches!(change.at, Place::Keyboard(field) if field.needs_restart())),
+        restarts: changes.iter().any(takes_restart),
         edits: changes.iter().map(edit).collect(),
         problems: problems.iter().map(trouble).collect(),
     })
@@ -319,6 +319,18 @@ pub fn read_page(request: &Value) -> Result<Page, String> {
     Ok(Page { open: read_open(&request["open"])?, keycode })
 }
 
+fn takes_restart(change: &Change) -> bool {
+    let is_recorded = |value: &Option<Value>| {
+        value.as_ref().is_some_and(|value| *value == true || value["right"] == true || value["left"] == true)
+    };
+    match change.at {
+        // which one it is doesn't matter to the keyboard
+        Place::Keyboard(KeyboardField::RecordMotion) => is_recorded(&change.was) != is_recorded(&change.now),
+        Place::Keyboard(field) => field.needs_restart(),
+        _ => false,
+    }
+}
+
 /// A part, a trackball, the layer, or what's the same on every layer.
 fn read_open(value: &Value) -> Result<Option<Open>, String> {
     if value.is_null() {
@@ -333,6 +345,7 @@ fn read_open(value: &Value) -> Result<Option<Open>, String> {
         Some(other) => Err(format!("there's no {other} ball")),
         None if *value == json!("layer") => Ok(Some(Open::Layer)),
         None if *value == json!("keyboard") => Ok(Some(Open::Keyboard)),
+        None if *value == json!("motion") => Ok(Some(Open::Motion)),
         None if *value == json!("wled") => Ok(Some(Open::Wled)),
         None => Err(format!("{value} can't be opened")),
     }

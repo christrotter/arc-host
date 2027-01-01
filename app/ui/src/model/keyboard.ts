@@ -226,7 +226,7 @@ class KeyboardScene extends Scene {
     const frame = part && this.frames.get(this.keyOf(part)!);
     if (!frame) {
       const hasPalm = this.view.hasPalm !== false;
-      return { target: new T.Vector3(0, 20, hasPalm ? 42 : 12), way: new T.Vector3(0, 1, 0.3).normalize(), far: this.farFor(522, hasPalm ? 300 : 236) + 45, up: new T.Vector3(0, 0, -1) };
+      return this.placeFor(new T.Vector3(0, 1, 0.3).normalize(), (key) => hasPalm || !this.pieces.get(key)!.isPalm);
     }
     const { at, out, up, right, size } = frame;
     const [long, side] = [Math.max(...size), part.startsWith('L') ? -1 : 1];

@@ -2236,10 +2236,10 @@ button.swatch:hover:enabled {
 
 /* ---- round the boards. */
 
-/* two thirds for the keyboard and one for the pedals */
+/* the keyboard has what its width needs, two thirds at most, and the pedals the rest */
 .main.devices {
   display: grid;
-  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: fit-content(66.6%) minmax(0, 1fr);
   gap: 8px;
   padding: 0 0 10px;
   position: relative;
@@ -2250,6 +2250,24 @@ button.swatch:hover:enabled {
   position: relative;
   min-width: 0;
   min-height: 0;
+}
+
+/* what the keyboard has from where the camera is, with the margin in `placeFor` (scene.ts) */
+.devices > .model {
+  place-self: stretch;
+  aspect-ratio: 1.91;
+}
+
+.devices > .model.no-palms {
+  aspect-ratio: 2.378;
+}
+
+/* the halves are in the middle, so they're under the left wing */
+.model.no-palms > .marks ul {
+  flex-direction: column;
+  gap: 2px;
+  left: 8px;
+  translate: none;
 }
 
 /* the feet go on below the picture */

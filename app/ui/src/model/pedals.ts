@@ -12,6 +12,10 @@ import { type Moment, type Place, Scene, UNLIT, asColour, load, meshesOf, radian
 const APART = 142;
 /** How far they're tilted back, for a look under the hoods: 0 is from right above. */
 const TILT = radians(54);
+/** What's further towards the user than this may be off the picture, in mm. */
+const HEELS = 15;
+/** How wide their name is, in points. */
+const NAME = 205;
 const CAP = '#1a1a1b';
 /** As in the photos: colour, roughness. */
 const COATS: [RegExp, string, number][] = [
@@ -57,7 +61,7 @@ function faceOf(pedal: T.BufferGeometry, slot: T.BufferGeometry): { frame: Frame
 }
 
 /** The middle of the rail over a side's, so far towards the heel. */
-const onRail = ({ at, out }: Pick<Frame, 'at' | 'out'>, down: number) => new T.Vector3(at.x - Math.sign(out.x) * 16, 60, at.z + down);
+const onRail = ({ at, out }: Pick<Frame, 'at' | 'out'>, down: number) => new T.Vector3(at.x - Math.sign(out.x) * (out.x > 0 === at.x > 0 ? 26 : 16), 60, at.z + down);
 
 class PedalsScene extends Scene {
   private readonly caps = new Map<string, Cap>();
@@ -106,7 +110,7 @@ class PedalsScene extends Scene {
         if (!isSide(part)) continue;
         // turned to where it's seen from
         const [out, up] = [new T.Vector3(0, Math.cos(TILT), Math.sin(TILT)), new T.Vector3(0, Math.sin(TILT), -Math.cos(TILT))];
-        const label = new Cap({ at: onRail(its.frame, 0), out, up, right: new T.Vector3(1, 0, 0), size: [34, 16] }, part, { x: 0, y: 0, wide: 0, high: 0 });
+        const label = new Cap({ at: onRail(its.frame, 0), out, up, right: new T.Vector3(1, 0, 0), size: [27, 15] }, part, { x: 0, y: 0, wide: 0, high: 0 });
         label.mesh.material.depthTest = false;
         this.labels.set(part, label);
         this.scene.add(label.mesh);
@@ -138,8 +142,16 @@ class PedalsScene extends Scene {
 
   protected placeOf(part: string | null): Place {
     const frame = part && this.frames.get(part);
-    // the end with the pedals: the heels are off the picture until it's turned or zoomed
-    if (!frame) return { target: new T.Vector3(0, 20, -78), way: new T.Vector3(0, Math.cos(TILT), Math.sin(TILT)), far: this.farFor(2 * (APART + 130), 215) + 40, up: new T.Vector3(0, 0, -1) };
+    // the end with the pedals: the heels are off the picture until it's turned or zoomed, or there's room. Their name goes
+    // next to them, or over them where they're too wide for that
+    if (!frame) {
+      const fit = (above: number) => this.placeFor(new T.Vector3(0, Math.cos(TILT), Math.sin(TILT)), (_, point) => point.z < HEELS, above);
+      const { target, way, far } = fit(0);
+      const corner = new T.Vector3(-APART - 122, 70, -187).sub(target);
+      const across = corner.x / (far - corner.dot(way)) / Math.tan(radians(this.camera.fov) / 2);
+      const left = (this.canvas.clientWidth + across * this.canvas.clientHeight) / 2;
+      return fit(left < NAME ? 26 : 0);
+    }
     const { at, out, up, right, size } = frame;
     const long = Math.max(...size);
     const [down, across] = isSide(part) ? [-0.8, 0.15] : [0.55, 0.12];

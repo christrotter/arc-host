@@ -262,7 +262,7 @@ export function Model({ look, isPedals = false, legends, hasPalm = true, isAway,
   const said = tip && about(tip.name);
   return (
     <div
-      className={names({ model: true, failed: hasFailed })} ref={box} style={{ cursor: pointed ? 'pointer' : undefined }} {...(!hasFailed && { onPointerMove: point, onPointerLeave: leave })}
+      className={names({ model: true, 'no-palms': !hasPalm, failed: hasFailed })} ref={box} style={{ cursor: pointed ? 'pointer' : undefined }} {...(!hasFailed && { onPointerMove: point, onPointerLeave: leave })}
       onPointerDown={({ button, clientX, clientY, pointerId, target }) => {
         wasDrag.current = false;
         if (button === 0 && !hasFailed && !(target as Element).closest('button')) down.current = { x: clientX, y: clientY, id: pointerId };

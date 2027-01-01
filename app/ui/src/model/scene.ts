@@ -200,11 +200,17 @@ export abstract class Scene {
   private show(view: View) {
     const isOther = this.keyOf(view.part) !== this.keyOf(this.view.part) || !this.now;
     if (view.marked && view.marked.join() !== this.view.marked?.join()) this.flashed = performance.now();
+    const isFitted = view.hasPalm === this.view.hasPalm;
     if (isOther && !this.view.part) this.kept = this.hand.kept;
     this.view = view;
     if (isOther) {
       this.spin = { x: 0, y: 0, near: 1 };
       this.hand.reset((!view.part && this.kept) || undefined);
+      this.from = this.now;
+      this.started = performance.now();
+      this.aim();
+    } else if (!isFitted) {
+      // there's less or more to fit in
       this.from = this.now;
       this.started = performance.now();
       this.aim();
@@ -348,6 +354,51 @@ export abstract class Scene {
   protected farFor(wide: number, high: number) {
     const tan = Math.tan(radians(this.camera.fov) / 2);
     return Math.max(high / 2 / tan, wide / 2 / tan / this.camera.aspect);
+  }
+
+  /** The outermost points of the bodies, which are all that a whole picture has to fit. */
+  private edges: { key: string; points: T.Vector3[] }[] | null = null;
+  private edgesOf() {
+    const ways: T.Vector3[] = [];
+    for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) ways.push(new T.Vector3(x, y, z).normalize());
+    return [...this.pieces].filter(([key]) => /_body_(?!ringbody)/.test(key)).map(([key, { mesh }]) => {
+      const place = mesh.geometry.getAttribute('position');
+      const most = ways.map(() => ({ far: -Infinity, at: 0 }));
+      const point = new T.Vector3();
+      for (let i = 0; i < place.count; i += 3) {
+        point.fromBufferAttribute(place as T.BufferAttribute, i);
+        ways.forEach((way, k) => {
+          const far = point.dot(way);
+          if (far > most[k]!.far) most[k] = { far, at: i };
+        });
+      }
+      return { key, points: [...new Set(most.map(({ at }) => at))].map((at) => new T.Vector3().fromBufferAttribute(place as T.BufferAttribute, at)) };
+    });
+  }
+
+  /** The nearest place from where all of what counts can be seen, looked at along `way`. What's over in height is shared out
+   * above and below, or with `above`, which is kept free there (in points), it's all below. */
+  protected placeFor(way: T.Vector3, counts: (key: string, point: T.Vector3) => boolean, above?: number): Place {
+    const MARGIN = 4;
+    const up = new T.Vector3(0, 0, -1);
+    const right = up.clone().cross(way).normalize();
+    const over = way.clone().cross(right);
+    const high = Math.tan(radians(this.camera.fov) / 2);
+    const wide = high * this.camera.aspect;
+    const top = high * (1 - (2 * (above ?? 0)) / this.canvas.clientHeight);
+    const [x, y] = [[Infinity, -Infinity], [Infinity, -Infinity]] as [[number, number], [number, number]];
+    for (const { key, points } of (this.edges ??= this.edgesOf())) for (const point of points) {
+      if (!counts(key, point)) continue;
+      const deep = point.dot(way);
+      for (const [edge, at, less, more] of [[x, point.dot(right), wide, wide], [y, point.dot(over), high, top]] as const) {
+        edge[0] = Math.min(edge[0], at - MARGIN - less * deep);
+        edge[1] = Math.max(edge[1], at + MARGIN + more * deep);
+      }
+    }
+    const far = Math.max((x[1] - x[0]) / 2 / wide, (y[1] - y[0]) / (high + top));
+    const spare = (high + top) * far - (y[1] - y[0]);
+    const target = right.clone().multiplyScalar((x[0] + x[1]) / 2).addScaledVector(over, y[1] + (above === undefined ? spare / 2 : 0) - top * far);
+    return { target, way, far, up };
   }
 
   /** What's between the camera and the part, so that it can be seen through. */

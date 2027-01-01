@@ -21,6 +21,7 @@ The keyboard and the pedals are 3D models (`app/ui/src/model/`), on their page a
 
 - **Each has one scene and one canvas for the whole window.** The page and an editor each hold it in turn, so the camera flies from one to the other, and the model is read once.
 - **It draws only while something moves:** a flight, or a led. The sparkle on the screens draws 15 times a second for as long as it's in view.
+- **The whole picture fits exactly** (the user, 2027-01-01): `placeFor` works out the camera's place from the shapes' own outer points. On the page the keyboard gets the height that its width needs, two thirds at most, and the pedals the rest, so there's no gap between them. Without the palm rests it needs less. Those two proportions are in `style.css` (`.devices > .model`), so another model or angle needs new ones.
 - **The wheel zooms to the pointer, and the middle button turns it** (the user, 2026-12-31), on the page and in an editor. What's under the pointer stays there, and all the way out is the whole picture again. Once the button is let go the camera springs back, and the zoom stays. Another part or page starts without either.
 - **A right click while the middle button is held locks it there, and a double click puts it all back,** the zoom too (the user, 2027-01-01). A locked picture is the same again after an editor or another page, until the app is quit. While it's locked a click waits 250 ms to see whether it's the first of two, so that a double click on a part opens nothing. A second button is a `mousedown` and no `pointerdown`.
 - **Each part has a real button over it** (`.spots`), where the camera sees the part. Clicks, the arrow keys, Tab and a spoken name go by those.
@@ -31,7 +32,7 @@ The keyboard and the pedals are 3D models (`app/ui/src/model/`), on their page a
 ## The pedals
 
 - **They're tilted back 30 degrees more than at first** (the user, 2027-01-01), so that one can look under the hoods.
-- **The picture has the end with the pedals,** and the feet fade out towards the heels. Turning or zooming it shows the rest.
+- **The picture has the end with the pedals,** at the top of its room, and the feet fade out towards the heels. Their name is next to them, or over them where they're too wide for that. Turning or zooming it shows the rest.
 - **A led shines through the slot in its pedal,** and the tunnels under the white hoods have the colour of the lights between the pedals (`posts` in the core's look).
 - **A side's face can't be read from above,** so with "What they do" its text is on the rail over it. A click on that rail is a click on the pedal.
 - **Nothing can be picked together,** as copying and pasting is for the keyboard's keys.

@@ -1,46 +1,44 @@
-// A log's lines, whichever way the file has them: JSON on each line, or columns with a first line that names them.
+// A log's lines: JSON on each.
 
 export const LEVELS = ['error', 'warning', 'info', 'debug'] as const;
 export type Level = (typeof LEVELS)[number];
 
 export interface Line {
-  /** when it was, as the file says it: a date, or seconds since 1970 */
-  time: string | number | null;
+  /** when it was, in seconds since 1970. Null if the line doesn't say */
+  at: number | null;
   /** null if the line doesn't say, as in a log without them */
   level: Level | null;
   /** what it's about. Lines from before there were tags have none */
   tags: string[];
+  text: string;
+  /** the board, what it's about, what it was, and what goes with that */
   cells: string[];
   /** the line itself */
   raw: string;
 }
 
-export interface Table {
-  /** what the cells are, if the file says so */
-  columns: string[] | null;
-  lines: Line[];
-}
+export type Kind = 'service' | 'build' | 'savetest';
 
-/** What a file is, by its name. Those that are full have a number before their ending, the last one 1. */
-const KINDS: [name: string, title: string][] = [
-  ['service', 'What happened'],
-  ['build', 'Builds'],
-  ['telemetry', 'The keyboard, each second'],
-  ['savetest', 'Save tests'],
+export const KINDS: { value: Kind; title: string }[] = [
+  { value: 'service', title: 'Service' },
+  { value: 'build', title: 'Builds' },
+  { value: 'savetest', title: 'Save tests' },
 ];
 
-export function kindOf(name: string): { title: string; order: number } {
-  const [first = '', number] = name.split('.');
-  const at = KINDS.findIndex(([kind]) => kind === first);
-  const kind = at < 0 ? KINDS.length : at;
-  return { title: KINDS[at]?.[1] ?? name, order: kind * 1000 + (Number(number) || 0) };
+/** The files of a log, the newest first. Those that are full have a number before their ending, the last one 1. */
+export function filesOf(kind: Kind, names: string[]): string[] {
+  const numbered = names.flatMap((name) => {
+    const [first, number, ending] = name.split('.');
+    if (first !== kind) return [];
+    return number === 'jsonl' && ending === undefined ? [[0, name] as const] : ending === 'jsonl' && Number(number) > 0 ? [[Number(number), name] as const] : [];
+  });
+  return numbered.sort(([a], [b]) => a - b).map(([, name]) => name);
 }
 
 const shown = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
 
 /** Everything that a line says, for the one that the user looks at. */
-export function details({ columns }: Table, { raw }: Line): [name: string, value: string][] {
-  if (columns) return raw.split(',').map((value, i) => [columns[i] ?? '', value]);
+export function details({ raw }: Line): [name: string, value: string][] {
   try {
     const all = Object.entries(JSON.parse(raw) as Record<string, unknown>);
     return all.filter(([, value]) => value !== null).map(([name, value]) => [name, name === 'tags' && Array.isArray(value) ? value.join(', ') : shown(value)]);
@@ -49,41 +47,27 @@ export function details({ columns }: Table, { raw }: Line): [name: string, value
   }
 }
 
-function json(raw: string, nameOf: (board: string) => string): Line {
+function lineOf(raw: string, nameOf: (board: string) => string): Line {
   try {
     const { time, level, tags: about, board, text, ...more } = JSON.parse(raw) as Record<string, unknown>;
     const rest = Object.entries(more).filter(([, value]) => value !== null).map(([name, value]) => `${name} ${shown(value)}`);
     const tags = Array.isArray(about) ? about.map(String) : [];
-    const cells = [board ? nameOf(String(board)) : '', tags.join(' '), text === undefined ? '' : shown(text), rest.join(', ')];
-    return { time: (time as string) ?? null, level: LEVELS.find((one) => one === level) ?? null, tags, cells, raw };
+    const words = text === undefined ? '' : shown(text);
+    // `arc savetest` writes seconds, the others a date
+    const at = typeof time === 'number' ? time : Date.parse(String(time)) / 1000;
+    return {
+      at: Number.isFinite(at) ? at : null, level: LEVELS.find((one) => one === level) ?? null, tags, text: words, raw,
+      cells: [board ? nameOf(String(board)) : '', tags.join(' '), words, rest.join(', ')],
+    };
   } catch {
     // one that was cut off, by a computer without power for one
-    return { time: null, level: null, tags: [], cells: ['', '', raw, ''], raw };
+    return { at: null, level: null, tags: [], text: raw, cells: ['', '', raw, ''], raw };
   }
 }
 
-/** Adds lines to what's there, or starts with them. `nameOf` is what a board is called. */
-export function read(before: Table | null, text: string, nameOf: (board: string) => string): Table {
-  const all = text.split('\n').filter(Boolean);
-  const isJson = before ? !before.columns : text.startsWith('{');
-  if (isJson) return { columns: null, lines: [...(before?.lines ?? []), ...all.map((raw) => json(raw, nameOf))] };
-  const columns = before?.columns ?? all.shift()?.split(',') ?? [];
-  const [time, board] = [columns.indexOf('time'), columns.indexOf('device')];
-  const line = (raw: string): Line => {
-    const cells = raw.split(',');
-    const at = cells[time] ?? null;
-    if (board >= 0) cells[board] = nameOf(cells[board] ?? '');
-    return { time: at, level: null, tags: [], cells: cells.filter((_, i) => i !== time), raw };
-  };
-  return { columns, lines: [...(before?.lines ?? []), ...all.map(line)] };
-}
-
-/** How many letters each column needs: its name's, or the longest value's among the first and the last lines. */
-export function widths({ columns, lines }: Table): number[] {
-  const named = (columns ?? []).filter((name) => name !== 'time');
-  const some = [...lines.slice(0, 200), ...lines.slice(-200)];
-  return named.map((name, i) => Math.max(name.length, ...some.map(({ cells }) => cells[i]?.length ?? 0)));
-}
+/** The lines of a file or a part of one. `nameOf` is what a board is called. */
+export const read = (text: string, nameOf: (board: string) => string): Line[] =>
+  text.split('\n').filter(Boolean).map((raw) => lineOf(raw, nameOf));
 
 /** What the user wants to see of a log. */
 export interface Filter {
@@ -92,7 +76,7 @@ export interface Filter {
   tags: ReadonlySet<string>;
 }
 
-export const FIRST_FILTER: Filter = { levels: new Set(['error', 'warning']), tags: new Set() };
+export const FIRST_FILTER: Filter = { levels: new Set(['error', 'warning', 'info']), tags: new Set() };
 
 /** Those that aren't there come in, the others go. */
 export function toggled<T>(all: ReadonlySet<T>, one: T): Set<T> {
@@ -101,19 +85,24 @@ export function toggled<T>(all: ReadonlySet<T>, one: T): Set<T> {
   return now;
 }
 
-/** The lines that are wanted. One that doesn't say its level is always there, unless it's about something else. */
-export const filtered = (lines: Line[], { levels, tags }: Filter): Line[] =>
-  lines.filter((line) => (!line.level || levels.has(line.level)) && (tags.size === 0 || line.tags.some((tag) => tags.has(tag))));
+/** The lines that are wanted and have what's typed in them. One that doesn't say its level is there whatever those are. */
+export function filtered(lines: Line[], { levels, tags }: Filter, typed = ''): Line[] {
+  const wanted = typed.trim().toLowerCase();
+  return lines.filter((line) =>
+    (!line.level || levels.has(line.level)) && (tags.size === 0 || line.tags.some((tag) => tags.has(tag)))
+    && (!wanted || line.cells.some((cell) => cell.toLowerCase().includes(wanted))));
+}
 
 /** What the lines are about, by name. */
 export const tagsOf = (lines: Line[]): string[] => [...new Set(lines.flatMap(({ tags }) => tags))].sort();
 
-/** Which lines have this in them. */
-export function find(lines: Line[], typed: string): number[] {
-  const wanted = typed.trim().toLowerCase();
-  if (!wanted) return [];
-  return lines.flatMap(({ cells }, i) => (cells.some((cell) => cell.toLowerCase().includes(wanted)) ? [i] : []));
-}
+/** The lines in some time, which is in seconds. */
+export const during = (lines: Line[], [from, to]: readonly [number, number]): Line[] =>
+  lines.filter(({ at }) => at !== null && at >= from && at <= to);
+
+/** The line that a mark on a graph is of. The mark has whole seconds. */
+export const lineAt = (lines: Line[], { at, words }: { at: number; words: string }): Line | undefined =>
+  lines.find((line) => line.at !== null && Math.floor(line.at) === at && line.text.includes(words));
 
 /** A text in parts, every other one being what's searched for. */
 export function marked(text: string, typed: string): string[] {

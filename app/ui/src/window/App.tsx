@@ -3,15 +3,14 @@ import { useEffect, useState } from 'react';
 import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
 import { KeycodeMenu } from '../editor/Menu.tsx';
-import { Logs } from '../logs/Logs.tsx';
 import type { State, TabName } from '../store.ts';
 import { stateOf } from './conditions.ts';
 import { Changes } from './Changes.tsx';
 import { DeveloperPage } from './Developer.tsx';
 import { DeviceList, DevicePage } from './Devices.tsx';
-import { InsightsPage } from './Insights.tsx';
 import { Keyboard } from './Keyboard.tsx';
 import { Layers } from './Layers.tsx';
+import { MetricsPage } from './Metrics.tsx';
 import { SettingsPage } from './Settings.tsx';
 import { Top, tabsOf } from './Top.tsx';
 import { TrackballPage } from './Trackball.tsx';
@@ -19,7 +18,7 @@ import { Welcome } from './Welcome.tsx';
 import { useTheme } from './useTheme.ts';
 
 /** The pages with nothing to save to the keyboard. */
-const SPARE: TabName[] = ['settings', 'insights', 'logs', 'developer'];
+const SPARE: TabName[] = ['settings', 'metrics', 'developer'];
 
 export function App() {
   const { shell } = useHere();
@@ -58,10 +57,8 @@ function Shown({ tab, state }: { tab: TabName; state: State }) {
       return <><DeviceList /><DevicePage /></>;
     case 'trackball':
       return state.board?.id ? <TrackballPage key={state.board.id} board={state.board} /> : <main className="main whole"><Empty state={state} /></main>;
-    case 'insights':
-      return state.board?.id ? <InsightsPage key={state.board.id} board={state.board} /> : <main className="main whole"><Empty state={state} /></main>;
-    case 'logs':
-      return <Logs />;
+    case 'metrics':
+      return <MetricsPage board={state.board} empty={<Empty state={state} />} />;
     case 'settings':
       return <SettingsPage />;
     case 'developer':

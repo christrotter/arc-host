@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::{Value, json};
 use wire::signals::Telemetry;
 
+use crate::days::date_of;
 use crate::files::{Rolled, make_room, oldest_first, size};
 use crate::log::{seconds_of, written_at_second};
 use crate::trackball::new_folder;
@@ -550,6 +551,27 @@ impl Scans {
             "every": step * 60,
             "points": points,
         }))
+    }
+
+    /// How many seconds of a keyboard were under [`FLOOR`] on each day since this second. `ahead` is how far the computer's
+    /// clock is ahead of UTC.
+    pub fn under(&self, board: &str, from: u64, ahead: i64) -> io::Result<BTreeMap<String, u64>> {
+        let open = lock(&self.open);
+        let files = if board.contains(['/', '\\', '.']) { Vec::new() } else { months(&self.folder.join(board))? };
+        let month = written_at_second(from)[..7].to_owned();
+        let mut all = BTreeMap::new();
+        let mut add = |span: Span| {
+            if span.minute * 60 >= from {
+                *all.entry(date_of(span.minute * 60, ahead)).or_insert(0) += span.under;
+            }
+        };
+        for file in files.iter().filter(|file| file.file_stem().is_some_and(|name| *name >= *month)) {
+            minutes_in(file)?.into_iter().for_each(&mut add);
+        }
+        if let Some((minute, seconds)) = open.get(board) {
+            add(Span::of_seconds(*minute, seconds));
+        }
+        Ok(all)
     }
 
     /// Copies all minutes of a keyboard to a new folder in this one, and gives that.

@@ -99,6 +99,7 @@ Both come from the firmware, and the old host has them too. The second is only t
 | `trackball/<board>/` | how the keyboard's trackballs moved, by day, what came of each day, and the cleanings (`trackball-care.md`) |
 | `telemetry/telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns. A file is full at 5 MB and gets a number |
 | `scans/<board>/2026-12.csv` | how the keyboard was in each minute, a file for each month: the least, middle and most scans in a second, how many seconds were under 1,000, the longest scan, and what its storage and the link to the other half did. A line from before 2027 has 11 columns, and then 17. When the service starts, it reads from the seconds what's missing here |
+| `days.jsonl` | what happened on each day, a line for each of the last 1,000: errors and how often WLED stopped answering, and for each keyboard its saves and how long they took, how often it came back, its errors, the seconds that it was there and awake (`used`), and how many of those with each app layer. It's counted as the log is written. What's missing when the service starts is counted from the log, except for the seconds (`crates/service/src/days.rs`) |
 | `not-at-login` | the login that the service may run in, while "Start at login" is off |
 | `wled-awake.json` | what the strip showed before it went to sleep, while it sleeps |
 | `service.sock`, `service.lock` | the API, and that there's only one service |
@@ -112,7 +113,7 @@ Both come from the firmware, and the old host has them too. The second is only t
 Times are UTC. A file that reaches 5 MB gets a number, as the app reads no more than 8 MB of one. Two settings say how much there may be, in MB, 20 to 10,000 and 250 unless it's set:
 
 - **`logSpace`** is for all logs together. When they're full, the file goes that was written to the longest ago.
-- **`metricsSpace`** is for `telemetry/` and `scans/`. The oldest seconds go first, and their minutes stay. Only without older seconds do the oldest months go. A day is about 9 MB of seconds and 150 KB of minutes, so 250 MB has about three weeks of seconds and a year of minutes. "Delete logs…" leaves all of it.
+- **`metricsSpace`** is for `telemetry/`, `scans/` and `days.jsonl`. The oldest seconds go first, and their minutes stay. Only without older seconds do the oldest months go. A day is about 9 MB of seconds and 150 KB of minutes, so 250 MB has about three weeks of seconds and a year of minutes. "Delete logs…" leaves all of it.
 
 The trackballs' recordings have their own limit (`docs/trackball-care.md`).
 
@@ -160,6 +161,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `wear` | `board` | for each of the `balls` how much worse it rolls than when it was clean: its `measures`, with a point for each day, what else changed, and a typical `flick` |
 | `scans` | `board`, and maybe `from` and `to`, in seconds since 1970 | how the keyboard was in that time, or in all of it: at most 1,000 `points`, each with the least, middle and most scans, the seconds `under` the `floor`, and more. `every` is how many seconds a point is, and `first` when the first ever was. For an hour or less each second is a point, if `telemetry.csv` still has them |
 | `marks` | `board` | what happened that its scans can show, from the log as far back as that goes: `at`, `what` (`save`, `install`, `error` or `layer`, an app layer that got to it), `words`, and how many `ms` it took |
+| `days` | `board`, and maybe how many `days` (14) | a line for each of the `days` until today: `saves`, `saveMs` (one, on average), `reconnects`, `errors`, `dropouts` (of WLED), `used`, `under` (seconds under the `floor`), and from the trackballs `mm` and `clicks`. What isn't known is null or missing. And how many `seconds` each of the `layers` was there in all of them |
 | `exportScans` | `board`, `folder` | the new `folder` in there that has the minutes, a file for each month |
 | `exportTrackball` | `board`, `folder`, and maybe `recordings: true` | the new `folder` in there that has the days and the cleanings, and the recordings if asked |
 | `deleteRecordings` | `board` | the same. The days and marks stay |

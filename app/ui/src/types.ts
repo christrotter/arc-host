@@ -179,6 +179,15 @@ export interface ScansPoint {
   pages: number;
   erases: number;
   hostPackets: number;
+  /** what follows isn't there for minutes from before it was kept */
+  idleMs?: number;
+  splitRpcs?: number;
+  reads?: number;
+  readKb?: number;
+  /** the longest */
+  storageRunMs?: number;
+  /** in percent. Firmware that doesn't say it has null */
+  cacheHits?: number | null;
 }
 
 export interface Scans {
@@ -197,6 +206,33 @@ export interface ScanMark {
   what: 'save' | 'install' | 'error' | 'layer';
   words: string;
   ms: number | null;
+}
+
+/** What happened on a day. What there's nothing about isn't there, or null. */
+export interface DayCounts {
+  date: string;
+  saves?: number;
+  /** of one, on average */
+  saveMs?: number | null;
+  reconnects?: number;
+  errors?: number;
+  /** how often WLED stopped answering */
+  dropouts?: number;
+  /** seconds that the keyboard was there and awake */
+  used?: number;
+  /** seconds with fewer scans than the floor */
+  under: number | null;
+  /** how far both balls rolled */
+  mm: number | null;
+  clicks: number | null;
+}
+
+export interface Days {
+  floor: number;
+  /** the last one is today */
+  days: DayCounts[];
+  /** how long the keyboard had each app layer in them, the longest first */
+  layers: { layer: string; seconds: number }[];
 }
 
 /** Firmware that can be installed on a board. */

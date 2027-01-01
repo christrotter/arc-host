@@ -37,7 +37,7 @@ The engine does it (`crates/engine/src/install.rs`), on one board that's named b
 - **The halves need a moment to meet** after the first one's start, as they swap versions once a second. The install waits up to 30 s for that, or 5 s if the build's link is another one (`Timing::flash_meet`): the fingerprint also changes when the halves can still talk. Only then is the USB cable asked for.
 - **A try after a failure** doesn't wait 30 s for a half that has no firmware (`Seat::unfinished`).
 
-**What to look for in the log** after an install (`service.jsonl`, or the Logs page with "Info" and "firmware"). Each is a line of its own, and a `warning` if it isn't as it should be:
+**What to look for in the log** after an install (`service.jsonl`, or the Metrics page under "Logs", with "firmware" clicked). Each is a line of its own, and a `warning` if it isn't as it should be:
 
 | Line | Fine | Look closer |
 |---|---|---|

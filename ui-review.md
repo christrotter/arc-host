@@ -11,7 +11,7 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 | 3. Keycodes | closed 2026-12-31, built the same night: the tab is gone, and the key's editor took over |
 | 4. Devices, with firmware | closed 2026-12-31, built the same night |
 | 5. Trackball | closed 2026-12-31 |
-| 6 and 7. Metrics: Insights and Logs | closed 2026-12-31 |
+| 6 and 7. Metrics: Insights and Logs | closed 2026-12-31, built the same night |
 | 8. Settings | closed 2026-12-31, built the same night |
 
 ## 1. Global
@@ -586,7 +586,7 @@ Checked against `pointing_device.md` and `mouse_keys.md` in QMK's docs:
 
 ## 6. Metrics
 
-Insights and Logs together (G2). The user's answers of 2026-12-31. Sketch 17 in `app/sketches` shows them. None of it is built yet.
+Insights and Logs together (G2). The user's answers of 2026-12-31. Sketch 17 in `app/sketches` shows them. **All of it is built** (2026-12-31). What Claude decided while building it: time in use and time per app layer are counted from then on, each second that the keyboard is there and awake, as the log would count whole nights; scrolling over a graph scrolls the page, and with ⌘ it zooms; what's counted is shown per second, so that it means the same at any zoom.
 
 - **Both ways to join them** (F1): the tabs Graphs and Logs, and also a log under the graph, with only the lines of the time that's shown.
 - **Only the scan rate shows at first.** The other graphs are under "Details" (F3).

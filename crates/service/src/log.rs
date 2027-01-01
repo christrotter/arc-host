@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use engine::{Level, Tag, Tags};
 use serde_json::{Value, json};
 
+use crate::days::Days;
 use crate::files::{Rolled, make_room, oldest_first, size};
 use crate::worker::lock;
 
@@ -26,6 +27,8 @@ const NAMES: [&str; 4] = ["service", "build", "telemetry", "savetest"];
 pub struct Log {
     folder: PathBuf,
     files: Mutex<Files>,
+    /// counts what's written
+    days: Option<Days>,
 }
 
 struct Files {
@@ -134,6 +137,11 @@ fn tag_name(tag: Tag) -> &'static str {
     }
 }
 
+/// Whether a line of the log is about that.
+pub fn has(line: &Value, tag: Tag) -> bool {
+    line["tags"].as_array().is_some_and(|tags| tags.iter().any(|one| one == tag_name(tag)))
+}
+
 /// A line of the log as a mark on a graph, if it's one for that and about this board or none.
 fn mark(line: &str, board: &str) -> Option<Value> {
     // most lines aren't, and reading them takes the longest
@@ -142,7 +150,7 @@ fn mark(line: &str, board: &str) -> Option<Value> {
     }
     let line: Value = serde_json::from_str(line).ok()?;
     let (level, text) = (line["level"].as_str()?, line["text"].as_str()?);
-    let has = |tag: Tag| line["tags"].as_array().is_some_and(|tags| tags.iter().any(|one| one == tag_name(tag)));
+    let has = |tag| has(&line, tag);
     let is_its = line["board"] == board;
     let what = if is_its && has(Tag::Saving) && text == SAVED {
         "save"
@@ -175,7 +183,17 @@ impl Log {
     pub fn new(folder: PathBuf, most: u64) -> Log {
         let file = |name: &str| Rolled::new(folder.join(name), "");
         let files = Files { lines: file("service.jsonl"), builds: file("build.jsonl"), most };
-        Log { files: Mutex::new(files), folder }
+        Log { files: Mutex::new(files), folder, days: None }
+    }
+
+    /// The same, and it counts each day in this file. `ahead` is how many seconds the computer's clock is ahead of UTC.
+    pub fn counting(self, file: PathBuf, ahead: i64) -> Log {
+        let logs = lock(&self.files).lines.all();
+        Log { days: Some(Days::open(file, &logs, ahead)), ..self }
+    }
+
+    pub fn days(&self) -> Option<&Days> {
+        self.days.as_ref()
     }
 
     pub fn limit(&self, most: u64) {
@@ -204,7 +222,11 @@ impl Log {
 
     /// `more` are the line's own fields.
     pub fn write(&self, level: Level, tags: Tags, board: Option<&str>, text: &str, more: &[(&str, Value)]) {
-        self.add(&line(level, tags, board, text, more), |files| &files.lines);
+        let line = line(level, tags, board, text, more);
+        if let Some(days) = &self.days {
+            days.hear(&line);
+        }
+        self.add(&line, |files| &files.lines);
     }
 
     /// Something that a build said.

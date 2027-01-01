@@ -202,7 +202,7 @@ Decided on the way:
 - **An upgrade asks only about what the user has changed too.** For that the service keeps each version of a template that a keyboard came with.
 - **Making and releasing a template stays with the firmware folder,** so it's in phase 5's Build panel.
 - **The app reads the logs itself,** so they're there when the service isn't.
-- **Each line in the log has a level and tags** (the user, 2026-12-26), for the buttons on the Logs page. The text that a keyboard prints is in there too (`docs/service.md`). A bench board's text came through (2026-12-26), but the service hasn't run on a real one with it yet. Last is all that the chips can say, which needs new firmware and so waits for phase 7 (`improvements.md`).
+- **Each line in the log has a level and tags** (the user, 2026-12-26), for the buttons over the logs on the Metrics page. The text that a keyboard prints is in there too (`docs/service.md`). A bench board's text came through (2026-12-26), but the service hasn't run on a real one with it yet. Last is all that the chips can say, which needs new firmware and so waits for phase 7 (`improvements.md`).
 
 **Done when** nothing needs the old app except flashing: checked against the old host's list of features. **The user** does one full pass, with the new checks in `docs/testing/`.
 

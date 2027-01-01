@@ -1,6 +1,54 @@
-// What the graphs of the Insights page draw and how they're moved in time, without the drawing.
+// What the graphs of the Metrics page draw and how they're moved in time, without the drawing.
 
 import type { Scans, ScansPoint } from '../types.ts';
+
+export interface Panel {
+  title: string;
+  unit: string;
+  of(point: ScansPoint): number | null;
+  /** the least that it goes up to */
+  top: number;
+  /** it has a line for the least that it should be */
+  hasFloor?: boolean;
+}
+
+/** How much of something there was in each second. */
+const each = (of: (point: ScansPoint) => number | undefined) => (point: ScansPoint) => {
+  const all = of(point);
+  return all === undefined ? null : all / point.seconds;
+};
+
+export const SCAN_RATE: Panel = { title: 'Scan rate', unit: '', top: 1200, hasFloor: true, of: ({ middle }) => middle };
+
+/** The other graphs, which the user can add. */
+export const DETAILS: { title: string; panels: Panel[] }[] = [
+  {
+    title: 'Time',
+    panels: [
+      { title: 'Longest scan', unit: ' ms', top: 1, of: ({ longestUs }) => longestUs / 1000 },
+      { title: 'Flash time', unit: ' ms/s', top: 1, of: each(({ storageMs }) => storageMs) },
+      { title: 'Longest flash operation', unit: ' ms', top: 1, of: ({ storageRunMs }) => storageRunMs ?? null },
+      { title: 'Idle time', unit: ' ms/s', top: 1, of: each(({ idleMs }) => idleMs) },
+    ],
+  },
+  {
+    title: 'Flash',
+    panels: [
+      { title: 'Pages written', unit: '/s', top: 1, of: each(({ pages }) => pages) },
+      { title: 'Sectors erased', unit: '/s', top: 1, of: each(({ erases }) => erases) },
+      { title: 'Reads', unit: '/s', top: 1, of: each(({ reads }) => reads) },
+      { title: 'Data read', unit: ' KB/s', top: 1, of: each(({ readKb }) => readKb) },
+      { title: 'Cache hits', unit: '%', top: 100, of: ({ cacheHits }) => cacheHits ?? null },
+    ],
+  },
+  {
+    title: 'Communication',
+    panels: [
+      { title: 'Raw HID packets', unit: '/s', top: 1, of: each(({ hostPackets }) => hostPackets) },
+      { title: 'Split transactions', unit: '/s', top: 1, of: each(({ splitRpcs }) => splitRpcs) },
+    ],
+  },
+];
 
 /** From when to when, in seconds since 1970. */
 export type Range = [from: number, to: number];
@@ -32,7 +80,7 @@ export const zoomed = ([from, to]: Range, at: number, by: number): Range => [at 
 export const moved = ([from, to]: Range, by: number): Range => [from + by, to + by];
 
 /** The times, then a list for each of what's asked, with nulls where the line is cut. */
-export function columnsOf({ every, points }: Pick<Scans, 'every' | 'points'>, wanted: ((point: ScansPoint) => number)[]): [number[], ...(number | null)[][]] {
+export function columnsOf({ every, points }: Pick<Scans, 'every' | 'points'>, wanted: ((point: ScansPoint) => number | null)[]): [number[], ...(number | null)[][]] {
   const times: number[] = [];
   const all: (number | null)[][] = wanted.map(() => []);
   points.forEach((point, i) => {

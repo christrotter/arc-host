@@ -11,8 +11,7 @@ const TABS: { value: TabName; title: string }[] = [
   { value: 'keyboard', title: 'Keyboard' },
   { value: 'devices', title: 'Devices' },
   { value: 'trackball', title: 'Trackball' },
-  { value: 'insights', title: 'Insights' },
-  { value: 'logs', title: 'Logs' },
+  { value: 'metrics', title: 'Metrics' },
   { value: 'settings', title: 'Settings' },
 ];
 

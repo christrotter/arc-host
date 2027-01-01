@@ -67,6 +67,18 @@ fn day_number(date: &str) -> Option<i64> {
     Some(365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day)
 }
 
+/// How many seconds the computer's clock is ahead of UTC.
+pub fn ahead(time: Time) -> i64 {
+    // from that day long ago to 1970
+    const TO_1970: i64 = 719_469;
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+    let Some(day) = day_number(&date(time)) else { return 0 };
+    let here =
+        (day - TO_1970) * 86_400 + i64::from(time.hour) * 3600 + i64::from(time.minute) * 60 + i64::from(time.second);
+    // it's whole quarters of an hour everywhere
+    ((here - now) as f64 / 900.0).round() as i64 * 900
+}
+
 /// How many days it's been.
 fn days_since(date: &str, today: &str) -> Option<i64> {
     Some(day_number(today)? - day_number(date)?)

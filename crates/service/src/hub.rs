@@ -53,6 +53,7 @@ pub fn run(parts: &Arc<Parts>, heard: Receiver<Heard>) {
             next_look = Instant::now() + look;
             parts.look_for_old_host();
             parts.look_at_trackballs();
+            parts.look_at_days();
         }
     }
 }
@@ -103,6 +104,20 @@ impl Parts {
         let trouble = result.err().map(|why| format!("couldn't keep how the keyboard's scans were: {why}"));
         let before = mem::replace(&mut lock(&self.now).scans_trouble, trouble.clone());
         if let Some(why) = trouble.as_ref().filter(|_| before != trouble) {
+            self.log.write(Level::Error, &[Tag::Service], None, why, &[]);
+        }
+    }
+
+    fn look_at_days(&self) {
+        let ahead = trackball::ahead(self.computer.time());
+        self.note_days(self.log.days().map_or(Ok(()), |days| days.look(ahead, self.faster)));
+    }
+
+    /// Says once why the days' counts couldn't be kept.
+    pub fn note_days(&self, result: Result<(), String>) {
+        let trouble = result.err();
+        let Some(why) = &trouble else { return };
+        if mem::replace(&mut lock(&self.now).days_trouble, trouble.clone()) != trouble {
             self.log.write(Level::Error, &[Tag::Service], None, why, &[]);
         }
     }
@@ -238,7 +253,12 @@ impl Parts {
         }
         if let Signal::Awake { .. } | Signal::Asleep(_) = signal {
             let has_changed = {
-                let demos = &mut lock(&self.now).demos;
+                let now = &mut *lock(&self.now);
+                match signal {
+                    Signal::Asleep(_) => now.asleep.insert(board.into()),
+                    _ => now.asleep.remove(board),
+                };
+                let demos = &mut now.demos;
                 if signal == (Signal::Awake { is_demo: true }) {
                     demos.insert(board.into())
                 } else {
@@ -256,6 +276,9 @@ impl Parts {
             Signal::Telemetry(second) => {
                 let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
                 self.note_scans(self.scans.hear(board, at, &second));
+                if let Some(days) = self.log.days().filter(|_| !lock(&self.now).asleep.contains(board)) {
+                    days.was_used(board, at);
+                }
                 let mut event = as_json::telemetry(&second);
                 event["board"] = json!(board);
                 self.tell("telemetry", event);

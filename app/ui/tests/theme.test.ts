@@ -34,8 +34,8 @@ test('the names that a theme can set are the ones that the style sheet has', () 
   const root = style.slice(style.indexOf(':root {'), style.indexOf('* {'));
   const set = new Set([...root.matchAll(/^ {2}--([\w-]+):/gm)].map(([, name]) => name!));
   assert.deepEqual([...set, ...NEEDED].sort(), Object.keys(TOKENS).sort());
-  // the rest are the app's own: what a led shows, and what a part of the page tells what's in it
-  const own = /^(led|light|shown|paint|ink|level|on-level|wide)$/;
+  // the rest are the app's own: what a led shows, what a part of the page tells what's in it, and a graph's lines
+  const own = /^(series-\d|led|light|shown|paint|ink|level|on-level|wide)$/;
   for (const [, name] of style.matchAll(/var\(--([\w-]+)/g)) assert.ok(own.test(name!) || name! in TOKENS, name);
 });
 

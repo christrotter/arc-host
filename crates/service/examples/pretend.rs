@@ -54,7 +54,8 @@ fn main() {
     firmware_folder::write(&firmware, &factory).expect("the folder can be written");
     if env::var_os("ARC_PRETEND_WEEKS").is_some() {
         let id = bench.keyboard(keyboard, |keyboard| keyboard.id());
-        make_scans(&folder.join("logs"), &id).expect("the folder can be written");
+        make_scans(&folder.join("data/telemetry"), &id).expect("the folder can be written");
+        make_log(&folder.join("logs"), &folder.join("data"), &id).expect("the folder can be written");
         make_weeks(&folder.join("data/trackball").join(id)).expect("the folder can be written");
     }
     let config = Config {
@@ -177,21 +178,75 @@ fn make_weeks(folder: &Path) -> io::Result<()> {
     fs::write(folder.join("marks.jsonl"), mark + "\n")
 }
 
-/// Two days of a keyboard's seconds until now, as the log has them: a check of its files every 79 s, slower while it's
+/// Two days of a keyboard's seconds until now, as the service keeps them: a check of its files every 79 s, slower while it's
 /// typed on, and a night without it.
-fn make_scans(logs: &Path, id: &str) -> io::Result<()> {
+fn make_scans(folder: &Path, id: &str) -> io::Result<()> {
     const DAYS: u64 = 2;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    let mut lines =
-        String::from("time,device,second,scans,longest_us,storage_ms,idle_ms,other_ms,pages,erases,host_packets\n");
+    let now = now();
+    let mut lines = String::from(
+        "time,device,second,scans,longest_us,storage_ms,idle_ms,other_ms,pages,erases,host_packets,split_rpcs,copy,reads,\
+read_kb,storage_run_ms,cache_hit_pct\n",
+    );
     for ago in (1..DAYS * 86_400).rev().filter(|ago| !(50_000..75_000).contains(ago)) {
         let (at, noise) = (now - ago, ago * 7_919 % 97);
         let typing = if at / 1_800 % 3 == 0 { 110 } else { 0 };
         let (scans, longest, storage) =
             if at % 79 < 7 { (1_350 + noise, 3_600, 364) } else { (3_130 - noise / 3 - typing, 1_100 + noise * 9, 0) };
-        let time = service::written_at_second(at);
-        lines += &format!("{time},{id},{},{scans},{longest},{storage}.0,300.0,0.0,0,0,0\n", at % 65_536);
+        // a save that was too much for it
+        let scans = if ago / 20 == 540 { 820 } else { scans };
+        let (time, second, packets) = (service::written_at_second(at), at % 65_536, noise / 9);
+        let (reads, run, hits) = (storage / 4, storage / 12, 99 - storage / 9);
+        lines += &format!(
+            "{time},{id},{second},{scans},{longest},{storage}.0,300.0,0.0,0,0,{packets},24,0,{reads},{reads}.0,{run}.0,{hits}\n"
+        );
     }
+    fs::create_dir_all(folder)?;
+    fs::write(folder.join("telemetry.csv"), lines)
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+/// What the log says of the last two days, and the counts of those before.
+fn make_log(logs: &Path, data: &Path, id: &str) -> io::Result<()> {
+    let now = now();
+    let line = |ago: u64, level: &str, tag: &str, board: bool, text: &str, ms: u64| {
+        let time = service::written_at_second(now - ago);
+        let board = if board { format!("\"board\":\"{id}\",") } else { String::new() };
+        format!(
+            "{{\"time\":\"{time}\",\"level\":\"{level}\",\"tags\":[\"{tag}\"],{board}\"text\":\"{text}\",\"ms\":{ms}}}\n"
+        )
+    };
+    let mut lines = line(172_000, "info", "service", false, "the service has started", 0);
+    for ago in (12..170_000u64).rev().step_by(4_300).filter(|ago| !(50_000..75_000).contains(ago)) {
+        let layer = ["has Mail", "has no app layer", "has Notes"][(ago / 4_300 % 3) as usize];
+        lines += &line(ago, "debug", "layers", true, layer, 24);
+    }
+    lines += &line(90_000, "info", "saving", true, "saved", 212);
+    lines += &line(75_000, "info", "boards", false, "no keyboard is in use now", 0);
+    lines += &line(49_990, "info", "boards", true, "this keyboard is in use now", 0);
+    lines += &line(30_000, "info", "firmware", true, "the user installs 5.49.0", 0);
+    lines += &line(20_000, "warning", "wled", false, "WLED: it doesn't answer", 0);
+    lines += &line(19_000, "info", "wled", false, "WLED answers again", 0);
+    lines += &line(10_815, "info", "saving", true, "saved", 1_840);
+    lines += &line(10_810, "error", "storage", true, "the copy to the other half failed, and starts again", 0);
     fs::create_dir_all(logs)?;
-    fs::write(logs.join("telemetry.csv"), lines)
+    fs::write(logs.join("service.jsonl"), lines)?;
+    let day = |ago: u64| {
+        let (date, n) = (&service::written_at_second(now - ago * 86_400)[..10], ago * 7 % 5);
+        let (used, mail, notes) = (20_000 + n * 2_500, 4_000 + n * 900, 2_500 + n * 300);
+        let none = used - mail - notes;
+        format!(
+            "{{\"date\":\"{date}\",\"errors\":{},\"dropouts\":{},\"until\":\"{}\",\"boards\":{{\"{id}\":{{\"saves\":{},\
+\"saveMs\":{},\"reconnects\":{},\"errors\":0,\"used\":{used},\"layers\":{{\"Mail\":{mail},\"Notes\":{notes},\"no app layer\":{none}}}}}}}}}\n",
+            n / 3,
+            n / 2,
+            service::written_at_second(now - 172_001),
+            n + 2,
+            (n + 2) * (180 + n * 30),
+            n / 2,
+        )
+    };
+    fs::write(data.join("days.jsonl"), (3..14).rev().map(day).collect::<String>())
 }

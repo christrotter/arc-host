@@ -344,7 +344,7 @@ test('a name that can\'t be had keeps the menu open', async () => {
 test('a change that\'s taken back over another page shows nothing there', async () => {
   const { store, text, type } = await begin();
   type('t');
-  store.openTab('logs');
+  store.openTab('metrics');
   type('x');
   await settled();
   store.openTab('settings');

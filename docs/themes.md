@@ -124,7 +124,7 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 | `.popover` | any box that opens, such as the list of unsaved changes |
 | `.choices`, `.choice`, `.choice.on` | a list of keycodes |
 | `.block`, `.rows`, `.note` | a part of a page, its lines, and less important text |
-| `.log`, `.line` | the Logs page. A line has to stay 22px high |
+| `.log`, `.line` | the logs on the Metrics page. A line has to stay 22px high |
 | `.model`, `.boards`, `.board-bar` | the keyboard in 3D, the pedals, and the bar over them. The pictures themselves stay as they are |
 
 `app/ui/src/style.css` has the rest. The tool says if a class isn't there.

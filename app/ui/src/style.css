@@ -880,6 +880,14 @@ ol {
   text-align: right;
 }
 
+.days.summary {
+  width: auto;
+}
+
+.days.summary td {
+  padding-right: 24px;
+}
+
 /* a graph, and the buttons for its lines. The colours are picked to be told apart by everybody, so no theme or palette changes them */
 .graph {
   --series-1: #257de0;
@@ -979,15 +987,10 @@ ol {
   font-variant-numeric: tabular-nums;
 }
 
-.timeline > .over {
-  min-height: calc(var(--text-size) * var(--leading));
+.timeline .over {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.timeline > .over b {
-  color: var(--text);
 }
 
 .timeline .uplot {
@@ -1000,6 +1003,82 @@ ol {
 
 .timeline .u-hz .u-cursor-x {
   border-right: 1px solid var(--text);
+}
+
+/* what goes with the graphs */
+.things > .tools {
+  width: 100%;
+}
+
+.tools > .graph {
+  gap: 6px 14px;
+}
+
+.mark-of {
+  gap: 2px;
+}
+
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+}
+
+.groups > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+/* a bar for each day */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 116px;
+}
+
+.bars > div {
+  display: grid;
+  flex: 1;
+  align-content: end;
+  justify-items: center;
+  gap: 3px;
+  height: 100%;
+  color: var(--secondary);
+  font-size: var(--small-size);
+}
+
+.bars i {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--series-1);
+}
+
+.shares li {
+  display: grid;
+  grid-template-columns: minmax(80px, 30%) minmax(0, 1fr) 80px;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.shares li > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shares li > :last-child {
+  text-align: right;
+}
+
+.shares i {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--series-1);
 }
 
 .graph-title {
@@ -1085,11 +1164,6 @@ ol {
   min-width: 110px;
 }
 
-.searched .count {
-  min-width: 60px;
-  color: var(--secondary);
-}
-
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -1098,6 +1172,11 @@ ol {
 
 .filters .chips {
   gap: 4px;
+}
+
+.filters .field-text {
+  flex: 1;
+  min-width: 140px;
 }
 
 .is-error {
@@ -1130,11 +1209,8 @@ ol {
   color: var(--on-level);
 }
 
-.hidden-lines {
-  margin: 0;
-}
-
 .log {
+  position: relative;
   flex: 1;
   min-height: 0;
   margin: 0 -16px;
@@ -1145,12 +1221,27 @@ ol {
 }
 
 .log .all {
-  min-width: max-content;
   overflow: hidden;
 }
 
-.log:not(.columns) .all {
-  min-width: 0;
+/* under a graph */
+.box > .log {
+  height: 264px;
+  margin: 8px 0 0;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.box > .picked {
+  max-height: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.log > .none {
+  margin: 0;
+  padding: 8px 16px;
 }
 
 .line {
@@ -1169,32 +1260,31 @@ ol {
 }
 
 /* the board, what it's about, what it was, and what goes with that */
-.log:not(.columns) .cell:nth-child(2) {
+.log .cell:nth-child(2) {
   width: 64px;
 }
 
-.log:not(.columns) .cell:nth-child(3) {
+.log .cell:nth-child(3) {
   width: 64px;
 }
 
-.log:not(.columns) .cell:nth-child(4) {
+.log .cell:nth-child(4) {
   flex: 0 1 auto;
 }
 
-.log:not(.columns) .cell:nth-child(5) {
+.log .cell:nth-child(5) {
   flex: 1 1 0;
   min-width: 80px;
 }
 
-.log:not(.columns) .cell:nth-child(5):empty {
+.log .cell:nth-child(5):empty {
   display: none;
 }
 
 .line .time,
-.log:not(.columns) .cell:nth-child(2),
-.log:not(.columns) .cell:nth-child(3),
-.log:not(.columns) .cell:nth-child(5),
-.line.head {
+.log .cell:nth-child(2),
+.log .cell:nth-child(3),
+.log .cell:nth-child(5) {
   color: var(--secondary);
 }
 
@@ -1208,10 +1298,6 @@ ol {
   min-width: 112px;
 }
 
-.columns .cell {
-  text-align: right;
-}
-
 .line.head {
   position: sticky;
   top: 0;
@@ -1221,7 +1307,7 @@ ol {
   background: var(--sidebar);
 }
 
-.line:not(.head):hover {
+.line:hover {
   background: color-mix(in srgb, var(--selection) 14%, transparent);
 }
 

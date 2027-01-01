@@ -234,6 +234,13 @@ fn every_second_of_a_keyboard_is_kept() {
     let marks = || machine.ok(json!({"do": "marks", "board": id}))["marks"].take();
     let is_layer = |mark: &serde_json::Value| mark["what"] == "layer" && mark["words"] == "no app layer";
     wait_until("the layer that it got is a mark", || marks().as_array().unwrap().iter().any(is_layer));
+    let days = || machine.ok(json!({"do": "days", "board": id, "days": 3}));
+    wait_until("today's seconds are counted, with the app layer", || {
+        let all = days();
+        let today = &all["days"][2];
+        today["used"].as_u64() > Some(1) && today["under"] == 0 && all["layers"][0]["layer"] == "no app layer"
+    });
+    assert_eq!(days()["days"][0]["used"], Value::Null, "there's nothing about that day");
     let copy = machine.ok(json!({"do": "exportScans", "board": id, "folder": machine.folder}));
     assert!(std::path::Path::new(copy["folder"].as_str().unwrap()).is_dir());
     bench.unplug(keyboard, Power::Goes);

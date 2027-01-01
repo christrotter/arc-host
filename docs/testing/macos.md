@@ -40,8 +40,8 @@ Now do A1 and A2 on [the other page](any-os.md), so there's a copy of your setup
 - [ ] **M6. It shows how the keyboard is.** Unplug the keyboard: the icon changes. Plug it in: it changes back. Pointing at it says the same in words.
 - [ ] **M7. The keyboard doesn't need the window.** Quit Arc Host from the icon. Layers for apps still come and go on the keyboard.
 - [ ] **M8. The shortcuts.** In the window, ⌘S saves, ⌘Z undoes, ⇧⌘Z and ⌘Y redo, ⌘W closes the window and ⌘Q quits.
-- [ ] **M21. The pages' shortcuts.** ⌘1 to ⌘6 show the six pages, and ⌘, shows Settings. ⌥⌘← and ⌥⌘→ go to the page before and after. ⌘F goes to the search on Logs.
-- [ ] **M22. Show the file.** On the Logs page, click "Show the file": Finder opens with that file picked.
+- [ ] **M21. The pages' shortcuts.** ⌘1 to ⌘5 show the five pages, and ⌘, shows Settings. With a firmware folder there's a sixth, Developer, at ⌘6. ⌥⌘← and ⌥⌘→ go to the page before and after. ⌘F goes to the search on the Metrics page.
+- [ ] **M22. Open logs folder.** On the Metrics page, click "Logs", then "Open logs folder": Finder shows the folder `arc-host`, with `service.jsonl` in it.
 - [ ] **M9. Select an app.** Click "Add app layer", then "Select the app", then a window of another app. That app is picked, and its window doesn't react to the click. Do it again and press Esc: nothing is picked.
 
 ## Permissions

@@ -7,6 +7,7 @@ mod bare;
 mod building;
 mod computer;
 mod copies;
+mod days;
 mod files;
 mod firmware;
 mod front;
@@ -45,6 +46,7 @@ use wire::signals::{Meeting, Palette, Signal, Time, Volume};
 use crate::api::Api;
 use crate::bare::Bare;
 use crate::building::Building;
+use crate::days::Days;
 use crate::firmware::{Asked, Ended};
 use crate::http::Address;
 use crate::hub::Heard;
@@ -132,6 +134,10 @@ struct Now {
     trackball_trouble: Option<String>,
     /// why the last minute of a keyboard couldn't be kept, if it couldn't
     scans_trouble: Option<String>,
+    /// the same for the days' counts
+    days_trouble: Option<String>,
+    /// the keyboards that sleep
+    asleep: BTreeSet<String>,
     /// today's date when it was last looked at
     today: String,
     install_ended: Option<Ended>,
@@ -292,6 +298,7 @@ impl Service {
         let strip = Lights::new(hub.clone(), data.join("wled-awake.json"), faster);
         lights.run("lights", move || strip.run(for_lights));
         let settings = Settings::open(data.join("settings.json"));
+        let ahead = trackball::ahead(computer.time());
         let parts = Arc::new(Parts {
             engine: Engine::start(usb, Arc::new(host), timing, data.clone(), limits),
             computer,
@@ -305,7 +312,7 @@ impl Service {
             trackballs: Trackballs::new(data.join("trackball"), faster),
             scans: Scans::new(&data, settings.metrics_space()),
             data: data.clone(),
-            log: Log::new(logs.clone(), settings.log_space()),
+            log: Log::new(logs.clone(), settings.log_space()).counting(data.join("days.jsonl"), ahead),
             settings,
             logs,
             only,
@@ -356,5 +363,6 @@ impl Service {
         // nothing more is heard now
         let result = self.parts.trackballs.finish(&trackball::date(self.parts.computer.time()));
         self.parts.note_trackballs(result);
+        self.parts.note_days(self.parts.log.days().map_or(Ok(()), Days::finish));
     }
 }

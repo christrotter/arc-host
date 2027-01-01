@@ -15,7 +15,7 @@ interface Edits {
 }
 
 /** The window's pages. */
-export type TabName = 'keyboard' | 'devices' | 'trackball' | 'insights' | 'logs' | 'settings' | 'developer';
+export type TabName = 'keyboard' | 'devices' | 'trackball' | 'metrics' | 'settings' | 'developer';
 
 /** What's on show. */
 interface Where {

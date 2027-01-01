@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, mem};
 
 use engine::{APPS, Backup, LAYERS, Level, SETTINGS, Tag, WHOLE};
@@ -18,6 +18,8 @@ use wire::ident::Product;
 use wire::signals::Demo;
 
 use crate::computer::May;
+use crate::days::{Days, date_of};
+use crate::scans::FLOOR;
 use crate::worker::lock;
 use crate::{Parts, as_json, lights, trackball};
 
@@ -251,6 +253,29 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
             parts.scans.json(board()?, at("from"), at("to")).map_err(error)
         }
         "marks" => Ok(json!({"marks": parts.log.marks(board()?)})),
+        "days" => {
+            let board = board()?;
+            let (time, count) = (parts.computer.time(), request["days"].as_u64().unwrap_or(14).clamp(1, 366));
+            let (ahead, now) =
+                (trackball::ahead(time), SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default());
+            let first = now.as_secs().saturating_sub((count - 1) * 86_400);
+            let dates: Vec<_> = (0..count).map(|day| date_of(first + day * 86_400, ahead)).collect();
+            let midnight = first - first.saturating_add_signed(ahead) % 86_400;
+            let under = parts.scans.under(board, midnight, ahead).map_err(error)?;
+            let today = trackball::date(time);
+            let rolled = parts.trackballs.json(board, &today, None).map_err(error)?["days"].take();
+            let (mut days, layers) = parts.log.days().expect("the service's log counts").json(board, &dates);
+            for (day, date) in days.iter_mut().zip(&dates) {
+                day["under"] = json!(under.get(date));
+                let ball = rolled.as_array().into_iter().flatten().find(|one| one["date"] == **date);
+                let mm = |ball: &Value| {
+                    ball["right"]["mm"].as_f64().unwrap_or_default() + ball["left"]["mm"].as_f64().unwrap_or_default()
+                };
+                day["mm"] = json!(ball.map(|ball| mm(ball).round()));
+                day["clicks"] = json!(ball.map(|ball| ball["clicks"].clone()));
+            }
+            Ok(json!({"floor": FLOOR, "days": days, "layers": layers}))
+        }
         "exportScans" => {
             let today = trackball::date(parts.computer.time());
             let made = parts.scans.export(board()?, Path::new(text(request, "folder")?), &today).map_err(error)?;
@@ -282,7 +307,9 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
             parts.trackball(board()?).map_err(error)
         }
         // in bytes
-        "space" => Ok(json!({"logs": parts.log.size(), "metrics": parts.scans.size()})),
+        "space" => Ok(
+            json!({"logs": parts.log.size(), "metrics": parts.scans.size() + parts.log.days().map_or(0, Days::size)}),
+        ),
         "clearLogs" => {
             parts.log.clear().map_err(|why| error(format!("couldn't delete all of the logs: {why}")))?;
             parts.log.write(Level::Info, &[Tag::Service], None, "the logs before this were deleted", &[]);

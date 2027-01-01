@@ -120,14 +120,18 @@ for (const mode of ['light', 'dark']) {
   await wait(1200);
   await seen('editor');
   await press('Escape');
-  for (const page of ['Devices', 'Trackball', 'Insights', 'Logs', 'Settings']) {
+  for (const page of ['Devices', 'Trackball', 'Metrics', 'Settings']) {
     await click(page);
-    if (page === 'Logs') await click('Info');
-    if (page === 'Insights') await until('.timeline canvas');
+    if (page === 'Metrics') await until('.timeline canvas');
     await seen(page.toLowerCase());
     if (page === 'Devices') {
       await click('Haptic');
       await seen('haptic');
+    }
+    if (page === 'Metrics') {
+      await click('Logs');
+      await until('.log .line');
+      await seen('logs');
     }
     if (page === 'Trackball') {
       await click('Experiments');

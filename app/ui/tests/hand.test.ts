@@ -44,3 +44,24 @@ test('a turn stays while it is held, and springs back', () => {
   hand.step(16, true);
   assert.deepEqual(hand.turn, [0, 0]);
 });
+
+test('a locked turn stays, also after another one, until it is reset', () => {
+  const hand = new Hand();
+  hand.drag(100, -50);
+  const locked = [...hand.turn];
+  hand.lock();
+  rest(hand);
+  assert.deepEqual(hand.turn, locked);
+  hand.drag(60, 20);
+  hand.letGo();
+  rest(hand);
+  assert.deepEqual(hand.turn, locked);
+  // it's taken to a part and back
+  const kept = hand.kept!;
+  hand.reset();
+  rest(hand);
+  assert.deepEqual([...hand.turn, hand.isAway], [0, 0, false]);
+  hand.reset(kept);
+  rest(hand);
+  assert.deepEqual(hand.turn, locked);
+});

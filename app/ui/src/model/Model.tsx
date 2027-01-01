@@ -45,7 +45,7 @@ const inOrderOf = (chosen: Set<string>) => KEYBOARD.parts.flatMap(({ name }) => 
 const DRAG = 6;
 
 /** What the scene shows of a layer. `turn` is which of an encoder's leds are on: at rest, turned left or right. */
-export function useLayer(look: Look, turned: string | null = null, turn = 0): Pick<View, 'looks' | 'fins' | 'hoods' | 'screen'> {
+export function useLayer(look: Look, turned: string | null = null, turn = 0): Pick<View, 'looks' | 'fins' | 'tunnels' | 'screen'> {
   return useMemo(() => ({
     looks: Object.fromEntries(Object.entries(look.parts).map(([name, { caps, leds }]): [string, Shown] => [name, {
       text: caps.map((cap) => cap.text).filter(Boolean).join(' '),
@@ -53,7 +53,7 @@ export function useLayer(look: Look, turned: string | null = null, turn = 0): Pi
       isBelow: caps.every((cap) => cap.isBelow),
     }])),
     fins: look.fins.map((led, i) => led && glowOf(led, `fin${i}`)),
-    hoods: glowOf(look.posts, 'hoods'),
+    tunnels: glowOf(look.posts, 'tunnels'),
     screen: look.screen,
   }), [look, turned, turn]);
 }
@@ -84,7 +84,7 @@ function useScene(view: View, theScene = theKeyboard) {
   return { box, hasFailed };
 }
 
-/** The wheel zooms to the pointer, and the middle button turns it all until it's let go. Meanwhile nothing's pointed at. */
+/** The wheel zooms to the pointer, and the middle button turns it all until it's let go, or locks it with the right one. Meanwhile nothing's pointed at. */
 function byHand(box: HTMLElement, scene: Scene) {
   let from: { id: number; x: number; y: number } | null = null;
   const all: { [name in 'wheel' | 'mousedown' | 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel']?: (event: never) => void } = {
@@ -93,8 +93,12 @@ function byHand(box: HTMLElement, scene: Scene) {
       // some mice count in lines
       scene.closer(event.deltaY * (event.deltaMode ? 16 : 1), event.clientX, event.clientY);
     },
-    // or the browser starts to scroll with it
-    mousedown: (event: MouseEvent) => event.button === 1 && event.preventDefault(),
+    mousedown: (event: MouseEvent) => {
+      // or the browser starts to scroll with it
+      if (event.button === 1) event.preventDefault();
+      // a second button is no pointerdown, but it's this
+      if (event.button === 2 && from) scene.lock(), release();
+    },
     pointerdown: (event: globalThis.PointerEvent) => {
       if (event.button !== 1) return;
       from = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -111,10 +115,13 @@ function byHand(box: HTMLElement, scene: Scene) {
     pointerup: (event: globalThis.PointerEvent) => event.button === 1 && letGo(),
     pointercancel: () => letGo(),
   };
-  const letGo = () => {
-    if (!from) return;
+  const release = () => {
     from = null;
     box.classList.remove('turning');
+  };
+  const letGo = () => {
+    if (!from) return;
+    release();
     scene.letGo();
   };
   // the wheel's has to be able to keep the page from scrolling, which React's own can't
@@ -122,6 +129,21 @@ function byHand(box: HTMLElement, scene: Scene) {
   return () => {
     letGo();
     for (const [name, hear] of Object.entries(all)) box.removeEventListener(name, hear as EventListener);
+  };
+}
+
+/** How long a click waits for a second one, in ms. */
+const DOUBLE = 250;
+
+/** A double click puts the camera back. Only where it's locked does a click wait to see whether it's the first of two. */
+function useClicks(theScene: () => Scene) {
+  const waiting = useRef(0);
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  return ({ detail, shiftKey }: { detail: number; shiftKey: boolean }, act: () => void) => {
+    clearTimeout(waiting.current);
+    if (detail > 1 && !shiftKey && theScene().isAway) theScene().putBack();
+    else if (theScene().isLocked && !shiftKey) waiting.current = window.setTimeout(act, DOUBLE);
+    else act();
   };
 }
 
@@ -148,6 +170,7 @@ export function Model({ look, isPedals = false, legends, hasPalm = true, isAway,
   const { parts: PARTS, scene: theScene } = isPedals ? PEDALS : KEYBOARD;
   const view: View = { part: null, ...useLayer(look), legends, hasPalm, background: null, isCovered: isPedals && isAway };
   const { box, hasFailed } = useScene(view, theScene);
+  const clicked = useClicks(theScene);
   const over = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState<{ name: string; x: number; y: number } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -252,12 +275,14 @@ export function Model({ look, isPedals = false, legends, hasPalm = true, isAway,
         setDrawn(null);
       }}
       onPointerCancel={() => ((down.current = null), setDrawn(null))}
-      onClick={({ clientX, clientY, shiftKey, target }) => {
+      onClick={({ clientX, clientY, shiftKey, target, detail }) => {
         if (hasFailed || wasDrag.current || (target as Element).closest('[data-part]')) return;
         const part = theScene().at(clientX, clientY);
-        if (!part) return onChoose?.([]);
-        if (shiftKey) turn(inLook(part));
-        else leave(), onOpen(openOf(inLook(part)));
+        clicked({ detail, shiftKey }, () => {
+          if (!part) return onChoose?.([]);
+          if (shiftKey) turn(inLook(part));
+          else leave(), onOpen(openOf(inLook(part)));
+        });
       }}
     >
       <div className="spots" ref={over} onKeyDown={onKeyDown} onFocus={({ target }) => target.matches(':focus-visible') && setFocused(target.dataset.part!)} onBlur={() => setFocused(null)}>
@@ -321,6 +346,7 @@ export function Close({ look, part, legends, turn, roll, isBare, onTurn, onPick 
   const isPedals = part.startsWith('PEDAL');
   const { scene: theScene } = isPedals ? PEDALS : KEYBOARD;
   const { box, hasFailed } = useScene({ part, ...useLayer(look, part, turn), legends, turn: way, background: isBare ? null : '#0c0d0f', ...(roll !== undefined && { roll }) }, theScene);
+  const clicked = useClicks(theScene);
   const turnOf = (one: string | null) => (one === 'turn-left' ? 1 : one === 'turn-right' ? 2 : 0);
   const isDpad = part.includes('_DPAD_');
   return (
@@ -332,12 +358,13 @@ export function Close({ look, part, legends, turn, roll, isBare, onTurn, onPick 
         if (onTurn && now !== turn) onTurn(now);
       }}
       onPointerLeave={() => turn && onTurn?.(0)}
-      onClick={({ clientX, clientY }) => {
+      onClick={({ clientX, clientY, detail, shiftKey }) => {
         if (hasFailed) return;
-        const at = isDpad || isPedals ? theScene().at(clientX, clientY) : null;
-        if (at?.startsWith(part.slice(0, isPedals ? 8 : 6)) && at !== part) onPick?.(at);
-        const way = onTurn && theScene().at(clientX, clientY);
-        if (way?.startsWith('turn-')) onPick?.(way);
+        const at = theScene().at(clientX, clientY);
+        clicked({ detail, shiftKey }, () => {
+          if ((isDpad || isPedals) && at?.startsWith(part.slice(0, isPedals ? 8 : 6)) && at !== part) onPick?.(at);
+          if (onTurn && at?.startsWith('turn-')) onPick?.(at);
+        });
       }}
     />
   );
@@ -357,6 +384,7 @@ export function Pieces({ look, hasPalm, isLit, marked, onPick }: PiecesProps) {
   const { box, hasFailed } = useScene({ part: null, ...useLayer(look), legends: 'printed', hasPalm, isDark: !isLit, background: null, isLoose: true, marked });
   const from = useRef<{ x: number; y: number; id: number; isDrag: boolean } | null>(null);
   const wasDrag = useRef(false);
+  const clicked = useClicks(theKeyboard);
   const at = (x: number, y: number) => {
     const piece = theKeyboard().pieceAt(x, y);
     return piece && groupOf(piece) ? piece : null;
@@ -387,9 +415,10 @@ export function Pieces({ look, hasPalm, isLit, marked, onPick }: PiecesProps) {
       onPointerUp={() => (from.current = null)}
       onPointerCancel={() => (from.current = null)}
       onPointerLeave={() => theKeyboard().hover(null)}
-      onClick={({ clientX, clientY }) => {
-        const piece = !wasDrag.current && at(clientX, clientY);
-        if (piece) onPick(piece);
+      onClick={({ clientX, clientY, detail, shiftKey }) => {
+        if (wasDrag.current) return;
+        const piece = at(clientX, clientY);
+        clicked({ detail, shiftKey }, () => piece && onPick(piece));
       }}
     />
   );

@@ -6,14 +6,16 @@ import file from '../../../../devices/arcpedals_mk2.glb?url';
 import { Cap, type Slot } from './decal.ts';
 import { type Frame, mirrored, turnFaces } from './frames.ts';
 import { OFF } from './lights.ts';
-import { type Moment, type Place, Scene, UNLIT, asColour, load, meshesOf, scratch } from './scene.ts';
+import { type Moment, type Place, Scene, UNLIT, asColour, load, meshesOf, radians, scratch } from './scene.ts';
 
 /** The middle between the feet to a foot's middle, in mm. */
 const APART = 142;
+/** How far they're tilted back, for a look under the hoods: 0 is from right above. */
+const TILT = radians(54);
 const CAP = '#1a1a1b';
 /** As in the photos: colour, roughness. */
 const COATS: [RegExp, string, number][] = [
-  [/_PEDAL_|^PEDAL_/, CAP, 0.6], [/_slot_/, '#2c2d30', 0.5], [/_hood_/, '#b9bdc1', 0.45],
+  [/_PEDAL_|^PEDAL_/, CAP, 0.6], [/_slot_/, '#2c2d30', 0.5], [/_tunnels$/, '#b9bdc1', 0.45], [/_hood_/, '#d2d3d2', 0.6],
   [/_body_(floor|arms)$|_letters$/, '#b4b5b4', 0.85], [/./, '#1e1e1f', 0.85],
 ];
 const isSide = (part: string) => /_(LEFT|RIGHT)$/.test(part);
@@ -53,6 +55,9 @@ function faceOf(pedal: T.BufferGeometry, slot: T.BufferGeometry): { frame: Frame
     slot: { x: (sx[0] - x[0]) / size[0], y: (y[1] - sy[1]) / size[1], wide: (sx[1] - sx[0]) / size[0], high: (sy[1] - sy[0]) / size[1] },
   };
 }
+
+/** The middle of the rail over a side's, so far towards the heel. */
+const onRail = ({ at, out }: Pick<Frame, 'at' | 'out'>, down: number) => new T.Vector3(at.x - Math.sign(out.x) * 16, 60, at.z + down);
 
 class PedalsScene extends Scene {
   private readonly caps = new Map<string, Cap>();
@@ -99,8 +104,9 @@ class PedalsScene extends Scene {
         this.caps.set(part, cap);
         this.scene.add(cap.mesh);
         if (!isSide(part)) continue;
-        const at = new T.Vector3(its.frame.at.x + Math.sign(-its.frame.out.x) * 24, 72, its.frame.at.z);
-        const label = new Cap({ at, out: new T.Vector3(0, 1, 0), up: new T.Vector3(0, 0, -1), right: new T.Vector3(1, 0, 0), size: [42, 20] }, part, { x: 0, y: 0, wide: 0, high: 0 });
+        // turned to where it's seen from
+        const [out, up] = [new T.Vector3(0, Math.cos(TILT), Math.sin(TILT)), new T.Vector3(0, Math.sin(TILT), -Math.cos(TILT))];
+        const label = new Cap({ at: onRail(its.frame, 0), out, up, right: new T.Vector3(1, 0, 0), size: [34, 16] }, part, { x: 0, y: 0, wide: 0, high: 0 });
         label.mesh.material.depthTest = false;
         this.labels.set(part, label);
         this.scene.add(label.mesh);
@@ -126,14 +132,14 @@ class PedalsScene extends Scene {
   protected override spotOf(part: string) {
     const { at, up, out, size } = this.frames.get(part) ?? {};
     if (!at) return null;
-    if (isSide(part)) return new T.Vector3(at.x - Math.sign(out!.x) * 24, 72, at.z + 19);
+    if (isSide(part)) return onRail({ at, out: out! }, 17);
     return at.clone().addScaledVector(up!, size![1] * -0.45);
   }
 
   protected placeOf(part: string | null): Place {
     const frame = part && this.frames.get(part);
     // the end with the pedals: the heels are off the picture until it's turned or zoomed
-    if (!frame) return { target: new T.Vector3(0, 20, -78), way: new T.Vector3(0, 1, 0.45).normalize(), far: this.farFor(2 * (APART + 130), 236) + 40, up: new T.Vector3(0, 0, -1) };
+    if (!frame) return { target: new T.Vector3(0, 20, -78), way: new T.Vector3(0, Math.cos(TILT), Math.sin(TILT)), far: this.farFor(2 * (APART + 130), 215) + 40, up: new T.Vector3(0, 0, -1) };
     const { at, out, up, right, size } = frame;
     const long = Math.max(...size);
     const [down, across] = isSide(part) ? [-0.8, 0.15] : [0.55, 0.12];
@@ -142,17 +148,17 @@ class PedalsScene extends Scene {
   }
 
   protected paint(now: Moment) {
-    const { part: open, looks, legends = 'printed', hoods = OFF } = this.view;
+    const { part: open, looks, legends = 'printed', tunnels = OFF } = this.view;
     for (const [key, piece] of this.pieces) {
       const { material, userData } = piece.mesh;
       material.color.copy(piece.base);
       material.emissive.set('#000000');
-      const isHood = key.includes('_hood_');
-      if (isHood || key.includes('_slot_')) {
-        asColour(scratch, isHood ? this.light('hoods', now.time, hoods) : this.light(userData.part as string, now.time));
+      const isTunnel = key.endsWith('_tunnels');
+      if (isTunnel || key.includes('_slot_')) {
+        asColour(scratch, isTunnel ? this.light('tunnels', now.time, tunnels) : this.light(userData.part as string, now.time));
         material.color.lerp(scratch, 0.7 * Math.max(scratch.r, scratch.g, scratch.b));
         material.emissive.copy(scratch);
-        material.emissiveIntensity = isHood ? 0.6 : 1;
+        material.emissiveIntensity = isTunnel ? 0.8 : 1;
       }
       this.finish(key, piece, true, now);
     }

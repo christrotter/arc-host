@@ -7,7 +7,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { Hand } from './hand.ts';
+import { Hand, type Kept } from './hand.ts';
 import type { Frame } from './frames.ts';
 import { type Glow, Light, OFF, type Rgb } from './lights.ts';
 
@@ -31,7 +31,7 @@ export interface View {
   scans?: number | undefined;
   fins?: (Glow | null)[];
   /** the lights between the pedals */
-  hoods?: Glow;
+  tunnels?: Glow;
   /** what's on the real caps, or what their keys do */
   legends?: 'printed' | 'assigned';
   /** which way an encoder turns right now */
@@ -120,6 +120,8 @@ export abstract class Scene {
   private started = -Infinity;
   private spin = { x: 0, y: 0, near: 1 };
   private readonly hand = new Hand();
+  /** how the whole picture was locked, for when it's back from a part or another page */
+  private kept: Kept | null = null;
   private through = new Set<string>();
   private isReady = false;
   private frame = 0;
@@ -198,10 +200,11 @@ export abstract class Scene {
   private show(view: View) {
     const isOther = this.keyOf(view.part) !== this.keyOf(this.view.part) || !this.now;
     if (view.marked && view.marked.join() !== this.view.marked?.join()) this.flashed = performance.now();
+    if (isOther && !this.view.part) this.kept = this.hand.kept;
     this.view = view;
     if (isOther) {
       this.spin = { x: 0, y: 0, near: 1 };
-      this.hand.reset();
+      this.hand.reset((!view.part && this.kept) || undefined);
       this.from = this.now;
       this.started = performance.now();
       this.aim();
@@ -264,6 +267,27 @@ export abstract class Scene {
 
   letGo() {
     this.hand.letGo();
+    this.wake();
+  }
+
+  /** It stays turned, until it's put back. */
+  lock() {
+    this.hand.lock();
+    this.wake();
+  }
+
+  get isLocked() {
+    return this.hand.isLocked;
+  }
+
+  get isAway() {
+    return this.hand.isAway || !!(this.view.isLoose && (this.spin.x || this.spin.y || this.spin.near !== 1));
+  }
+
+  /** As it was before the user turned it or came closer. */
+  putBack() {
+    this.hand.reset();
+    this.spin = { x: 0, y: 0, near: 1 };
     this.wake();
   }
 

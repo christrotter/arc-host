@@ -1,11 +1,17 @@
 // What the user does to the camera by hand: the wheel comes closer to what's under the pointer, and the middle button turns the
-// keyboard for as long as it's held. It goes on top of wherever the camera is by itself.
+// keyboard for as long as it's held, or until it's put back if it was locked there. It goes on top of wherever the camera is by itself.
 
 /** A turn's spring: it's back in about half a second, and goes a little past the middle. */
 const [PULL, DRAG] = [170, 21];
 const PER_POINT = 0.006;
 
 const within = (least: number, value: number, most: number) => Math.max(least, Math.min(most, value));
+
+/** Where it was locked. */
+export interface Kept {
+  rest: [number, number];
+  wanted: { near: number; pan: [number, number] };
+}
 
 export class Hand {
   /** how much of the way to what it looks at is left: 1 is all of it */
@@ -15,7 +21,9 @@ export class Hand {
   /** how far it's turned, in radians: round, and up or down */
   turn: [number, number] = [0, 0];
   isTurning = false;
-  private wanted = { near: 1, pan: [0, 0] as [number, number] };
+  private wanted: Kept['wanted'] = { near: 1, pan: [0, 0] };
+  /** where a turn goes back to: not turned at all, or where it was locked */
+  private rest: Kept['rest'] = [0, 0];
   private speed: [number, number] = [0, 0];
 
   /** `x` and `y` are where the pointer is, from -1 to 1, right and up. What's there stays there. */
@@ -36,12 +44,33 @@ export class Hand {
   letGo() {
     this.isTurning = false;
     // the short way back
-    this.turn[0] = Math.atan2(Math.sin(this.turn[0]), Math.cos(this.turn[0]));
+    const off = this.turn[0] - this.rest[0];
+    this.turn[0] = this.rest[0] + Math.atan2(Math.sin(off), Math.cos(off));
   }
 
-  /** All of it goes back by itself. */
-  reset() {
-    this.wanted = { near: 1, pan: [0, 0] };
+  /** It stays as it's turned now. */
+  lock() {
+    this.isTurning = false;
+    this.rest = [...this.turn];
+  }
+
+  get isLocked() {
+    return this.rest.some(Boolean);
+  }
+
+  /** Whether the user has it anywhere else than where it is by itself. */
+  get isAway() {
+    return this.isLocked || this.wanted.near < 1;
+  }
+
+  get kept(): Kept | null {
+    return this.isLocked ? { rest: this.rest, wanted: this.wanted } : null;
+  }
+
+  /** All of it goes back by itself, or to where it was locked. */
+  reset({ rest, wanted }: Kept = { rest: [0, 0], wanted: { near: 1, pan: [0, 0] } }) {
+    this.wanted = wanted;
+    this.rest = rest;
     this.letGo();
   }
 
@@ -58,12 +87,12 @@ export class Hand {
     for (let left = past; left > 0; left -= 8) {
       const time = Math.min(8, left) / 1000;
       for (const i of [0, 1] as const) {
-        this.speed[i] += (-PULL * this.turn[i] - DRAG * this.speed[i]) * time;
+        this.speed[i] += (-PULL * (this.turn[i] - this.rest[i]) - DRAG * this.speed[i]) * time;
         this.turn[i] += this.speed[i] * time;
       }
     }
-    const isBack = isAtOnce || [...this.turn, ...this.speed].every((one) => Math.abs(one) < 0.002);
-    if (isBack) [this.turn, this.speed] = [[0, 0], [0, 0]];
+    const isBack = isAtOnce || [this.turn[0] - this.rest[0], this.turn[1] - this.rest[1], ...this.speed].every((one) => Math.abs(one) < 0.002);
+    if (isBack) [this.turn, this.speed] = [[...this.rest], [0, 0]];
     return !isThere || !isBack;
   }
 }

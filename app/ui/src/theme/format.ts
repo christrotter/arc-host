@@ -62,6 +62,8 @@ interface About {
 export const TOKENS: Record<string, About> = schema.$defs.names.properties;
 /** Those that a palette always gives. */
 export const NEEDED: string[] = schema.$defs.names['x-needed'];
+/** Those that say how something is, such as red for trouble. They mean the same in every theme, so neither a theme nor a palette sets them. */
+export const STATUS: string[] = schema.$defs.names['x-status'];
 const KEYS = Object.keys(schema.properties);
 const PALETTE = Object.keys(schema.$defs.palette.properties);
 
@@ -231,6 +233,8 @@ function readOne({ id, files }: Folder, checks: Checks, say: (words: string, isF
   return known as unknown as Written;
 }
 
+const ofStatus = (name: string) => `"${name}" says how something is, and is the same in every theme. It can only be used, as var(--${name})`;
+
 function names(key: string, value: Record<string, unknown>, files: Names, checks: Checks, say: (words: string) => void): Names {
   const kept: Names = {};
   for (const [name, one] of Object.entries(value)) {
@@ -238,7 +242,8 @@ function names(key: string, value: Record<string, unknown>, files: Names, checks
     else if (key === 'fonts') {
       if (one in files) kept[name] = one;
       else say(`"fonts": there's no file "${one}" in its folder`);
-    } else if (!(name in TOKENS)) say(`"${key}": there's no "${name}".${orDidYouMean(name, Object.keys(TOKENS))}`);
+    } else if (STATUS.includes(name)) say(`"${key}": ${ofStatus(name)}`);
+    else if (!(name in TOKENS)) say(`"${key}": there's no "${name}".${orDidYouMean(name, Object.keys(TOKENS))}`);
     else if (TOKENS[name]!.format === 'color' && !one.includes('var(--')) {
       say(`"${key}": "${name}" is a colour, so it goes in a palette. Here it can only be made from others, as "var(--accent)" is`);
     } else if (TOKENS[name]!.format === 'color' && checks.isColour && !checks.isColour(one)) say(`"${key}": "${name}" isn't a colour: ${one}`);
@@ -276,7 +281,8 @@ function exact(key: string, value: Record<string, unknown>, checks: Checks, say:
   const kept: Names = {};
   const all = Object.keys(TOKENS).filter((name) => TOKENS[name]!.format === 'color');
   for (const [name, one] of Object.entries(value)) {
-    if (!all.includes(name)) say(name in TOKENS ? `"${key}": "${name}" isn't a colour, so it goes in a theme` : `"${key}": there's no "${name}".${orDidYouMean(name, all)}`);
+    if (STATUS.includes(name)) say(`"${key}": ${ofStatus(name)}`);
+    else if (!all.includes(name)) say(name in TOKENS ? `"${key}": "${name}" isn't a colour, so it goes in a theme` : `"${key}": there's no "${name}".${orDidYouMean(name, all)}`);
     else if (typeof one !== 'string' || (checks.isColour && !checks.isColour(one))) say(`"${key}": "${name}" isn't a colour: ${one}`);
     else kept[name] = one;
   }
@@ -296,6 +302,7 @@ export function fixedColours(css: string): string[] {
 function checkCss(files: Names, { classes }: Checks, say: (words: string) => void) {
   const css = withoutComments(files['theme.css'] ?? '');
   if (/@import/i.test(css)) say('theme.css: @import does nothing. It has to be all in this file');
+  for (const name of STATUS) if (new RegExp(`--${name}\\s*:`).test(css)) say(`theme.css: ${ofStatus(name)}`);
   if (/@font-face/i.test(css)) say('theme.css: name the fonts in "fonts" in theme.json, not with @font-face');
   for (const [, ...found] of css.matchAll(URLS)) {
     const name = found.find((one) => one !== undefined)!.replace(/^\.\//, '');

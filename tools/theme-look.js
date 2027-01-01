@@ -122,6 +122,10 @@ for (const mode of ['light', 'dark']) {
   await press('Escape');
   for (const page of ['Devices', 'Trackball', 'Metrics', 'Settings']) {
     await click(page);
+    // its tab stays as it was left
+    const first = { Devices: 'Config', Trackball: 'Overview', Metrics: 'Graphs', Settings: 'General' }[page];
+    await until(() => byText(first));
+    await click(first);
     if (page === 'Metrics') await until('.timeline canvas');
     await seen(page.toLowerCase());
     if (page === 'Devices') {
@@ -140,7 +144,10 @@ for (const mode of ['light', 'dark']) {
       await click(() => byText('Open'));
       await seen('measure');
     }
-    if (page === 'Settings') await click('Appearance');
+    if (page === 'Settings') {
+      await click('Appearance');
+      await seen('appearance');
+    }
     if (page === 'Settings') problems = all('[data-theme-problem]').map((one) => one.textContent).filter((words) => words.startsWith(THEME + ':'));
   }
   const on = all('[aria-label="Theme"] [aria-checked="true"]').length;

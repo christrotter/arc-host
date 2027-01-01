@@ -87,6 +87,7 @@ While there's a mistake that a theme can't be worn with, the app goes on with ho
 }
 ```
 
+- **The colours for how things are can't be set:** `good`, `warn`, `danger`, and those of errors and warnings in the log. Green, yellow and red mean the same in every theme and palette. A theme's own rules can use them, as `var(--danger)`, for the same meaning only. So don't take a green, yellow or red light as decoration where it could be read as how a device is.
 - **[`themes/theme.schema.json`](../themes/theme.schema.json) has every name,** with what it is. Read it before setting any.
 - **`from` takes over everything of another theme,** its fonts, palettes and `theme.css` too. What's set here wins. Without it, the theme needs a palette of its own.
 - **`light` and `dark` win over `both`.** They're only for what differs.

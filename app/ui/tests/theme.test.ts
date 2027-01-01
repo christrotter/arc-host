@@ -96,11 +96,11 @@ test('a colour that can be read stays as it is', () => {
 });
 
 test('what is set goes over what is worked out: the theme, then the palette', () => {
-  const its = { name: 'X', both: { line: 'var(--accent)', accent: 'var(--spark)' }, palettes: { a: { name: 'A', ...three, dark: { line: 'red', danger: 'pink' } } } };
+  const its = { name: 'X', both: { line: 'var(--accent)', accent: 'var(--spark)' }, palettes: { a: { name: 'A', ...three, dark: { line: 'red', selection: 'pink' } } } };
   const { themes: [theme], palettes: [palette] } = readThemes([folder('x', { 'theme.json': its })]);
   const [light, dark] = (['light', 'dark'] as const).map((mode) => namesFor(theme!, palette!, mode, []));
   assert.deepEqual([light!.line, dark!.line, light!.accent], ['var(--accent)', 'red', 'var(--spark)']);
-  assert.ok(!('on-accent' in light!) && 'on-danger' in light! && !('on-danger' in dark!), 'text on another colour is worked out again');
+  assert.ok(!('on-accent' in light!) && 'on-selection' in light! && !('on-selection' in dark!), 'text on another colour is worked out again');
 });
 
 test('changing a colour takes what was exact with it, and nothing else', () => {
@@ -178,4 +178,13 @@ test('one of the user’s own takes the place of one with its name', () => {
 
 test('colours that no palette changes are found', () => {
   assert.deepEqual(fixedColours('/* #abcdef */ .a { color: #C8963E; box-shadow: 0 0 2px rgb(0 0 0 / 40%), 0 0 #fff } #add { color: var(--accent) }'), ['#C8963E']);
+});
+
+test('what says how something is stays the same in every theme and palette', () => {
+  const its = { name: 'X', both: { good: 'var(--accent)' }, palettes: { a: { name: 'A', ...three, light: { danger: '#00ff00' } } } };
+  const { themes, palettes, problems } = readThemes([{ id: 'x', isOwn: true, files: { 'theme.json': JSON.stringify(its), 'theme.css': '.window { --warn: blue }' } }]);
+  assert.equal(problems.length, 3, JSON.stringify(problems));
+  assert.ok(problems.every(({ words, isFatal }) => words.includes('the same in every theme') && !isFatal));
+  const names = namesFor(themes[0]!, palettes[0]!, 'light', []);
+  assert.ok(!('good' in names) && names.danger !== '#00ff00');
 });

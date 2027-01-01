@@ -114,7 +114,7 @@ ol {
 .top {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(90px, 220px) auto;
   align-items: center;
   gap: 12px;
   /* the window's own buttons are at its left */
@@ -140,6 +140,10 @@ ol {
   max-width: 26vw;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.top .state.service {
+  min-width: max-content;
 }
 
 .top .how > .button:not(.state) {
@@ -182,7 +186,6 @@ ol {
 
 .top .search {
   position: relative;
-  width: min(220px, 18vw);
 }
 
 .top .search input {
@@ -1002,7 +1005,7 @@ ol {
 }
 
 .things .facts:not(.overdue) {
-  color: var(--faint);
+  color: var(--secondary);
 }
 
 .things .past {
@@ -2656,7 +2659,21 @@ button.swatch:hover:enabled {
   display: flex;
 }
 
+.starred > .choice {
+  flex: 1;
+  min-width: 0;
+}
+
+.starred > .choice .words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .star {
+  flex: none;
+  min-width: max-content;
   border: 0;
   background: none;
   color: var(--secondary);

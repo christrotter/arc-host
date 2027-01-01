@@ -136,7 +136,10 @@ async function look(theme, ...more) {
   let count = files.length;
   const left = [...keys];
   const next = async () => {
-    for (let key = left.shift(); key; key = left.shift()) count += await lookIn(path, key, join(pictures, key.split(/[:/]/).at(-1)), files);
+    for (let key = left.shift(); key; key = left.shift()) {
+      const found = await lookIn(path, key, join(pictures, key.split(/[:/]/).at(-1)), files);
+      count += found;
+    }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, next));
   console.log(`${count === 0 ? 'ok' : `${count} to put right`}. Pictures and report.json, in a folder for each palette: ${pictures}`);

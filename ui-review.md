@@ -74,6 +74,7 @@ What was settled while building it (Claude's, the user left small details to Cla
 - "Arc Host" stays at the top left. Words beside the icons are only there when something isn't normal.
 - The search is ⌘K, and ⌘F too on a page without one of its own.
 - "Permission missing" is yellow, as most of it works without.
+- The colours for status (G23) are `good`, `warn`, `danger` and those of errors and warnings in the log. A theme or palette that sets one is told that it can't.
 
 ### How things are said
 

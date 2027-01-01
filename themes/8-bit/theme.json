@@ -36,9 +36,7 @@
         "accent": "#081820",
         "on-accent": "#e0f8d0",
         "selection": "#346856",
-        "on-selection": "#e0f8d0",
-        "danger": "#a8261f",
-        "on-danger": "#ffffff"
+        "on-selection": "#e0f8d0"
       },
       "dark": {
         "window": "#0a0804",
@@ -51,9 +49,7 @@
         "accent": "#ffb000",
         "on-accent": "#0a0804",
         "selection": "#ffb000",
-        "on-selection": "#0a0804",
-        "danger": "#ff6f5c",
-        "on-danger": "#0a0804"
+        "on-selection": "#0a0804"
       }
     },
     "handheld": {

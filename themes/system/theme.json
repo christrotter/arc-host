@@ -23,9 +23,7 @@
         "faint": "#8c8c91",
         "line": "#c9c9cd",
         "accent": "AccentColor",
-        "selection": "AccentColor",
-        "danger": "#d63a31",
-        "on-danger": "#ffffff"
+        "selection": "AccentColor"
       },
       "dark": {
         "window": "#1e1e20",
@@ -36,9 +34,7 @@
         "faint": "#77777c",
         "line": "#47474b",
         "accent": "AccentColor",
-        "selection": "AccentColor",
-        "danger": "#d63a31",
-        "on-danger": "#ffffff"
+        "selection": "AccentColor"
       }
     }
   }

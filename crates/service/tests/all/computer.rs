@@ -182,15 +182,6 @@ fn the_meeting_keys_work() {
     let heard = || std::fs::read_to_string(folder.join("heard")).unwrap_or_default();
     wait_until("the helper hears each press", || heard() == "mic\ncam\n");
 
-    machine.ok(json!({"do": "settings", "change": {"meetingKeys": false}}));
-    wait_until("the meeting's gone with the helper", || shown() == Meeting::default());
-    wait_until("the strip shows that too", || sides() == [(white.clone(), json!(0)), (white.clone(), json!(0))]);
-    let starts = || std::fs::read_to_string(folder.join("starts")).unwrap().lines().count();
-    let before = starts();
-    machine.ok(json!({"do": "settings", "change": {"meetingKeys": true}}));
-    wait_until("it's started again", || starts() == before + 1);
-    says(&folder, "state 1 2 1");
-    wait_until("the strip shows a meeting", || sides() == [(green.clone(), json!(0)), (red.clone(), json!(0))]);
     machine.stop();
     assert_eq!(sides(), [(white.clone(), json!(0)), (white, json!(0))], "nobody would change it any more");
     std::fs::remove_dir_all(folder).unwrap();
@@ -228,7 +219,7 @@ fn every_second_of_a_keyboard_is_kept() {
     watcher.ask(json!({"do": "watch"}));
     let second = watcher.hear("telemetry");
     assert_eq!((&second["board"], second["scans"].as_u64().unwrap() >= 1500), (&json!(id), true));
-    let kept = || std::fs::read_to_string(machine.folder.join("logs/telemetry.csv")).unwrap_or_default();
+    let kept = || std::fs::read_to_string(machine.folder.join("data/telemetry/telemetry.csv")).unwrap_or_default();
     wait_until("a few seconds are there", || kept().lines().count() > 3);
     let (kept, serial) = (kept(), format!(",{id},"));
     let mut lines = kept.lines();

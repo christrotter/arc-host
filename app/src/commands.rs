@@ -178,6 +178,7 @@ pub async fn update(app: AppHandle) -> Result<bool, String> {
 pub async fn login() -> Result<&'static str, String> {
     let words = |login| match login {
         Login::On => "on",
+        Login::NotAtLogin => "not at login",
         Login::Off => "off",
         Login::NeedsUser => "needs user",
         Login::NotFound => "not found",
@@ -215,15 +216,10 @@ pub async fn restart() -> Result<(), String> {
     .await?
 }
 
-/// Stops the service, and it isn't started at login any more.
+/// Whether the service is started at the next login. It goes on running, or not, as it is.
 #[tauri::command]
-pub async fn disable() -> Result<(), String> {
-    aside(|| {
-        update::refuse_while_busy("Turn it off")?;
-        os::login::stop()?;
-        service::wait_until(false)
-    })
-    .await?
+pub async fn at_login(on: bool) -> Result<(), String> {
+    aside(move || os::login::set_at_login(on)).await?
 }
 
 /// Shows where the user allows `site` or `control`.
@@ -256,12 +252,6 @@ pub async fn save_palette(id: String, text: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn delete_palette(id: String) -> Result<(), String> {
     aside(move || themes::delete_palette(&id)).await?
-}
-
-/// Shows the folder for the user's own themes.
-#[tauri::command]
-pub async fn show_themes() -> Result<(), String> {
-    aside(|| os::reveal(&themes::make_folder().map_err(|why| why.to_string())?)).await?
 }
 
 #[tauri::command]

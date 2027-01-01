@@ -19,8 +19,8 @@ export class Failed extends Error {
   }
 }
 
-/** `needs user` if they've turned it off in the computer's settings, `not found` if this app has no service in it. */
-export type Login = 'on' | 'off' | 'needs user' | 'not found';
+/** `not at login` if it only runs when the user starts it, `needs user` if they've turned it off in the computer's settings, `not found` if this app has no service in it. */
+export type Login = 'on' | 'not at login' | 'off' | 'needs user' | 'not found';
 
 export interface Log {
   name: string;
@@ -80,13 +80,13 @@ export interface Shell {
   update(): Promise<boolean>;
   /** Whether the service is started at login. */
   login(): Promise<Login>;
-  /** Starts the service, if it doesn't run, and has it start at login. */
+  /** Starts the service, if it doesn't run. The first time, it's also started at login from then on. */
   start(): Promise<void>;
   /** Stops it until it's started again, or until the next login. */
   stop(): Promise<void>;
   restart(): Promise<void>;
-  /** Stops it, and it isn't started at login any more. */
-  disable(): Promise<void>;
+  /** Whether it's started at the next login. It goes on as it is. */
+  atLogin(isOn: boolean): Promise<void>;
   /** Shows where in the computer's settings the user allows something. */
   privacy(what: 'site' | 'control'): Promise<void>;
   /** The service's logs. */
@@ -95,8 +95,6 @@ export interface Shell {
   log(name: string, from: number): Promise<{ text: string; from: number; to: number }>;
   /** The user's own themes and palettes. Null if they're still what they were at the stamp that was `seen`. */
   themes(seen: string): Promise<OwnThemes | null>;
-  /** Shows the folder that they're in. */
-  showThemes(): Promise<void>;
   /** Writes a palette of the user's own, in place of one with the same `id`. */
   savePalette(id: string, text: string): Promise<void>;
   deletePalette(id: string): Promise<void>;
@@ -137,12 +135,11 @@ export function tauriShell(): Shell {
     start: () => call('start'),
     stop: () => call('stop'),
     restart: () => call('restart'),
-    disable: () => call('disable'),
+    atLogin: (isOn) => call('at_login', { on: isOn }),
     privacy: (what) => call('privacy', { what }),
     logs: () => call('logs'),
     log: (name, from) => call('log', { name, from }),
     themes: (seen) => call('themes', { seen }),
-    showThemes: () => call('show_themes'),
     savePalette: (id, text) => call('save_palette', { id, text }),
     deletePalette: (id) => call('delete_palette', { id }),
     browse: (address) => call('browse', { address }),

@@ -261,6 +261,8 @@ export interface AppSettings {
   haptics?: string[];
   /** those with a star, which come first in the list */
   stars?: string[];
+  /** the palettes that are listed with every theme */
+  paletteStars?: string[];
   /** whether to look for a newer app each day. It does if this isn't there */
   looksForUpdates?: boolean;
 }
@@ -274,7 +276,7 @@ export interface Status {
   inBootloader: boolean;
   front: Front;
   browser: string;
-  settings: { app: AppSettings; folder: string | null; firmware: string | null; meetingKeys: boolean; logFiles: number; logMegabytes: number; debug: Debug; trackballDays: number | null };
+  settings: { app: AppSettings; folder: string | null; firmware: string | null; /** in MB, for all logs together and for how the keyboards were */ logSpace: number; metricsSpace: number; debug: Debug; trackballDays: number | null };
   wled: Health & { address: string | null };
   allowed: { site: Allowed; control: Allowed };
   copies: { trouble: string | null };

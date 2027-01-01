@@ -3,8 +3,9 @@
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
-import { Button, Text, names } from '../controls.tsx';
+import { Button, Segments, Text, names } from '../controls.tsx';
 import type { Log } from '../shell.ts';
+import type { Debug } from '../types.ts';
 import { Item, Side } from '../window/Side.tsx';
 import {
   FIRST_FILTER, type Filter, LEVELS, type Level, type Line, type Table, details, filtered, find, kindOf, marked, read, sizeOf, tagsOf,
@@ -104,6 +105,26 @@ function useLog(name: string): Table | null {
   return table;
 }
 
+const DEBUGS: { value: Debug; title: string }[] = [
+  { value: 'off', title: 'Off' },
+  { value: 'service', title: 'Service' },
+  { value: 'keyboard', title: 'Keyboard' },
+  { value: 'all', title: 'All' },
+];
+
+/** Whose every step is logged too. */
+function ExtraDebug() {
+  const { store } = useHere();
+  const { status } = useStore();
+  if (!status) return null;
+  return (
+    <div className="inline">
+      <span>Extra debug</span>
+      <Segments label="Extra debug" options={DEBUGS} on={status.settings.debug} onPick={(debug) => store.change({ debug })} />
+    </div>
+  );
+}
+
 interface FiltersProps {
   filter: Filter;
   tags: string[];
@@ -137,6 +158,7 @@ function Filters({ filter, tags, onFilter }: FiltersProps) {
           ))}
         </div>
       )}
+      <ExtraDebug />
     </div>
   );
 }

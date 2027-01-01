@@ -217,7 +217,7 @@ pub fn service(service: &Value) -> String {
     let runs = if service["runs"] == true { "it runs" } else { "it doesn't run" };
     let at_login = match or(&service["atLogin"], "") {
         "on" => "it starts at login",
-        "off" => "it doesn't start at login",
+        "off" | "not at login" => "it doesn't start at login",
         "needs the user" => "it's turned off in the OS's settings for what starts at login, so turn it on there",
         _ => "this arc isn't in the app, so it can't say whether it starts at login",
     };

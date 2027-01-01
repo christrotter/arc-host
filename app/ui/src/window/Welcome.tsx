@@ -4,7 +4,7 @@ import { useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
 import { stateOf } from './conditions.ts';
 import { Block, Page, State } from './Page.tsx';
-import { Allowances, Service } from './Settings.tsx';
+import { Permissions, Service } from './Settings.tsx';
 
 export function Welcome({ onDone }: { onDone(): void }) {
   const state = useStore();
@@ -28,7 +28,7 @@ export function Welcome({ onDone }: { onDone(): void }) {
       {isHere && (
         <>
           <p className="note">You don’t need the rest for typing or for apps’ layers. It’s on the Settings page too.</p>
-          <Allowances />
+          <Permissions />
         </>
       )}
       <Button {...(isReady && { look: 'main-one' as const })} onClick={onDone}>{isReady ? 'Show my keyboard' : 'Not now'}</Button>

@@ -1,18 +1,17 @@
-//! What happened, in three files: `service.jsonl`, with a JSON object on each line, `build.jsonl`, with all that the builds
-//! said in the same way, and `telemetry.csv`, with each second of a keyboard as it counted it itself. The times are UTC. A
-//! file that's full gets a number, and the oldest one goes. The user sets how many are kept.
+//! What happened, in two files: `service.jsonl`, with a JSON object on each line, and `build.jsonl`, with all that the builds
+//! said in the same way. The times are UTC. The user sets how much all logs may have together. What a keyboard counts itself
+//! is in `scans.rs`.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::path::PathBuf;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use engine::{Level, Tag, Tags};
 use serde_json::{Value, json};
-use wire::signals::Telemetry;
 
-use crate::settings::Logs;
+use crate::files::{Rolled, make_room, oldest_first, size};
 use crate::worker::lock;
 
 /// How the log says that an install begins, before what's installed.
@@ -20,65 +19,48 @@ pub const INSTALLS: &str = "the user installs ";
 /// The same for an app layer that has got to a keyboard.
 pub const HAS: &str = "has ";
 pub const SAVED: &str = "saved";
-/// The names of all logs, up to the first dot. `arc savetest` writes one too, and `build.log` is an earlier version's.
+/// The names of all logs, up to the first dot. `arc savetest` writes one too, and `build.log` and `telemetry.csv` are
+/// earlier versions'.
 const NAMES: [&str; 4] = ["service", "build", "telemetry", "savetest"];
-/// The old host's columns, so what reads its file can read this one.
-const COLUMNS: &str = "time,device,second,scans,longest_us,storage_ms,idle_ms,other_ms,pages,erases,host_packets,\
-split_rpcs,copy,reads,read_kb,storage_run_ms,cache_hit_pct\n";
 
 pub struct Log {
     folder: PathBuf,
-    builds: Mutex<File>,
-    lines: Mutex<File>,
-    telemetry: Mutex<File>,
+    files: Mutex<Files>,
 }
 
-struct File {
-    path: PathBuf,
-    /// the first line of each
-    head: &'static str,
-    /// how many there are at most, this one and those that are full
-    most: u32,
-    full: u64,
+struct Files {
+    lines: Rolled,
+    builds: Rolled,
+    /// how much all logs may have together, in bytes
+    most: u64,
 }
 
-impl File {
-    fn limit(&mut self, Logs { files, megabytes }: Logs) {
-        if files < self.most {
-            for number in files..self.most {
-                // there may not be as many yet
-                _ = fs::remove_file(self.numbered(number));
-            }
+impl Files {
+    /// So that it all fits, also once the ones that are written to are full.
+    fn make_room(&self, folder: &Path) -> io::Result<()> {
+        let all: u64 = logs_in(folder)?.iter().map(|path| size(path)).sum();
+        let coming = self.lines.room() + self.builds.room();
+        let older = oldest_first([self.lines.older(), self.builds.older()].concat());
+        make_room(older, all + coming, self.most)
+    }
+}
+
+/// All logs that are in the folder, and nothing else.
+fn logs_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(folder) {
+        Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries?,
+    };
+    let mut all = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let is_log = name.to_str().and_then(|name| name.split('.').next()).is_some_and(|name| NAMES.contains(&name));
+        if is_log && entry.file_type()?.is_file() {
+            all.push(entry.path());
         }
-        (self.most, self.full) = (files, u64::from(megabytes) * 1_000_000);
     }
-
-    fn numbered(&self, number: u32) -> PathBuf {
-        let kind = self.path.extension().expect("a log has a kind").to_string_lossy();
-        self.path.with_extension(format!("{number}.{kind}"))
-    }
-
-    /// Those that there are, the newest first.
-    fn all(&self) -> Vec<PathBuf> {
-        let older = (1..self.most).map(|number| self.numbered(number));
-        [self.path.clone()].into_iter().chain(older).filter(|path| path.is_file()).collect()
-    }
-
-    /// Opens it each time, so nothing's lost if somebody moves it away.
-    fn add(&self, line: &str) -> io::Result<()> {
-        let size = fs::metadata(&self.path).map_or(0, |meta| meta.len());
-        if size > 0 && size + line.len() as u64 > self.full {
-            for number in (1..self.most - 1).rev() {
-                // most of the time there aren't as many yet
-                _ = fs::rename(self.numbered(number), self.numbered(number + 1));
-            }
-            fs::rename(&self.path, self.numbered(1))?;
-        }
-        self.path.parent().map_or(Ok(()), fs::create_dir_all)?;
-        let mut file = OpenOptions::new().create(true).append(true).open(&self.path)?;
-        let head = if file.metadata()?.len() == 0 { self.head } else { "" };
-        file.write_all(format!("{head}{line}").as_bytes())
-    }
+    Ok(all)
 }
 
 /// A moment as `2026-12-25T07:17:06.416Z`.
@@ -123,30 +105,6 @@ fn now() -> String {
 
 pub fn written_at(moment: SystemTime) -> String {
     written(moment.duration_since(UNIX_EPOCH).unwrap_or_default())
-}
-
-fn telemetry_line(time: &str, board: &str, second: &Telemetry) -> String {
-    let tenths = |of: u16| format!("{:.1}", f32::from(of) / 10.0);
-    let fields = [
-        time.into(),
-        board.into(),
-        second.second.to_string(),
-        second.scans.to_string(),
-        second.longest_us.to_string(),
-        tenths(second.storage),
-        tenths(second.idle),
-        tenths(second.other),
-        second.pages.to_string(),
-        second.erases.to_string(),
-        second.host_packets.to_string(),
-        second.split_rpcs.to_string(),
-        (second.copy as u8).to_string(),
-        second.reads.to_string(),
-        format!("{:.1}", f32::from(second.read) * 16.0 / 1024.0),
-        tenths(second.storage_run),
-        second.cache_hits.map_or(String::new(), |share| share.to_string()),
-    ];
-    fields.join(",") + "\n"
 }
 
 fn level_name(level: Level) -> &'static str {
@@ -213,56 +171,50 @@ fn line(level: Level, tags: Tags, board: Option<&str>, text: &str, more: &[(&str
 }
 
 impl Log {
-    pub fn new(folder: PathBuf, limits: Logs) -> Log {
-        let (most, full) = (limits.files, u64::from(limits.megabytes) * 1_000_000);
-        let file = |name: &str, head| Mutex::new(File { path: folder.join(name), head, most, full });
-        let (lines, builds) = (file("service.jsonl", ""), file("build.jsonl", ""));
-        Log { lines, builds, telemetry: file("telemetry.csv", COLUMNS), folder }
+    /// `most` is how much all of them may have together, in bytes.
+    pub fn new(folder: PathBuf, most: u64) -> Log {
+        let file = |name: &str| Rolled::new(folder.join(name), "");
+        let files = Files { lines: file("service.jsonl"), builds: file("build.jsonl"), most };
+        Log { files: Mutex::new(files), folder }
     }
 
-    pub fn limit(&self, limits: Logs) {
-        for file in [&self.lines, &self.builds, &self.telemetry] {
-            lock(file).limit(limits);
-        }
+    pub fn limit(&self, most: u64) {
+        let mut files = lock(&self.files);
+        files.most = most;
+        self.keep(files.make_room(&self.folder));
+    }
+
+    /// How much all of them have, in bytes.
+    pub fn size(&self) -> u64 {
+        logs_in(&self.folder).unwrap_or_default().iter().map(|path| size(path)).sum()
     }
 
     /// Deletes all of them, and nothing else that's in the folder.
     pub fn clear(&self) -> io::Result<()> {
-        let _held = [&self.lines, &self.builds, &self.telemetry].map(lock);
-        for entry in fs::read_dir(&self.folder)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let is_log =
-                name.to_str().and_then(|name| name.split('.').next()).is_some_and(|name| NAMES.contains(&name));
-            if is_log && entry.file_type()?.is_file() {
-                fs::remove_file(entry.path())?;
-            }
-        }
-        Ok(())
+        let _held = lock(&self.files);
+        logs_in(&self.folder)?.into_iter().try_for_each(fs::remove_file)
+    }
+
+    fn add(&self, line: &str, pick: impl Fn(&Files) -> &Rolled) {
+        let files = lock(&self.files);
+        self.keep(
+            pick(&files).add(line).and_then(|is_new| if is_new { files.make_room(&self.folder) } else { Ok(()) }),
+        );
     }
 
     /// `more` are the line's own fields.
     pub fn write(&self, level: Level, tags: Tags, board: Option<&str>, text: &str, more: &[(&str, Value)]) {
-        self.keep(lock(&self.lines).add(&line(level, tags, board, text, more)));
+        self.add(&line(level, tags, board, text, more), |files| &files.lines);
     }
 
     /// Something that a build said.
     pub fn build(&self, level: Level, text: &str) {
-        self.keep(lock(&self.builds).add(&line(level, &[Tag::Build], None, text, &[])));
-    }
-
-    pub fn telemetry(&self, board: &str, second: &Telemetry) {
-        self.keep(lock(&self.telemetry).add(&telemetry_line(&now(), board, second)));
-    }
-
-    /// The files with the seconds, the newest first.
-    pub fn telemetry_files(&self) -> Vec<PathBuf> {
-        lock(&self.telemetry).all()
+        self.add(&line(level, &[Tag::Build], None, text, &[]), |files| &files.builds);
     }
 
     /// What happened that a keyboard's scans can show, the first first.
     pub fn marks(&self, board: &str) -> Vec<Value> {
-        let files = lock(&self.lines).all();
+        let files = lock(&self.files).lines.all();
         // one can have got another number since
         let texts = files.iter().rev().filter_map(|path| fs::read(path).ok());
         texts
@@ -299,27 +251,19 @@ mod tests {
     }
 
     #[test]
-    fn a_full_file_gets_a_number() {
-        let folder = std::env::temp_dir().join(format!("arc-host-log-{}", std::process::id()));
-        _ = fs::remove_dir_all(&folder);
-        let file = File { path: folder.join("some.csv"), head: "head\n", most: 3, full: 16 };
-        for line in ["one\n", "two\n", "three\n", "four\n", "five\n", "six\n"] {
-            file.add(line).unwrap();
-        }
-        let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
-        assert_eq!(read("some.csv"), "head\nfive\nsix\n");
-        assert_eq!(read("some.1.csv"), "head\nthree\nfour\n");
-        assert_eq!(fs::read_dir(&folder).unwrap().count(), 3, "the oldest went");
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn fewer_files_are_kept_at_once_and_all_can_go() {
+    fn the_oldest_go_when_theres_less_room_and_all_can_go() {
         let folder = std::env::temp_dir().join(format!("arc-host-logs-{}", std::process::id()));
         _ = fs::remove_dir_all(&folder);
-        let log = Log::new(folder.clone(), Logs { files: 5, megabytes: 1 });
+        let log = Log::new(folder.clone(), 100_000_000);
         log.write(Level::Info, &[Tag::Service], None, "one", &[]);
-        for name in ["service.1.jsonl", "service.2.jsonl", "service.4.jsonl", "build.log", "mine.txt"] {
+        // the first is the newest
+        let old = ["service.1.jsonl", "build.1.jsonl", "service.2.jsonl"];
+        for (name, seconds) in old.iter().zip([30, 20, 10]) {
+            let file = fs::File::create(folder.join(name)).unwrap();
+            file.set_len(5_000_000).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds)).unwrap();
+        }
+        for name in ["build.log", "mine.txt"] {
             fs::write(folder.join(name), "").unwrap();
         }
         let names = || {
@@ -328,10 +272,14 @@ mod tests {
             all.sort();
             all
         };
-        log.limit(Logs { files: 2, megabytes: 1 });
+        assert!(log.size() > 15_000_000);
+        log.limit(21_000_000);
+        // two of them still need up to 5 MB each
+        assert_eq!(names(), ["build.1.jsonl", "build.log", "mine.txt", "service.1.jsonl", "service.jsonl"]);
+        log.limit(16_000_000);
         assert_eq!(names(), ["build.log", "mine.txt", "service.1.jsonl", "service.jsonl"]);
         log.clear().unwrap();
-        assert_eq!(names(), ["mine.txt"]);
+        assert_eq!((names(), log.size()), (vec!["mine.txt".into()], 0));
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -352,13 +300,5 @@ mod tests {
         assert_eq!(of(Level::Error, &[Tag::App], None, "the app: hm"), None);
         assert_eq!(of(Level::Warning, &[Tag::Saving], one, "it's slow"), None);
         assert_eq!(mark("not JSON, \"error\"", "ONE"), None);
-    }
-
-    #[test]
-    fn a_second_has_the_old_hosts_columns() {
-        let second = Telemetry { second: 7, scans: 3168, storage: 12, read: 544, ..Default::default() };
-        let line = telemetry_line("T", "BOARD", &second);
-        assert_eq!(line, "T,BOARD,7,3168,0,1.2,0.0,0.0,0,0,0,0,0,0,8.5,0.0,\n");
-        assert_eq!(line.matches(',').count(), COLUMNS.matches(',').count());
     }
 }

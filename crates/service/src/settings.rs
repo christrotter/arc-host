@@ -1,4 +1,4 @@
-//! What the user sets on this computer: a folder for copies of the setup, whether the meeting keys work, and what's logged.
+//! What the user sets on this computer: a folder for copies of the setup, what's logged, and how much is kept.
 //! Everything else is on the keyboard.
 
 use std::fs;
@@ -15,32 +15,19 @@ use crate::worker::lock;
 const FOLDER: &str = "folder";
 /// The keyboard's firmware, on a computer where it's built.
 const FIRMWARE: &str = "firmware";
-const MEETING_KEYS: &str = "meetingKeys";
-const LOG_FILES: &str = "logFiles";
-const LOG_MEGABYTES: &str = "logMegabytes";
+/// How much all logs may have together, and how much there may be of how the keyboards were. Both are in MB.
+const LOG_SPACE: &str = "logSpace";
+const METRICS_SPACE: &str = "metricsSpace";
 const DEBUG: &str = "debug";
 const TRACKBALL_DAYS: &str = "trackballDays";
 /// How the user wants the app itself: its theme and such. It's the app's business what's in there.
 const APP: &str = "app";
 
-/// How much of each log is kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Logs {
-    /// how many files, with the one that's written to
-    pub files: u32,
-    /// how big each gets
-    pub megabytes: u32,
-}
-
-impl Default for Logs {
-    fn default() -> Logs {
-        Logs { files: 10, megabytes: 5 }
-    }
-}
-
-const FILES: RangeInclusive<u32> = 2..=100;
-/// The app reads no more than that of a file.
-const MEGABYTES: RangeInclusive<u32> = 1..=8;
+/// In MB. With less there'd be no room for more than what's written just now.
+const SPACE: RangeInclusive<u32> = 20..=10_000;
+const USUAL_SPACE: u32 = 250;
+/// The same in bytes, for what has to write before there are settings.
+pub const MOST_LOGS: u64 = USUAL_SPACE as u64 * 1_000_000;
 
 /// Whose every step is logged too, not only what comes of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,17 +89,19 @@ impl Settings {
         lock(&self.all).get(FIRMWARE).and_then(Value::as_str).map(PathBuf::from)
     }
 
-    pub fn has_meeting_keys(&self) -> bool {
-        lock(&self.all).get(MEETING_KEYS).and_then(Value::as_bool).unwrap_or(true)
+    /// In MB.
+    fn space(&self, name: &str) -> u32 {
+        lock(&self.all).get(name).and_then(|value| within(value, &SPACE)).unwrap_or(USUAL_SPACE)
     }
 
-    pub fn logs(&self) -> Logs {
-        let (all, usual) = (lock(&self.all), Logs::default());
-        let number = |name: &str, range| all.get(name).and_then(|value| within(value, range));
-        Logs {
-            files: number(LOG_FILES, &FILES).unwrap_or(usual.files),
-            megabytes: number(LOG_MEGABYTES, &MEGABYTES).unwrap_or(usual.megabytes),
-        }
+    /// How much all logs may have together, in bytes.
+    pub fn log_space(&self) -> u64 {
+        u64::from(self.space(LOG_SPACE)) * 1_000_000
+    }
+
+    /// How much there may be of how the keyboards were, in bytes.
+    pub fn metrics_space(&self) -> u64 {
+        u64::from(self.space(METRICS_SPACE)) * 1_000_000
     }
 
     pub fn debug(&self) -> Debug {
@@ -128,14 +117,12 @@ impl Settings {
     }
 
     pub fn json(&self) -> Value {
-        let logs = self.logs();
         let app = lock(&self.all).get(APP).cloned().unwrap_or_else(|| json!({}));
         json!({
             FOLDER: self.folder(),
             FIRMWARE: self.firmware(),
-            MEETING_KEYS: self.has_meeting_keys(),
-            LOG_FILES: logs.files,
-            LOG_MEGABYTES: logs.megabytes,
+            LOG_SPACE: self.space(LOG_SPACE),
+            METRICS_SPACE: self.space(METRICS_SPACE),
             DEBUG: self.debug().name(),
             TRACKBALL_DAYS: self.trackball_days(),
             APP: app,
@@ -152,9 +139,7 @@ impl Settings {
                     check_folder(Path::new(folder))?;
                     true
                 }
-                (MEETING_KEYS, value) => value.is_boolean(),
-                (LOG_FILES, value) => within(value, &FILES).is_some(),
-                (LOG_MEGABYTES, value) => within(value, &MEGABYTES).is_some(),
+                (LOG_SPACE | METRICS_SPACE, value) => within(value, &SPACE).is_some(),
                 (TRACKBALL_DAYS, value) => within(value, &DAYS).is_some(),
                 (DEBUG, value) => Debug::read(value).is_some(),
                 (APP, value) => value.is_object(),
@@ -181,32 +166,32 @@ mod tests {
     #[test]
     fn settings_are_kept() {
         let path = std::env::temp_dir().join(format!("arc-host-settings-{}.json", std::process::id()));
-        fs::write(&path, r#"{"later": [1]}"#).unwrap();
+        fs::write(&path, r#"{"later": [1], "logSpace": 3}"#).unwrap();
         let settings = Settings::open(path.clone());
         assert_eq!(
             settings.json(),
-            json!({"folder": null, "firmware": null, "meetingKeys": true, "logFiles": 10, "logMegabytes": 5, "debug": "off", "trackballDays": 45, "app": {}})
+            json!({"folder": null, "firmware": null, "logSpace": 250, "metricsSpace": 250, "debug": "off", "trackballDays": 45, "app": {}})
         );
         let change = |changes: Value| settings.change(changes.as_object().unwrap());
-        change(json!({"folder": "/some/where", "meetingKeys": false, "app": {"theme": "8-bit"}})).unwrap();
+        change(json!({"folder": "/some/where", "app": {"theme": "8-bit"}})).unwrap();
         change(json!({"trackballDays": 60})).unwrap();
         assert_eq!(settings.trackball_days(), Some(60));
-        change(json!({"trackballDays": null, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard"})).unwrap();
+        change(json!({"trackballDays": null, "logSpace": 50, "metricsSpace": 100, "debug": "keyboard"})).unwrap();
+        assert_eq!((settings.log_space(), settings.metrics_space()), (50_000_000, 100_000_000));
         for wrong in [
             json!({"folder": "some/where"}),
-            json!({"meetingKeys": 1}),
             json!({"firmware": "/some/where"}),
             json!({"app": 1}),
-            json!({"logFiles": 1}),
+            json!({"logSpace": 1}),
             json!({"trackballDays": 0}),
-            json!({"logMegabytes": 9}),
+            json!({"metricsSpace": "50"}),
             json!({"debug": true}),
             json!({"folder": null, "colour": 1}),
         ] {
             change(wrong).unwrap_err();
         }
         let again = Settings::open(path.clone());
-        let kept = json!({"folder": "/some/where", "firmware": null, "meetingKeys": false, "logFiles": 2, "logMegabytes": 8, "debug": "keyboard", "trackballDays": null, "app": {"theme": "8-bit"}});
+        let kept = json!({"folder": "/some/where", "firmware": null, "logSpace": 50, "metricsSpace": 100, "debug": "keyboard", "trackballDays": null, "app": {"theme": "8-bit"}});
         assert_eq!(again.json(), kept);
         assert_eq!(lock(&again.all)["later"], json!([1]));
         fs::remove_file(path).unwrap();

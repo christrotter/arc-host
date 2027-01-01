@@ -17,6 +17,21 @@ export function Button({ look, isSmall, isOn, className, ...more }: ButtonProps)
   return <button type="button" {...more} className={all} />;
 }
 
+interface CheckProps {
+  title: ReactNode;
+  isOn: boolean;
+  disabled?: boolean;
+  onSet(isOn: boolean): void;
+}
+
+export function Check({ title, isOn, disabled, onSet }: CheckProps) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={isOn} disabled={disabled} onChange={({ target }) => onSet(target.checked)} /> {title}
+    </label>
+  );
+}
+
 interface SegmentsProps<T> {
   options: { value: T; title: string }[];
   /** the one that's set */

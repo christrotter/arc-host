@@ -25,7 +25,7 @@ The comment on each function in `crates/os/src/macos/` is its full promise. Read
 | `running_apps`, `app_with_id`, `app_with_name`, `app_at`, `pick_app` | picking an app for a layer | `apps.rs`, `crosshair.rs` | |
 | `open_address`, `reveal` | showing an address or a file | `apps.rs` | |
 | `keep_frame`, `pick_file`, `pick_folder` | the window | `window.rs` | |
-| `login` | the service starts at login | `login.rs`, launchd | Windows: a normal program started at sign-in, not a Windows Service, which can't see the app in front. Linux: a systemd user unit |
+| `login` | the service starts at login, and stops and starts ("Start at login" below) | `login.rs`, launchd | Windows: a normal program started at sign-in, not a Windows Service, which can't see the app in front. Linux: a systemd user unit |
 | `update` | a new version takes the old one's place | `update.rs`, `docs/releases.md` | |
 | `Bootloaders` | finding a board's bootloader drive by its USB serial | `drives.rs`, `docs/firmware.md` | It must never pick a drive that it isn't sure of |
 | `in_shell`, `end_group`, `installed` | building the firmware | `shell.rs` | |
@@ -37,6 +37,18 @@ The comment on each function in `crates/os/src/macos/` is its full promise. Read
 ## By feature
 
 One section for each feature that needs more than the table says. A new feature with OS code gets its section in the same change, with: what the person sees, what the function promises, how macOS does it and what was learned, what's suggested for the others, and how to tell that it works.
+
+### Start at login
+
+**What the person sees.** A checkbox, "Start at login", on the Settings page. It only says what happens at the next login: unchecking it doesn't stop the service, and checking it doesn't start it. Start, Stop and Restart are buttons of their own.
+
+**What the functions promise.** `login::set_at_login` changes only that. `login::status` says `On`, `NotAtLogin` (it can run now, and isn't started at the next login), `Off` (never turned on here, or off with `arc service off`), `NeedsUser` or `NotFound`. `login::start` and `restart` leave the choice as it is. `login::may_run` is asked by the service and by the app's icon when they start, and they end at once if it says no.
+
+**How macOS does it.** `SMAppService` has no such switch: taking the service out of the login items ends it. So it stays in them, and a file `not-at-login` in the service's folder holds the login in which it may run: the computer's `kern.bootsessionuuid` and the login session's number (`getaudit_addr`). launchd starts the service at the next login, it finds another login in the file, and ends without an error, so launchd leaves it. "Start" writes the login of now into the file.
+
+**For the others.** Windows: the entry for sign-in (the `Run` key or a task) can be taken away without ending the program, so `may_run` is always true. Linux: `systemctl --user disable` without `--now` does the same.
+
+**How to tell that it works.** Check M23 in `docs/testing/macos.md`.
 
 ### The volume
 

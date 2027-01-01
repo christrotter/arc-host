@@ -66,6 +66,9 @@ pub struct Folders {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Login {
     On,
+    /// it can run now, but the OS doesn't start it at the next login
+    NotAtLogin,
+    /// it isn't to run at all
     Off,
     /// the user has turned it off in the OS's settings, and only they can turn it on again
     NeedsUser,

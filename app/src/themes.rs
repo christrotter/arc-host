@@ -2,10 +2,10 @@
 //! what's in them. This only gives it the files, says whether anything has changed since it last looked, and writes a palette.
 
 use std::collections::BTreeMap;
+use std::env;
 use std::fs::{self, DirEntry};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::{env, io};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -41,13 +41,6 @@ pub fn folder() -> PathBuf {
 
 fn palettes_beside(themes: &Path) -> PathBuf {
     themes.with_file_name("palettes")
-}
-
-/// Makes the folder if it isn't there yet.
-pub fn make_folder() -> io::Result<PathBuf> {
-    let folder = folder();
-    fs::create_dir_all(&folder)?;
-    Ok(folder)
 }
 
 /// What's in the folder, or nothing if that's what was `seen` the last time.

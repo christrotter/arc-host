@@ -32,10 +32,7 @@ struct Shared {
 
 #[derive(Default)]
 struct State {
-    /// the keys are to work
-    is_on: bool,
     is_over: bool,
-    /// it never runs while the keys are off
     helper: Option<Child>,
 }
 
@@ -55,25 +52,19 @@ impl Meetings {
         Meetings { shared, thread: Mutex::new(Some(thread.expect("the OS has room for a thread"))) }
     }
 
-    pub fn set(&self, is_on: bool) {
-        self.change(|state| state.is_on = is_on);
-    }
-
     pub fn stop(&self) {
-        self.change(|state| (state.is_on, state.is_over) = (false, true));
+        {
+            let mut state = lock(&self.shared.state);
+            state.is_over = true;
+            if let Some(helper) = &mut state.helper {
+                // it has nothing to finish
+                _ = helper.kill();
+            }
+            self.shared.changed.notify_all();
+        }
         if let Some(thread) = lock(&self.thread).take() {
             _ = thread.join();
         }
-    }
-
-    fn change(&self, change: impl FnOnce(&mut State)) {
-        let mut state = lock(&self.shared.state);
-        change(&mut state);
-        if let State { is_on: false, helper: Some(helper), .. } = &mut *state {
-            // it has nothing to finish
-            _ = helper.kill();
-        }
-        self.shared.changed.notify_all();
     }
 
     pub fn press(&self, key: MeetingKey) {
@@ -101,20 +92,17 @@ impl Runner {
             self.say(Meeting::default());
             let state = lock(&self.shared.state);
             // the same again and again is said once
-            if state.is_on && (has_said || last.as_ref() != Some(&how)) {
+            if !state.is_over && (has_said || last.as_ref() != Some(&how)) {
                 self.hub.tell(Heard::Log(level, &[Tag::Meetings], format!("the meeting helper {how}")));
                 last = Some(how);
             }
-            _ = self.shared.changed.wait_timeout_while(state, self.pause, |state| state.is_on);
+            _ = self.shared.changed.wait_timeout_while(state, self.pause, |state| !state.is_over);
         }
     }
 
-    /// Starts it once the keys are to work. `None` if that's never.
+    /// `None` once it's over.
     fn start(&self) -> Option<std::io::Result<ChildStdout>> {
         let mut state = lock(&self.shared.state);
-        while !state.is_on && !state.is_over {
-            state = self.shared.changed.wait(state).ok()?;
-        }
         if state.is_over {
             return None;
         }

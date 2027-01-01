@@ -20,7 +20,7 @@
 | Trackball | when each ball was cleaned, how far it has rolled since and when it's due, and under "Experiments" how much worse each rolls than when it was clean, on a graph, and what's recorded of each day (`trackball-care.md`). It's about the keyboard on show |
 | Insights | the scans of the keyboard on show, over an hour up to all there is: how many in a second, the longest one and what its storage took, with saves, firmware installs, errors and app layers marked. Zooming in goes down to single seconds, for as long as the log has them. uPlot draws it (`Timeline.tsx`), with colours read from the theme |
 | Logs | the service's logs, which go on as they're written |
-| Settings | the service (start, stop, restart, and whether it starts at login) and updating the app, then what's set for this computer: the look, permissions, meeting keys, copies in a folder, the firmware folder, and how much of the logs is kept |
+| Settings | three tabs. General: the service (start, stop, restart, and whether it starts at login), updates and permissions. Appearance: the theme, the mode and the palette. Data: the folders for backups and firmware, and how much there is of metrics and logs and may be |
 
 ⌘1 to ⌘7 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, Discard and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`).
 
@@ -43,6 +43,7 @@
 - **The window shows once there's something in it,** after 1.5 s at the latest.
 - **"Add an app" asks the computer:** which apps run, and whose window was clicked. Neither needs a permission. Sites and recent apps come from the service.
 - **Its own settings are in the service's `settings.json`,** under `app`: the theme, the palette for each theme, the user's own colours for leds, the last haptics.
+- **Settings and Metrics have no bar with Save,** unless something isn't saved: nothing on them goes to the keyboard.
 - **What goes wrong in it is in the service's log,** as "the app: …".
 
 ## A theme and a palette
@@ -83,15 +84,17 @@ A release on GitHub has the app for it (`releases.md`), and `tools/bundle-macos.
 
 - **The first time,** from the `.dmg`: drag the app to Applications and open it. It has to be allowed once, in System Settings under Privacy & Security, "Open Anyway", as Apple hasn't notarised it. That takes a paid account.
 - **It then says what to turn on** (`Welcome.tsx`), for as long as the service is off. It won't turn on from the disk image or from where it was downloaded, as macOS would look for the service there later.
-- **Then from the app:** Settings, "Update" for a release, or "Update from a file…" with a `.zip`. It takes only an app that's signed by the same certificate, whole, and that runs on this Mac. What's in the app's folder is replaced by renames, then the service and the app start again. Not while firmware is installed or built. An older build is fine too, which is the way back.
+- **Then from the app:** Settings, "Update" for a release, or "Install from file…" with a `.zip`. It takes only an app that's signed by the same certificate, whole, and that runs on this Mac. What's in the app's folder is replaced by renames, then the service and the app start again. Not while firmware is installed or built. An older build is fine too, which is the way back.
 - **If somebody puts a newer app there by hand,** the service is still the old one. The app sees that when it's opened, by the build that each says it's from (`ArcBuild` in `Info.plist`), and starts the service again.
-- **The app that `install` replaces is kept as `target/bundle/replaced.zip`,** which "Update from a file…" takes too.
+- **The app that `install` replaces is kept as `target/bundle/replaced.zip`,** which "Install from file…" takes too.
 - **The app's folder itself is never moved,** only what's in it. macOS follows that folder. On 2026-12-26 it was moved to `target/bundle`, and macOS started the old service from there, then none once it was deleted. The script and the app turn the service off and on if it doesn't come up, and the script checks which build runs.
 - **The certificate's name is in the app,** and for an "Apple Development" one that's the owner's email address. So think before giving the file to somebody else.
 
-**Stopping it** on the Settings page only ends the service (`launchctl kill SIGTERM`, after a save that's under way), and it's back at the next login or with "Start". "Start at login" set to "Off" also takes it out of macOS's login items, as `arc service off` does, and macOS ends it with that. Neither "Stop", "Restart" nor "Off" does anything while firmware is installed or built.
+**Stopping it** on the Settings page only ends the service (`launchctl kill SIGTERM`, after a save that's under way), and it's back at the next login or with "Start". Neither "Stop" nor "Restart" does anything while firmware is installed or built.
 
-**At login** macOS starts the service, and `arc-host --at-login`, which opens the app with only its icon and ends. Both are on or off together. The icon's isn't the app itself, as turning that off would end the app that the user has just clicked in.
+**"Start at login" changes nothing now,** only what happens at the next login. macOS ends a program that's taken out of its login items, so Arc Host stays in them, and a file `not-at-login` in the service's folder says in which login the service may run: `docs/other-os.md`, "Start at login". `arc service off` does take it out, and ends it.
+
+**At login** macOS starts the service, and `arc-host --at-login`, which opens the app with only its icon and ends. Both end at once if the user has turned "Start at login" off. The icon's isn't the app itself, as turning that off would end the app that the user has just clicked in.
 
 `crates/os/src/macos/update.rs` and `login.rs` have all of it. The check of a real signed update is `cargo test -p os -- --ignored a_signed_update`, with a copy of an older app in `ARC_UPDATE_APP` and a package in `ARC_UPDATE`.
 

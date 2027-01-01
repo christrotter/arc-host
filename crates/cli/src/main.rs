@@ -32,9 +32,8 @@ const HELP: &str = "arc COMMAND, for the arcboard keyboard and the arcpedals
   trackball BOARD                     when its trackballs were cleaned, and what's recorded of them
   wear BOARD                          how much worse the trackballs roll than when they were clean
   wled ADDRESS                        how the WLED there is
-  settings [NAME VALUE]               folder PATH | none, firmware PATH | none, meetingKeys on | off,
-                                      logFiles N, logMegabytes N, debug off | service | keyboard | all,
-                                      trackballDays N | none
+  settings [NAME VALUE]               folder PATH | none, firmware PATH | none, logSpace MB, metricsSpace MB,
+                                      debug off | service | keyboard | all, trackballDays N | none
   allow site | control                have the OS ask you for a permission
   service [on | off]                  whether the service runs, from now on and after each login
 
@@ -119,7 +118,7 @@ fn watch(seconds: Option<f64>) -> Result<(), Value> {
 fn service(turn: Option<bool>) -> Result<Value, Value> {
     login::leave_link().map_err(error)?;
     match turn {
-        Some(true) => login::start().map_err(error)?,
+        Some(true) => login::set_at_login(true).and_then(|()| login::start()).map_err(error)?,
         Some(false) => login::stop().map_err(error)?,
         None => {}
     }
@@ -130,6 +129,7 @@ fn service(turn: Option<bool>) -> Result<Value, Value> {
     }
     let at_login = match login::status() {
         Login::On => "on",
+        Login::NotAtLogin => "not at login",
         Login::Off => "off",
         Login::NeedsUser => "needs the user",
         Login::NotFound => "not found",

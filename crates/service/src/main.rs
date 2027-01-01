@@ -59,6 +59,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // macOS has started it at login, and the user doesn't want that
+    if only.is_none() && !os::login::may_run() {
+        return ExitCode::SUCCESS;
+    }
     let Folders { data, logs, old_host } = os::folders();
     // a part that fails takes all of it down, and macOS starts it again
     let for_failures = logs.clone();

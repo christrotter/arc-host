@@ -7,6 +7,7 @@ mod bare;
 mod building;
 mod computer;
 mod copies;
+mod files;
 mod firmware;
 mod front;
 mod http;
@@ -180,8 +181,8 @@ impl Parts {
 
     /// They're what the user has set just now, or before.
     fn use_settings(&self) {
-        self.log.limit(self.settings.logs());
-        self.meetings.set(self.settings.has_meeting_keys());
+        self.log.limit(self.settings.log_space());
+        self.note_scans(self.scans.limit(self.settings.metrics_space()));
         self.engine.boards().into_iter().filter_map(|board| board.id).for_each(|board| self.copies.tell(board));
         self.tell("settings", json!({"settings": self.settings.json()}));
         // the reminder may have changed
@@ -249,7 +250,7 @@ impl Parts {
 
 /// For a failure that ends the program: the last line in the log.
 pub fn log_failure(logs: &Path, text: &str) {
-    Log::new(logs.into(), settings::Logs::default()).write(
+    Log::new(logs.into(), settings::MOST_LOGS).write(
         Level::Error,
         &[Tag::Service],
         None,
@@ -295,9 +296,9 @@ impl Service {
             bare: Mutex::default(),
             dfu_util,
             trackballs: Trackballs::new(data.join("trackball"), faster),
-            scans: Scans::new(data.join("scans")),
+            scans: Scans::new(&data, settings.metrics_space()),
             data: data.clone(),
-            log: Log::new(logs.clone(), settings.logs()),
+            log: Log::new(logs.clone(), settings.log_space()),
             settings,
             logs,
             only,

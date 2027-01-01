@@ -17,6 +17,9 @@ import { TrackballPage } from './Trackball.tsx';
 import { Welcome } from './Welcome.tsx';
 import { useTheme } from './useTheme.ts';
 
+/** The pages with nothing to save to the keyboard. */
+const SPARE: TabName[] = ['settings', 'insights', 'logs'];
+
 export function App() {
   const { shell } = useHere();
   const state = useStore();
@@ -37,7 +40,7 @@ export function App() {
   return (
     <div className="window">
       <Top />
-      {!hasOwnBar && <Changes />}
+      {!hasOwnBar && <Changes isSpare={SPARE.includes(state.tab)} />}
       {isNew && state.tab === 'keyboard' ? <Welcome onDone={() => setIsNew(false)} /> : <Shown tab={state.tab} state={state} />}
     </div>
   );

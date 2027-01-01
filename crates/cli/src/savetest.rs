@@ -2,7 +2,7 @@
 //! has to leave it at 1,000 scans/s or more in every second, and only a second or two may have 800.
 //!
 //! The seconds are the keyboard's own, which it tells one by one. Each test adds a line to `savetest.jsonl`, next to the
-//! service's logs, and `telemetry.csv` in there has each second of it.
+//! service's logs, and `telemetry.csv`, with the metrics, has each second of it.
 
 use std::fs::OpenOptions;
 use std::io::Write;

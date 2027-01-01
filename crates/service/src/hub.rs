@@ -40,7 +40,7 @@ pub enum Heard {
 
 pub fn run(parts: &Arc<Parts>, heard: Receiver<Heard>) {
     // before anything new comes after it. The first time that's a few days of a keyboard
-    parts.note_scans(parts.scans.catch_up(&parts.log.telemetry_files()));
+    parts.note_scans(parts.scans.bring_over(&parts.logs).and_then(|()| parts.scans.catch_up()));
     let look = LOOK / parts.faster;
     let mut next_look = Instant::now() + look;
     loop {
@@ -99,7 +99,7 @@ impl Parts {
     }
 
     /// Says once why a keyboard's minutes couldn't be kept.
-    fn note_scans(&self, result: io::Result<()>) {
+    pub fn note_scans(&self, result: io::Result<()>) {
         let trouble = result.err().map(|why| format!("couldn't keep how the keyboard's scans were: {why}"));
         let before = mem::replace(&mut lock(&self.now).scans_trouble, trouble.clone());
         if let Some(why) = trouble.as_ref().filter(|_| before != trouble) {
@@ -254,9 +254,8 @@ impl Parts {
         }
         match signal {
             Signal::Telemetry(second) => {
-                self.log.telemetry(board, &second);
                 let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-                self.note_scans(self.scans.hear(board, at, (&second).into()));
+                self.note_scans(self.scans.hear(board, at, &second));
                 let mut event = as_json::telemetry(&second);
                 event["board"] = json!(board);
                 self.tell("telemetry", event);

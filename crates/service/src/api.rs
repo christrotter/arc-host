@@ -240,8 +240,7 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
         "wear" => parts.trackballs.wear(board()?).map_err(error),
         "scans" => {
             let at = |name: &str| request[name].as_u64();
-            let logs = parts.log.telemetry_files();
-            parts.scans.json(board()?, at("from"), at("to"), &logs).map_err(error)
+            parts.scans.json(board()?, at("from"), at("to")).map_err(error)
         }
         "marks" => Ok(json!({"marks": parts.log.marks(board()?)})),
         "exportScans" => {
@@ -274,6 +273,8 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
             parts.trackballs.delete_recordings(board()?, &today).map_err(error)?;
             parts.trackball(board()?).map_err(error)
         }
+        // in bytes
+        "space" => Ok(json!({"logs": parts.log.size(), "metrics": parts.scans.size()})),
         "clearLogs" => {
             parts.log.clear().map_err(|why| error(format!("couldn't delete all of the logs: {why}")))?;
             parts.log.write(Level::Info, &[Tag::Service], None, "the logs before this were deleted", &[]);

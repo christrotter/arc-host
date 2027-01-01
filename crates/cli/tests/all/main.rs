@@ -181,14 +181,14 @@ fn what_it_shows() {
     assert!(setup["setup"]["layers"].as_array().unwrap().len() > 7);
     assert!(machine.arc(&["setup", board]).out.contains("\"name\": \"_QWERTY\""));
     assert_eq!(
-        machine.arc(&["settings", "meetingKeys", "off"]).out,
-        "debug          off\nfirmware       none\nfolder         none\nlogFiles       10\nlogMegabytes   5\nmeetingKeys    off\ntrackballDays  45\n"
+        machine.arc(&["settings", "metricsSpace", "100"]).out,
+        "debug          off\nfirmware       none\nfolder         none\nlogSpace       250\nmetricsSpace   100\ntrackballDays  45\n"
     );
     assert_eq!(machine.arc(&["settings", "folder", "/nobody/here"]).code, 0);
-    assert_eq!(machine.arc(&["settings", "logFiles", "20"]).code, 0);
+    assert_eq!(machine.arc(&["settings", "logSpace", "50"]).code, 0);
     assert_eq!(machine.arc(&["settings", "debug", "off"]).code, 0);
     assert_eq!(machine.arc(&["settings", "trackballDays", "none"]).code, 0);
-    let settings = json!({"firmware": null, "folder": "/nobody/here", "meetingKeys": false, "logFiles": 20, "logMegabytes": 5, "debug": "off", "trackballDays": null, "app": {}});
+    let settings = json!({"firmware": null, "folder": "/nobody/here", "logSpace": 50, "metricsSpace": 100, "debug": "off", "trackballDays": null, "app": {}});
     assert_eq!(machine.json(&["settings"]), settings);
     assert_eq!(machine.json(&["allow", "site"]), json!("no"));
     assert!(machine.arc(&["allow", "site"]).out.starts_with("it isn't allowed"));

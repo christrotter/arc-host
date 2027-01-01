@@ -12,7 +12,7 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 | 4. Devices, with firmware | closed 2026-12-31 |
 | 5. Trackball | closed 2026-12-31 |
 | 6 and 7. Metrics: Insights and Logs | closed 2026-12-31 |
-| 8. Settings | closed 2026-12-31 |
+| 8. Settings | closed 2026-12-31, built the same night |
 
 ## 1. Global
 
@@ -645,7 +645,7 @@ Checked against QMK's docs. "Scan rate", "raw HID" and "split transaction" are Q
 
 ## 8. Settings
 
-The user's answers of 2026-12-31. Sketch 18 in `app/sketches` shows them. None of it is built yet.
+The user's answers of 2026-12-31. Sketch 18 in `app/sketches` shows them. **All of it is built** (2026-12-31). "Extra debug" is over the log.
 
 - **Three tabs: General, Appearance, Data** (H1). General has the service, updates and permissions. Data has the folders and how much is kept.
 - **"Start at login" is a checkbox that does only that** (H2). Starting and stopping is for the three buttons. They're always there, and those that can't be used are grey (H7).

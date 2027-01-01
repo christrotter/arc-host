@@ -25,11 +25,11 @@ The release has two files for Apple silicon:
 - **It looks** when it's opened, then once a day, and when the user clicks "Check for updates". The daily look can be turned off. It asks GitHub for the list of releases and sends nothing about the user or the computer.
 - **It takes** the newest one that isn't a draft or a pre-release, is newer than itself and has a file for this processor.
 - **It says so** in the window's top bar, in the icon's menu and on the Settings page. Nothing is installed without a click.
-- **It installs** as with "Update from a file…" (`app.md`, "On another Mac"): only an app that's signed by the same certificate, whole, and of the version that the release says.
+- **It installs** as with "Install from file…" (`app.md`, "On another Mac"): only an app that's signed by the same certificate, whole, and of the version that the release says.
 
 The code is `app/src/update.rs`. `ARC_HOST_RELEASES` gives it another address for the list, to try it out.
 
-**A bad release:** make it a draft on GitHub, so nobody else gets it, and publish a newer one. Going back on one Mac is "Update from a file…" with the older `.zip`.
+**A bad release:** make it a draft on GitHub, so nobody else gets it, and publish a newer one. Going back on one Mac is "Install from file…" with the older `.zip`.
 
 ## Without a paid Apple account
 

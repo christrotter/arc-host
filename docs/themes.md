@@ -16,7 +16,7 @@ Neither a theme nor a palette needs code or a build.
 | `theme.css` | style rules, for what no name covers: pictures, gradients, glows |
 | fonts, pictures | `ttf`, `otf`, `woff2`, `png`, `jpg`, `gif`, `webp`, `svg`, up to 8 MB each. Next to the other files, not in folders of their own |
 
-Your own themes are in `~/Library/Application Support/arc-host/themes` ("Show the folder" on the Settings page), and your own palettes in `palettes` next to it. The app's are in `themes/` and `palettes/`, and are the examples: `system` is plain, `8-bit` has a font and square corners, and `art-deco-locomotives` has everything: fonts, a `theme.css` and four palettes.
+Your own themes are in `~/Library/Application Support/arc-host/themes`, and your own palettes in `palettes` next to it. The app's are in `themes/` and `palettes/`, and are the examples: `system` is plain, `8-bit` has a font and square corners, and `art-deco-locomotives` has everything: fonts, a `theme.css` and four palettes.
 
 ## The boards stay as they are
 
@@ -57,7 +57,7 @@ Where one goes:
 |---|---|
 | in a theme's `theme.json` | `"palettes": { "brunswick-green": { "name": … } }`. The first is the one that the theme starts with |
 | `palettes/` in this repo | for any theme. A file for each, and it comes with the app |
-| `palettes` next to your own themes | your own, a file for each. "Customize…" on the Settings page makes one, from any that's there or from colours that you paste. Give away the file, or copy one in there |
+| `palettes` next to your own themes | your own, a file for each. "Copy and edit…" on the Settings page makes one, from any that's there or from colours that you paste. Give away the file, or copy one in there |
 
 ## Making one
 
@@ -68,7 +68,7 @@ Where one goes:
 5. **Compare with what was asked for,** change it, and look again until it's right and the tool says `ok`.
 6. **Only then `theme.css`,** for what's still missing.
 
-`tools/theme.mjs check` only reads the files, which takes no time. On a screen that isn't Retina letters look different: `ARC_PAGE_SCALE=1 tools/theme.mjs look …`. `look` needs Rust, Node and Xcode's command line tools, and `check` only Node. Without them the app itself is enough: mistakes in your own themes are on the Settings page, under "Your own themes".
+`tools/theme.mjs check` only reads the files, which takes no time. On a screen that isn't Retina letters look different: `ARC_PAGE_SCALE=1 tools/theme.mjs look …`. `look` needs Rust, Node and Xcode's command line tools, and `check` only Node. Without them the app itself is enough: mistakes in your own themes are on the Settings page, under "Appearance" and "Theme".
 
 While there's a mistake that a theme can't be worn with, the app goes on with how it was before.
 

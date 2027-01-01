@@ -132,6 +132,7 @@ for (const mode of ['light', 'dark']) {
       await click(() => byText('Open'));
       await seen('measure');
     }
+    if (page === 'Settings') await click('Appearance');
     if (page === 'Settings') problems = all('[data-theme-problem]').map((one) => one.textContent).filter((words) => words.startsWith(THEME + ':'));
   }
   const on = all('[aria-label="Theme"] [aria-checked="true"]').length;

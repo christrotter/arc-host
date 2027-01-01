@@ -97,18 +97,24 @@ Both come from the firmware, and the old host has them too. The second is only t
 | `firmware/` | the firmware files that the user has opened |
 | `flashes/` | what a half was set to, from before its firmware is written until it's back and set the same, and which new half was begun |
 | `trackball/<board>/` | how the keyboard's trackballs moved, by day, what came of each day, and the cleanings (`trackball-care.md`) |
-| `scans/<board>/2026-12.csv` | how the keyboard was in each minute, a file for each month: the least, middle and most scans in a second, how many seconds were under 1,000, the longest scan, and what its storage did. About 90 KB for a whole day, and nothing deletes it, "Clear logs…" neither |
+| `telemetry/telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns. A file is full at 5 MB and gets a number |
+| `scans/<board>/2026-12.csv` | how the keyboard was in each minute, a file for each month: the least, middle and most scans in a second, how many seconds were under 1,000, the longest scan, and what its storage and the link to the other half did. A line from before 2027 has 11 columns, and then 17. When the service starts, it reads from the seconds what's missing here |
+| `not-at-login` | the login that the service may run in, while "Start at login" is off |
 | `wled-awake.json` | what the strip showed before it went to sleep, while it sleeps |
 | `service.sock`, `service.lock` | the API, and that there's only one service |
 
 | In `~/Library/Logs/arc-host` | |
 |---|---|
 | `service.jsonl` | what happened, one JSON object on each line. Never a site's name |
-| `telemetry.csv` | each second of a keyboard as it counted it, with the old host's columns. When the service starts, it reads from it what `scans/` doesn't have yet |
 | `savetest.jsonl` | each `arc savetest` |
 | `build.jsonl` | all that each build said, as lines like those of `service.jsonl` |
 
-Times are UTC. A log that reaches 5 MB gets a number, and of 10 files the oldest one goes. Both numbers are settings (`logFiles` 2 to 100, `logMegabytes` 1 to 8, as the app reads no more than 8 MB of a file), for each log but `savetest.jsonl`, which stays small.
+Times are UTC. A file that reaches 5 MB gets a number, as the app reads no more than 8 MB of one. Two settings say how much there may be, in MB, 20 to 10,000 and 250 unless it's set:
+
+- **`logSpace`** is for all logs together. When they're full, the file goes that was written to the longest ago.
+- **`metricsSpace`** is for `telemetry/` and `scans/`. The oldest seconds go first, and their minutes stay. Only without older seconds do the oldest months go. A day is about 9 MB of seconds and 150 KB of minutes, so 250 MB has about three weeks of seconds and a year of minutes. "Delete logs…" leaves all of it.
+
+The trackballs' recordings have their own limit (`docs/trackball-care.md`).
 
 A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it's about one, a `text`, and fields of its own:
 
@@ -146,7 +152,8 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `pick` | `board`, or null | the boards |
 | `backups` | `board` | their `time` and `files`, and how many `changes` each would make. That's null for one that can't be read |
 | `restore` | `board`, and `time` or `folder` | as `save` |
-| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `meetingKeys`, `logFiles`, `logMegabytes`, `debug` (`off`, `service`, `keyboard` or `all`), `trackballDays` (7 to 365 until a ball is due for cleaning, or null for no reminder), and `app` for whatever the app keeps there |
+| `settings` | `change`, if there's one | the settings: `folder`, `firmware` (the firmware's folder), `logSpace`, `metricsSpace`, `debug` (`off`, `service`, `keyboard` or `all`), `trackballDays` (7 to 365 until a ball is due for cleaning, or null for no reminder), and `app` for whatever the app keeps there |
+| `space` | | how much there is of `logs` and of `metrics`, in bytes |
 | `trackball` | `board` | whether it `records` (`on`, `off`, `cannot`, or null while it isn't there) and that in `words`, how each of its `balls` is since its cleaning, its `days` and `marks`, and how big the `recordings` are |
 | `mark` | `board`, `what` (`cleaned` or `needed`), `balls` (`right`, `left`), and maybe a `date`, today without one | the same as `trackball` |
 | `unmark` | `board`, `mark` as it's among the `marks` | the same |

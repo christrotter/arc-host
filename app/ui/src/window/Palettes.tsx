@@ -4,10 +4,11 @@
 import { useEffect, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
-import { Button, Text } from '../controls.tsx';
+import { Button, Text, names } from '../controls.tsx';
 import { type Palette, type Theme, paletteOf, textOf } from '../theme/format.ts';
 import { PARTS, coloursIn, isColour, plain, withColour } from '../theme/palette.ts';
 import { type Themes, themesWith } from '../theme/wear.ts';
+import { Block } from './Page.tsx';
 import { useKeyboardColours } from './useTheme.ts';
 
 const YOURS = 'yours:';
@@ -20,59 +21,59 @@ interface Props {
   palette: Palette;
 }
 
+/** Those with a star until the user gives others one. */
+const STARS = ['app:keyboard'];
+
 export function Palettes({ all, theme, palette }: Props) {
   const { store } = useHere();
   const { status, draft } = useStore();
   const keyboard = useKeyboardColours();
+  const [isAll, setAll] = useState(false);
+  const settings = status?.settings.app;
+  const stars = settings?.paletteStars ?? STARS;
   const pick = (key: string) => {
     store.setDraft(null);
-    store.set({ theme: theme.id, palettes: { ...status?.settings.app.palettes, [theme.id]: key } });
+    store.set({ theme: theme.id, palettes: { ...settings?.palettes, [theme.id]: key } });
   };
   const own = theme.palettes.flatMap((key) => all.palettes.find((one) => one.key === key) ?? []);
   const nameOf = ({ key, name }: Palette) => {
     const from = own.some((one) => one.key === key) ? null : all.themes.find(({ palettes }) => palettes.includes(key));
     return from ? `${name} (${from.name})` : name;
   };
-  const others = all.palettes.filter((one) => !own.includes(one));
-  const groups = [
-    { title: 'With this theme', palettes: own },
-    { title: 'Yours', palettes: others.filter(isYours) },
-    { title: 'For any theme', palettes: others.filter(({ key }) => key.startsWith('app:')) },
-    { title: 'From other themes', palettes: others.filter(({ key }) => key.startsWith('theme:')) },
-  ];
+  // the theme's own first
+  const every = [...own, ...all.palettes.filter((one) => !own.includes(one))];
+  const shown = every.filter((one) => isAll || own.includes(one) || stars.includes(one.key) || one === palette);
+  const star = (key: string) => store.set({ paletteStars: stars.includes(key) ? stars.filter((one) => one !== key) : [...stars, key] });
   return (
-    <>
-      <li className="top-down">
-        <span className="what">Palette</span>
-        <div className="palettes" role="radiogroup" aria-label="Palette">
-          {groups.filter(({ palettes }) => palettes.length > 0).map(({ title, palettes }) => (
-            <div key={title}>
-              <p className="note">{title}</p>
-              <div className="chips">
-                {palettes.map((one) => {
-                  const colours = plain(one.colours, keyboard);
-                  return (
-                    <Button key={one.key} role="radio" aria-checked={one === palette} isOn={one === palette} onClick={() => pick(one.key)}>
-                      <span className="colours">{PARTS.map(({ part }) => colours[part] && <i key={part} style={{ background: colours[part] }} />)}</span>
-                      {nameOf(one)}
-                    </Button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </li>
-      {draft
-        ? <Making draft={draft} palette={palette} keyboard={keyboard} all={all} onPick={pick} />
-        : (
-          <li>
-            <span className="what" />
-            <Button isSmall onClick={() => store.setDraft({ ...palette, name: isYours(palette) ? palette.name : `My ${palette.name}` })}>Customize…</Button>
-            <span className="note">Makes one of your own from it</span>
-          </li>
-        )}
-    </>
+    <Block title="Palette" words={nameOf(palette)}>
+      {draft ? <ul className="rows"><Making draft={draft} palette={palette} keyboard={keyboard} all={all} onPick={pick} /></ul> : (
+        <>
+          <ul className="palettes" role="radiogroup" aria-label="Palette">
+            {shown.map((one) => {
+              const colours = plain(one.colours, keyboard);
+              const isStarred = stars.includes(one.key);
+              return (
+                <li key={one.key} className="starred">
+                  <button type="button" role="radio" aria-checked={one === palette} className={names({ choice: true, on: one === palette })} onClick={() => pick(one.key)}>
+                    <span className="colours">{PARTS.map(({ part }) => colours[part] && <i key={part} style={{ background: colours[part] }} />)}</span>
+                    {nameOf(one)}
+                  </button>
+                  {!own.includes(one) && (
+                    <button type="button" className="star" aria-pressed={isStarred} aria-label={`Star ${nameOf(one)}`} title={isStarred ? 'Remove star' : 'Star'} onClick={() => star(one.key)}>
+                      {isStarred ? '★' : '☆'}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="inline">
+            <Button isSmall look="plain" onClick={() => setAll(!isAll)}>{isAll ? 'Show starred' : 'Show all…'}</Button>
+            <Button isSmall onClick={() => store.setDraft({ ...palette, name: isYours(palette) ? palette.name : `My ${palette.name}` })}>{isYours(palette) ? 'Edit…' : 'Copy and edit…'}</Button>
+          </div>
+        </>
+      )}
+    </Block>
   );
 }
 
@@ -139,7 +140,10 @@ function Making({ draft, palette, keyboard, all, onPick }: MakingProps) {
   const save = (id: string, its: Palette) => void andLook(() => shell.savePalette(id, textOf(its)), YOURS + id);
   const saveNew = () => {
     const its = { ...draft, name: nameFor(name, all.palettes) };
-    save(idFor(its.name, all.palettes), its);
+    const id = idFor(its.name, all.palettes);
+    save(id, its);
+    // or it would leave the list with the next one that's picked
+    store.set({ paletteStars: [...(store.settings().paletteStars ?? STARS), YOURS + id] });
   };
   const id = draft.key.slice(YOURS.length);
   return (
@@ -164,26 +168,26 @@ function Making({ draft, palette, keyboard, all, onPick }: MakingProps) {
                 </>
               )
               : <Button isSmall onClick={() => set(part === 'paper' ? '#f6f1e7' : colours.main)}>Add</Button>}
-            {colour && !isNeeded && <Button isSmall onClick={() => set(null)}>Leave out</Button>}
+            {colour && !isNeeded && <Button isSmall onClick={() => set(null)}>Remove</Button>}
             <span className="note">{words}</span>
           </li>
         );
       })}
       <li className="palette-words">
-        <span className="what">Bring colours in</span>
+        <span className="what">Paste colours</span>
         <Text
-          aria-label="Bring colours in" placeholder="Paste a palette, or a link with its colours" value={pasted}
+          aria-label="Paste colours" placeholder="Paste a palette, or a link with its colours" value={pasted}
           onType={(text) => {
             setPasted(text);
             const its = broughtIn(text, draft);
             if (its) store.setDraft({ ...its, key: draft.key });
           }}
         />
-        {pasted.trim() && !broughtIn(pasted, draft) && <p className="note">It needs at least three colours, such as #1f3d36</p>}
+        {pasted.trim() && !broughtIn(pasted, draft) && <p className="note">Requires 3 colours, e.g. #1f3d36</p>}
       </li>
       <li className="palette-words">
-        <span className="what">Its name</span>
-        <Text aria-label="Its name" value={draft.name} onType={(typed) => store.setDraft({ ...draft, name: typed })} />
+        <span className="what">Name</span>
+        <Text aria-label="Name" value={draft.name} onType={(typed) => store.setDraft({ ...draft, name: typed })} />
       </li>
       <li>
         <span className="what" />

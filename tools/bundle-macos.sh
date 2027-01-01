@@ -76,7 +76,7 @@ if [ "${1:-}" = install ]; then
   rm -rf "$new" "$old"
   cp -R "$app/Contents" "$new"
   if [ -e "$installed/Contents" ]; then
-    # the way back, which "Update from a file…" takes
+    # the way back, which "Install from file…" takes
     ditto -c -k --keepParent "$installed" target/bundle/replaced.zip
     mv "$installed/Contents" "$old"
   fi

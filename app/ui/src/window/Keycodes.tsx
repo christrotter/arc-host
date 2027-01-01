@@ -137,7 +137,7 @@ function Shown({ editor }: { editor: Editor }) {
         {!isGone && <Reset editor={editor} />}
       </header>
       <div className="scrolled">
-        <div className="narrow">
+        <div className="things">
           {isGone && (
             <p className="line-up">
               It came with the keyboard, and was taken out.

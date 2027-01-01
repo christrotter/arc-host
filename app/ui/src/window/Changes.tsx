@@ -16,10 +16,12 @@ interface Props {
   /** what a page has at the left and the right of it */
   left?: ReactNode;
   right?: ReactNode;
+  /** nothing on the page is saved to the keyboard, so it's only there while something else isn't saved */
+  isSpare?: boolean;
 }
 
 /** What isn't on the keyboard yet, and what to do with it. It's at the top of every page, where the eye is. */
-export function Changes({ left, right }: Props) {
+export function Changes({ left, right, isSpare }: Props) {
   const { store } = useHere();
   const state = useStore();
   const { page, canUndo, canRedo, isSaving, progress, notice, trouble } = state;
@@ -30,6 +32,13 @@ export function Changes({ left, right }: Props) {
   const why = !isThere ? 'No keyboard plugged in.' : undefined;
   const restarts = !!page?.restarts;
   const said = notice?.text ?? (page && trouble);
+  const message = (isSaving || said) && (
+    <p className={names({ notice: true, bad: notice?.isBad || !!trouble })} role="status">
+      {isSaving ? <progress value={progress} aria-label="Saving" /> : said}
+      {!isSaving && notice && <Button look="plain" isSmall onClick={store.dismiss}>Dismiss</Button>}
+    </p>
+  );
+  if (isSpare && edits.length === 0) return message ? <header className="changes">{message}</header> : null;
   return (
     <header className="changes">
       <div className="about">{left}</div>
@@ -59,12 +68,7 @@ export function Changes({ left, right }: Props) {
         </Button>
       </div>
       <div className="shows">{right}</div>
-      {(isSaving || said) && (
-        <p className={names({ notice: true, bad: notice?.isBad || !!trouble })} role="status">
-          {isSaving ? <progress value={progress} aria-label="Saving" /> : said}
-          {!isSaving && notice && <Button look="plain" isSmall onClick={store.dismiss}>Dismiss</Button>}
-        </p>
-      )}
+      {message}
     </header>
   );
 }

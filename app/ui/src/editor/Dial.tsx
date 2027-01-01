@@ -7,8 +7,8 @@ import type { Field, Row } from '../types.ts';
 
 type Speed = Row & { input: { type: 'number'; least: number; most: number; step: number; unit: string } };
 
-/** The one number that has a unit of speed. */
-export const isSpeed = (row: Row): row is Speed => row.input.type === 'number' && row.path.at(-1) === 'cpi';
+/** A ball's speed. Where it has two, the first is for what it does now, and the other is a row among the rest. */
+export const isSpeed = (row: Row): row is Speed => row.input.type === 'number' && ['cpi', 'scrollCpi'].includes(row.path.at(-1)!);
 
 /** From its slow end at the bottom to its fast one at the top, in degrees. */
 const [SLOW, FAST] = [6, 81];

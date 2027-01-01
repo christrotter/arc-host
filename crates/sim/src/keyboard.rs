@@ -201,6 +201,8 @@ const MOTOR_VALUES: [u8; 3] = [6, 3, 0];
 const VOLUME: [u8; 3] = [6, 7, 0];
 /// from this one on the leds after the volume can be one colour
 const VOLUME_REST: [u8; 3] = [6, 8, 0];
+/// from this one on a ball has a speed of its own for scrolling
+const SCROLL_SPEED: [u8; 3] = [6, 15, 0];
 /// from this one on it can send how its trackballs move
 const MOTION: [u8; 3] = [6, 6, 0];
 /// from this one on it has a second demo, and starting one wakes it
@@ -431,6 +433,8 @@ impl Keyboard {
         let has_volume_rest = self.firmware.version >= VOLUME_REST;
         self.firmware.board.shows_volume = shows_volume;
         self.firmware.board.has_volume_rest = has_volume_rest;
+        let has_scroll_speed = self.firmware.version >= SCROLL_SPEED;
+        self.firmware.board.has_scroll_speed = has_scroll_speed;
         let (_, setup, names) = factory_setup(&self.firmware);
         let board = &self.firmware.board;
         let look = Lookup::new(&setup, &names, board, Os::MacOs);
@@ -440,9 +444,9 @@ impl Keyboard {
             setup.layer(name).map(|layer| layer_cells(Product::Keyboard, &look, layer).made).unwrap_or_default()
         };
         let template = || board.layers.iter().map(|known| own(&known.name)).collect();
-        let whole = self
-            .has_layer_files()
-            .then(|| WholeLayers::new(Product::Keyboard, [shows_volume, has_volume_rest], template()));
+        let whole = self.has_layer_files().then(|| {
+            WholeLayers::new(Product::Keyboard, [shows_volume, has_volume_rest, has_scroll_speed], template())
+        });
         self.on = Some(Running {
             since: now,
             unmet: self.meets_after,
@@ -757,6 +761,7 @@ impl Keyboard {
                 let mut features = FEATURES;
                 if running.whole.is_some() {
                     let layers = match self.firmware.version {
+                        version if version >= SCROLL_SPEED => 18,
                         version if version >= VOLUME_REST => 17,
                         version if version >= VOLUME => 16,
                         _ => 14,

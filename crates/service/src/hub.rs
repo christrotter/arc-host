@@ -340,6 +340,7 @@ impl Parts {
                 };
                 (if has_failed { Level::Warning } else { Level::Info }, tags)
             }
+            Printed::Stuck => (Level::Error, &[Tag::Boards]),
             Printed::InputTest(InputTest::Fault) | Printed::Refused => (Level::Warning, &[Tag::Boards]),
             Printed::InputTest(InputTest::Step) => (Level::Info, &[Tag::Boards]),
             // that's one or more each time that a layer goes on or off, and one each second

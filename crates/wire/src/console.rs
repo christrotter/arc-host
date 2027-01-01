@@ -19,6 +19,8 @@ pub enum Printed {
     },
     /// the test of every key, encoder and ball, as in its `input_test.c`
     InputTest(InputTest),
+    /// its main loop stopped, or had before its last reset, and where: `stuck.c`, from firmware 6.13
+    Stuck,
     /// it didn't know what to do with a packet
     Refused,
     /// which layers are on now
@@ -106,6 +108,7 @@ impl Printed {
                     InputTest::Step
                 })
             }
+            Some(("stuck", _)) => Printed::Stuck,
             // the packet's first bytes are on a line after it
             Some(("Raw-hid", rest)) if rest.starts_with("received unexpected") || rest.starts_with("0x") => {
                 Printed::Refused
@@ -189,6 +192,10 @@ mod tests {
             (
                 "inputtest: left R7C3 went down, which isn't a key: it's a paddle of the other half's, so is this half's left/right switch on the wrong side?",
                 input(InputTest::Fault),
+            ),
+            (
+                "stuck: left half, 812345 ms after its start, the main loop stopped, running, v6.13.0, at 0x08012345",
+                Some(Printed::Stuck),
             ),
             ("Raw-hid: received unexpected type: 44", Some(Printed::Refused)),
             ("Raw-hid: 0xba 0xce 0x44 0x00 0x00", Some(Printed::Refused)),

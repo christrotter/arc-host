@@ -207,7 +207,7 @@ It covers K11, K12, K15, K17 to K20, K24 and K26. What's settled for it:
 - **The ring encoder** is shown with its gear, the gear below and the grip on top, tilted 75° back. **A top encoder** is shown with its wheel, axle, bearing, board and encoder, tilted 30° forward.
 - **Animations play on the model as they're set,** and fade from one to the next.
 - **The caps look like the real ones,** with their own legends (many only have a bar), on the face of the thumb caps too.
-- **A trackball has a speed for scrolling and one for pointing.** The firmware has one speed for each ball on a layer, and one for drag-scroll on all layers, so this needs an addition there.
+- **A trackball has a speed for scrolling and one for pointing.** Built 2027-01-01, for keyboard firmware 6.15 on. With an older one there's one "Speed", as before.
 - **A tool to try out what colours to print the keyboard in:** click a part of the model and change its colour.
 - The model file stays out of the repo until the app needs it, for its size only. It's in since 2026-12-31 (the user), as `devices/arcboard_mk22.glb`. The CAD file isn't.
 - The pedals come later in the same way, from photos and a STEP file of the user's.
@@ -245,7 +245,7 @@ The page, its editors, the marks, the words, and the tabs and Save buttons on ev
 
 **Decided, but not in it yet:**
 
-- Separate speeds for scrolling and pointing, which needs firmware.
+- Separate speeds for scrolling and pointing, from firmware 6.15 (built 2027-01-01).
 - The pedals in 3D, which needs their photos and STEP file.
 
 **What was settled while building the last of it** (Claude's, 2026-12-31):
@@ -265,7 +265,7 @@ Claude's, from reading the app's code (2026-12-31), and followed.
 - **The core keeps deciding what can be set.** The sketches have their settings written out, so their editors are a guide and not code to copy. The 3D scene can be moved over.
 - **To find out first:** how fast the 3D is in the app's own web view (it was only tried in Chrome), arrow keys and spoken names for parts, which the flat picture has, and the app's content rules, which block loading a model file.
 - **Needs the user:** the model file has to be in the app, and the repo is treated as public.
-- **Left out until the firmware can:** separate speeds for scrolling and pointing.
+- **Separate speeds for scrolling and pointing** came later, with firmware 6.15.
 
 ### Lists, and adding a layer
 
@@ -407,14 +407,14 @@ The round's wording table was for the tab. Its drafts for the types and their se
 
 ## 4. Devices
 
-The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. **It's built** (2026-12-31), except what needs firmware (more haptic settings, the cable's side on the keyboard's own screen) and editing a template on the Keyboard page. Installs have been tried on the pretend keyboard only.
+The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. **It's built** (2026-12-31), except what needs firmware (more haptic settings) and editing a template on the Keyboard page. Installs have been tried on the pretend keyboard only.
 
 - **Far fewer words, with QMK's own terms as the start** (D2, D8). It's the main remark on this page: descriptions go wherever the control says enough.
 - **Three tabs: Firmware, Config, Other** (D1). Firmware is the first, as that's what the page is mostly for. Backups are under it. Config was "Settings", and Other was "About", with the demos in it.
 - **Haptic is a tab of its own in Config** (D5). It's tuned over a week or so, then rarely touched. The haptic chip has more settings than the firmware offers, and the user wants those too. That needs firmware. The starred haptics are side by side, one for each kind of part (D7).
 - **What belongs to the hardware has its own heading,** and Reset leaves it alone without a note (D8).
 - **Recording trackball motion is switched on the Trackball page** (D4).
-- **USB belongs on the right half,** for the best trackball performance, and that has to be easier to see (D3). Both the app and the keyboard's own screen say so when it's on the left. The screen needs firmware.
+- **USB belongs on the right half,** for the best trackball performance, and that has to be easier to see (D3). Both the app and the keyboard's own screen say so when it's on the left. The screen does from firmware 6.14.
 - **The folder for backups is one setting for all devices** (D9). Backups happen by themselves.
 - **Template shows only updates** (D10).
 - **Demos are buttons without descriptions** (D11): "All animations" and "Rainbow wave". One stays pressed while it runs. A click on it or any key on the keyboard ends it.

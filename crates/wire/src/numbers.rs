@@ -8,7 +8,7 @@ use model::{
     PartId, PartKind, PartValue, Place, Problem, TRANSPARENT, TrackballNumbers, Turn, screen_label, target_bits,
 };
 
-use crate::gaps::{Gap, Of, gap};
+use crate::gaps::{FROM_SCROLL_SPEED, Gap, NO_SCROLL_SPEED, Of, gap};
 
 /// Something a layer can set: a field of its own, or of a part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -129,7 +129,13 @@ impl Number {
             LayerValue::Animation(own) => {
                 Number::LayerAnimation(Some((look.animation(&own.preset, &own.tuning)?, target_bits(&own.targets)?)))
             }
-            LayerValue::Trackball(trackball) => Number::Trackball(trackball.numbers()?),
+            LayerValue::Trackball(trackball) => {
+                let has_scroll = [&trackball.right, &trackball.left].iter().any(|ball| ball.scroll_cpi.is_some());
+                if has_scroll && !look.board.has_scroll_speed {
+                    return Err(format!("{NO_SCROLL_SPEED} isn't possible: {FROM_SCROLL_SPEED}"));
+                }
+                Number::Trackball(trackball.numbers()?)
+            }
             LayerValue::Haptic(haptic) => Number::LayerHaptic(haptic.numbers()?),
         })
     }

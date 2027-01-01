@@ -86,6 +86,8 @@ fn layer_values(field: LayerField) -> Vec<LayerValue> {
     let ball = Ball {
         mode: Some(BallMode::Scroll),
         cpi: Some(800),
+        // only some firmware has it: `a_speed_for_scrolling`
+        scroll_cpi: None,
         divisor: Some(3),
         invert_x: Some(true),
         invert_y: Some(false),
@@ -229,3 +231,30 @@ fn every_field_on_a_layer_that_a_key_turns_on() {
 fn every_field_on_an_app_layer() {
     every_field_on("Atlas");
 }
+
+#[test]
+fn a_speed_for_scrolling_on_every_layer() {
+    let (names, factory) = (names(), setup());
+    let field = Field::Own(LayerField::Trackball);
+    for (board, name) in boards().into_iter().flat_map(|board| NAMES.map(|name| (board.clone(), name))) {
+        let mut edited = setup();
+        let left = Ball { cpi: Some(400), scroll_cpi: Some(300), ..Default::default() };
+        let own = Trackball { left, ..Default::default() };
+        edited.layer_mut(name).unwrap().settings.set(LayerValue::Trackball(own));
+        let look = |setup| Lookup::new(setup, &names, &board, Os::MacOs);
+        let layer = edited.layer(name).unwrap();
+        let wanted = Number::of(&look(&edited), layer, field);
+        if !board.has_scroll_speed {
+            let why = wanted.unwrap_err();
+            assert!(why.ends_with("the keyboard can do it from firmware 6.15 on"), "{why}");
+            continue;
+        }
+        let (before, mut files) = (Files::new(&look(&factory)), Files::new(&look(&factory)));
+        files.save(&look(&edited));
+        let ours = Source { file: &files.layers, look: &look(&edited) };
+        let (mut given, problems) = send(ours, Source { file: &before.layers, look: &look(&factory) }, layer);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(given.remove(&field), wanted.ok(), "{name}");
+    }
+}
+const NAMES: [&str; 4] = ["_QWERTY", "_MOUSE", "_NAV", "Atlas"];

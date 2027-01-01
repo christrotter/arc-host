@@ -43,11 +43,16 @@ pub enum Firmware {
     BeforeVolume,
     /// the keyboard's 6.7, which has the volume without this
     BeforeVolumeRest,
+    /// the keyboard's before 6.15
+    BeforeScrollSpeed,
     /// the pedals' before 2.0
     OlderPedals,
 }
 
 const PLAIN_COLOUR: &str = "from an app layer, the keyboard takes any value here as a colour";
+/// This one is stopped in `numbers.rs`, as it's about a part of a layer's setting.
+pub const NO_SCROLL_SPEED: &str = "a speed for scrolling apart from a trackball's other one";
+pub const FROM_SCROLL_SPEED: &str = "the keyboard can do it from firmware 6.15 on";
 pub const ITS_OWN_LAYERS: &str = "the keyboard's layers and their order are part of its firmware";
 
 /// The most of these the keyboard and the pedals take.
@@ -108,6 +113,13 @@ pub const GAPS: &[Gap] = &[
         what: "one colour on an encoder's leds that the volume doesn't reach",
         why: "the keyboard can do it from firmware 6.8 on",
         of: Of::Stopped(|look, _, value| matches!(value, PartValue::Animation(own) if look.has_volume_rest(own))),
+    },
+    Gap {
+        on: Layers::Every,
+        with: Firmware::BeforeScrollSpeed,
+        what: NO_SCROLL_SPEED,
+        why: FROM_SCROLL_SPEED,
+        of: Of::Other,
     },
     Gap {
         on: Layers::Others,
@@ -230,6 +242,7 @@ impl Gap {
             Firmware::Older => !board.has_layer_files,
             Firmware::BeforeVolume => !board.shows_volume,
             Firmware::BeforeVolumeRest => board.shows_volume && !board.has_volume_rest,
+            Firmware::BeforeScrollSpeed => !board.has_scroll_speed,
             Firmware::OlderPedals => board.has_older_pedals(),
         };
         is_its_firmware

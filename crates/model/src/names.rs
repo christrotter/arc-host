@@ -46,6 +46,8 @@ pub struct Board {
     pub shows_volume: bool,
     /// and the leds after the volume can be one colour: from firmware 6.8
     pub has_volume_rest: bool,
+    /// a ball has a speed for scrolling apart from its speed as a pointer: from firmware 6.15
+    pub has_scroll_speed: bool,
     pub pedals: Option<Pedals>,
 }
 

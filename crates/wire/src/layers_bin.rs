@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use model::{
     Animation, AppPlace, Board, Effect, FIRST_DPAD, HapticEffect, HapticWhen, Hs, Layer, LayerField, Lookup, MAIN_LEDS,
-    PartField, PartKind, Place, Problem, Setup, Target, Turn, When,
+    PartField, PartKind, Place, Problem, Setup, TRACKBALL_BEFORE_SCROLL, Target, Turn, When,
 };
 
 use crate::files::{LayersFile, cell_name};
@@ -259,9 +259,13 @@ pub(crate) fn table_cells(at: u8, animation: &Animation, colour: impl Fn(Hs) -> 
     (0..).zip(fields.into_iter().chain(rest)).map(|(sub, [a, b])| [TABLE, at, sub, a, b]).collect()
 }
 
+/// The cells for the balls' speeds while they scroll, which `layers.bin` never had.
+const SCROLL_SPEEDS: [At; 2] = [[TRACKBALL, 0, 6], [TRACKBALL, 1, 6]];
+
 /// Where a field goes on a board, a cell for each part of its number. None if it isn't that board's.
 pub(crate) fn places_on(on: Product, field: Field) -> Vec<At> {
     match (on, field) {
+        (Product::Keyboard, Field::Own(LayerField::Trackball)) => [places(field), SCROLL_SPEEDS.into()].concat(),
         (Product::Keyboard, _) | (_, Field::Own(LayerField::Label | LayerField::Colour | LayerField::Animation)) => {
             places(field)
         }
@@ -282,7 +286,9 @@ pub(crate) fn places(field: Field) -> Vec<At> {
         Field::Own(LayerField::Label) => return (0..4).map(|i| [LAYER_LABEL, i, 0]).collect(),
         Field::Own(LayerField::Colour) => return vec![[LAYER_COLOUR, 0, 0]],
         Field::Own(LayerField::Animation) => return vec![[LAYER_ANIMATION, 0, 0]],
-        Field::Own(LayerField::Trackball) => return (0..14).map(|i| [TRACKBALL, i / 6, i % 6]).collect(),
+        Field::Own(LayerField::Trackball) => {
+            return (0..TRACKBALL_BEFORE_SCROLL as u8).map(|i| [TRACKBALL, i / 6, i % 6]).collect();
+        }
         Field::Own(LayerField::Haptic) => return (0..5).map(|i| [LAYER_HAPTIC, i, 0]).collect(),
         Field::Of(part, field) => (part, field),
     };
@@ -376,7 +382,7 @@ pub fn is_known(on: Product, cell: Cell) -> bool {
             (TRACKBALL, ..) if value == UNSET => true,
             (TRACKBALL, 2, 1) => (100..=10_000).contains(&value),
             (TRACKBALL, 0 | 1, 0) => value <= 2,
-            (TRACKBALL, 0 | 1, 1) => (1..=120).contains(&value),
+            (TRACKBALL, 0 | 1, 1 | 6) => (1..=120).contains(&value),
             (TRACKBALL, 0 | 1, 2) => (1..=64).contains(&value),
             (TRACKBALL, ..) => value <= 1,
             _ => true,
@@ -399,7 +405,7 @@ pub(crate) fn number(field: Field, bytes: &[[u8; 2]], table: &[Option<Animation>
         Number::TurnHaptic(_) => Number::TurnHaptic(effect(&bytes[0])),
         Number::Label(_) => Number::Label(bytes.concat().try_into().ok()?),
         Number::Colour(_) => Number::Colour(Some(Hs(a, b))),
-        Number::Trackball(_) => Number::Trackball(std::array::from_fn(|i| unless_unset(&bytes[i]))),
+        Number::Trackball(_) => Number::Trackball(std::array::from_fn(|i| bytes.get(i).and_then(unless_unset))),
         Number::LayerHaptic(_) => Number::LayerHaptic(std::array::from_fn(|i| effect(&bytes[i]))),
         Number::AppsOnly => Number::AppsOnly,
     })

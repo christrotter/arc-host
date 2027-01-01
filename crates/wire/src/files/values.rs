@@ -250,6 +250,7 @@ fn ball(value: &Value) -> Result<Ball> {
     let ball = Ball {
         mode: fields.read("mode", |v| by_name(&BallMode::ALL, v))?,
         cpi: fields.read("cpi", number)?,
+        scroll_cpi: fields.read("scrollCpi", number)?,
         divisor: fields.read("divisor", number)?,
         invert_x: fields.read("invertX", boolean)?,
         invert_y: fields.read("invertY", boolean)?,
@@ -546,10 +547,11 @@ impl Writer<'_> {
             LayerValue::Trackball(Trackball { right, left, automouse }) => {
                 let some = |fields: Value| (fields != json!({})).then_some(fields);
                 let ball = |ball: &Ball| {
-                    let Ball { mode, cpi, divisor, invert_x, invert_y, swap_xy } = ball;
+                    let Ball { mode, cpi, scroll_cpi, divisor, invert_x, invert_y, swap_xy } = ball;
                     some(object([
                         ("mode", mode.map(|m| name_of(&BallMode::ALL, &m))),
                         ("cpi", cpi.map(Value::from)),
+                        ("scrollCpi", scroll_cpi.map(Value::from)),
                         ("divisor", divisor.map(Value::from)),
                         ("invertX", invert_x.map(Value::from)),
                         ("invertY", invert_y.map(Value::from)),

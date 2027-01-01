@@ -128,6 +128,7 @@ A line of `service.jsonl` has a `time`, a `level`, its `tags`, the `board` if it
   |---|---|---|
   | `selftest: …` with a failure / all ok | `error` / `info` | `boards`, `haptic` |
   | `chip: …`, from firmware 6.2: what the haptic driver, the trackball's sensor and the flash chip of each half say. One that ends in `FAULT` / any other | `warning` / `info` | `boards`, and `haptic`, `trackball` or `storage` |
+  | `stuck: …`, from firmware 6.13: a half's main loop stopped, or had before its last reset, and the address where. The firmware's `claude-tools/stuck-where.sh` turns that into a line of its code | `error` | `boards` |
   | `inputtest: …`: a possible short or a switch on the wrong side / started, ended, a half is done / one more key | `warning` / `info` / `debug` | `boards` |
   | `Raw-hid: received unexpected type …`, and the bytes after it | `warning` | `boards` |
   | `Layer changed to: …`, only with `debug` on `keyboard` or `all` | `debug` | `layers` |

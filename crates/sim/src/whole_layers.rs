@@ -36,6 +36,8 @@ const SET_BUSY: u8 = 6;
 const SLOTS: usize = 3;
 /// what a cell of an animation's effect begins with after its layer: the kind and, two on, the field
 const EFFECT: (u8, u8) = (10, 0);
+/// and a ball's setting
+const TRACKBALL: u8 = 13;
 
 struct Slot {
     number: u8,
@@ -58,6 +60,8 @@ pub struct WholeLayers {
     shows_volume: bool,
     /// from 6.8 the leds after it can be one colour
     has_volume_rest: bool,
+    /// from 6.15 a ball has a speed of its own for scrolling
+    has_scroll_speed: bool,
     template: Vec<Cells>,
     /// each with where it's from
     layers: Vec<(Cells, u8)>,
@@ -70,13 +74,14 @@ pub struct WholeLayers {
 }
 
 impl WholeLayers {
-    pub fn new(on: Product, volume: [bool; 2], template: Vec<Cells>) -> WholeLayers {
-        let [shows_volume, has_volume_rest] = volume;
+    pub fn new(on: Product, has: [bool; 3], template: Vec<Cells>) -> WholeLayers {
+        let [shows_volume, has_volume_rest, has_scroll_speed] = has;
         let layers = template.iter().map(|cells| (cells.clone(), TEMPLATE)).collect();
         WholeLayers {
             on,
             shows_volume,
             has_volume_rest,
+            has_scroll_speed,
             template,
             layers,
             status: NO_FILES,
@@ -95,6 +100,7 @@ impl WholeLayers {
             && (self.shows_volume
                 || cells.iter().all(|cell| (cell[1], cell[3]) != EFFECT || cell[5] != Effect::Volume as u8))
             && (self.has_volume_rest || cells.iter().all(|cell| (cell[1], cell[3]) != (EFFECT.0, 6)))
+            && (self.has_scroll_speed || cells.iter().all(|cell| (cell[1], cell[3]) != (TRACKBALL, 6)))
     }
 
     pub fn in_use(&self) -> Option<u32> {

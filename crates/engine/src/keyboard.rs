@@ -49,6 +49,8 @@ pub const LAYER_FILES: u8 = 14;
 pub const VOLUME: u8 = 16;
 /// And from which the leds after the volume can be one colour.
 const VOLUME_REST: u8 = 17;
+/// And from which a ball has a speed of its own for scrolling.
+const SCROLL_SPEED: u8 = 18;
 /// How often the keyboard is asked whether its storage is there yet.
 const WHILE_STARTING: Duration = Duration::from_millis(250);
 
@@ -332,8 +334,8 @@ impl<'a> Keeper<'a> {
         let wait = self.shared.timing.answer;
         let ident = self.shared.desk().seat(self.key).and_then(|seat| seat.ident.clone());
         let version = ident.map_or(0, |ident| ident.feature(Feature::Layers));
-        let [has_layer_files, shows_volume, has_volume_rest] =
-            [LAYER_FILES, VOLUME, VOLUME_REST].map(|from| version >= from);
+        let [has_layer_files, shows_volume, has_volume_rest, has_scroll_speed] =
+            [LAYER_FILES, VOLUME, VOLUME_REST, SCROLL_SPEED].map(|from| version >= from);
         let ask = if has_layer_files { layers::ask_keycode } else { push::ask_keycode };
         let keycodes = while_it("ask for its keycodes", own_keycodes(self.line, wait, ask))?;
         let info = self.info()?;
@@ -346,6 +348,7 @@ impl<'a> Keeper<'a> {
             has_layer_files,
             shows_volume,
             has_volume_rest,
+            has_scroll_speed,
             pedals: None,
         })
     }

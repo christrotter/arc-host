@@ -42,6 +42,7 @@ impl Case {
             has_layer_files: false,
             shows_volume: false,
             has_volume_rest: false,
+            has_scroll_speed: false,
             pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]), takes_layers: false }),
         };
         let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
@@ -607,6 +608,37 @@ fn an_editor_says_where_everything_goes() {
     assert_eq!(columns(json!({"part": "L_PANEL_LOGO"})), is(&[("", "middle")]));
     assert_eq!(columns(json!({"ball": "left"})), is(&[("", "middle"), ("Mouse layer", "middle")]));
     assert_eq!(columns(json!("layer")), is(&[("", "left"), ("Trackballs", "left"), ("", "right")]));
+}
+
+/// From firmware 6.15 a ball has two speeds, and the one for what it does now is first.
+#[test]
+fn a_ball_has_a_speed_for_each_thing_it_does() {
+    let mut case = Case::new();
+    let speeds = |case: &Case, layer: &str, ball: &str, changes: &[Change]| -> Vec<(String, Value, Value)> {
+        let all = fields(&case.page(layer, &json!({"ball": ball}), changes)["editor"]);
+        let rows = all.iter().flat_map(|field| field["rows"].as_array().unwrap());
+        let speeds =
+            rows.filter(|row| row["title"].as_str().is_some_and(|title| title.to_lowercase().contains("speed")));
+        speeds.map(|row| (row["title"].as_str().unwrap().into(), row["now"].clone(), row["path"].clone())).collect()
+    };
+    let titles = |speeds: &[(String, Value, Value)]| speeds.iter().map(|(title, ..)| title.clone()).collect::<Vec<_>>();
+    assert_eq!(titles(&speeds(&case, "Drift", "left", &[])), ["Speed"]);
+    case.board.has_scroll_speed = true;
+    for layer in ["_QWERTY", "_NAV", "Drift"] {
+        let at = json!({"layer": layer, "field": "trackball"});
+        let set = |changes, path: [&str; 2], now| {
+            case.edit(changes, json!({"do": "set", "at": at, "path": path, "now": now}))
+        };
+        let moves = set(set(vec![], ["right", "mode"], json!("pointer")), ["right", "cpi"], json!(700));
+        let shown = speeds(&case, layer, "right", &moves);
+        assert_eq!(titles(&shown), ["Pointer speed", "Scroll speed"], "{layer}");
+        // one speed is for both until the other is set
+        assert_eq!((&shown[0].1, &shown[1].1), (&json!(700), &json!(700)), "{layer}");
+        let scrolls = set(set(moves, ["right", "mode"], json!("scroll")), ["right", "scrollCpi"], json!(300));
+        let shown = speeds(&case, layer, "right", &scrolls);
+        assert_eq!(titles(&shown), ["Scroll speed", "Pointer speed"], "{layer}");
+        assert_eq!((&shown[0].1, &shown[1].1), (&json!(300), &json!(700)), "{layer}");
+    }
 }
 
 /// The dimmed value of a row that isn't set is what it would be, and stays that once it's set.

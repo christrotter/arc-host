@@ -63,6 +63,7 @@ pub fn board() -> Board {
         has_layer_files: false,
         shows_volume: false,
         has_volume_rest: false,
+        has_scroll_speed: false,
         pedals: Some(Pedals { layout_id: 0x5678, keycodes: [("PD_NEXT".into(), 0x7E40)].into(), takes_layers: false }),
     }
 }
@@ -75,13 +76,13 @@ pub fn new_board() -> Board {
 
 /// The keyboard and the pedals each with old firmware and with new.
 pub fn boards() -> [Board; 8] {
-    // the keyboard's before 6.0, 6.0, 6.7 and 6.8
+    // the keyboard's before 6.0, 6.0, 6.7 and 6.15, which has all of it
     let keyboards = [[false; 3], [true, false, false], [true, true, false], [true; 3]];
     let both = keyboards.map(|keyboard| [(keyboard, false), (keyboard, true)]);
     let [[a, b], [c, d], [e, f], [g, h]] = both;
     [a, b, c, d, e, f, g, h].map(|([has_layer_files, shows_volume, has_volume_rest], takes_layers)| {
         let pedals = board().pedals.map(|pedals| Pedals { takes_layers, ..pedals });
-        Board { has_layer_files, shows_volume, has_volume_rest, pedals, ..board() }
+        Board { has_layer_files, shows_volume, has_volume_rest, has_scroll_speed: has_volume_rest, pedals, ..board() }
     })
 }
 

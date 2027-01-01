@@ -358,9 +358,11 @@ fn led_value(field: PartField, led: Led) -> PartValue {
 fn ball_shapes(is_left: bool) -> Vec<Shape> {
     let side = if is_left { "left" } else { "right" };
     let moves = Input::Choice { options: options(&BallMode::ALL, &["Pointer", "Scroll", "Off"]) };
+    let speed = || Input::Number { least: 100, most: 12_000, step: 100, unit: "CPI" };
     vec![
         shape(&[side, "mode"], "Controls", moves, DEFAULT),
-        shape(&[side, "cpi"], "Speed", Input::Number { least: 100, most: 12_000, step: 100, unit: "CPI" }, DEFAULT),
+        shape(&[side, "cpi"], "Pointer speed", speed(), DEFAULT),
+        shape(&[side, "scrollCpi"], "Scroll speed", speed(), DEFAULT),
         shape(
             &[side, "divisor"],
             "Scroll distance per step",
@@ -702,19 +704,24 @@ impl View<'_> {
         if !self.has_settings {
             return Value::Null;
         }
-        let ball = |mode: &str, cpi: KeyboardField, divisor: u32| {
+        let first = |side: &str, name: &str| {
+            own.iter().map(|(value, _)| &value[side][name]).find(|value| !value.is_null()).cloned()
+        };
+        let ball = |side: &str, mode: &str, [cpi, scroll]: [KeyboardField; 2], divisor: u32| {
             json!({
                 "mode": mode, "cpi": self.default_of(cpi), "divisor": divisor,
+                // without one of its own, a layer's other speed is for scrolling too
+                "scrollCpi": first(side, "cpi").unwrap_or_else(|| self.default_of(scroll)),
                 "invertX": false, "invertY": false, "swapXY": false,
             })
         };
-        // the right one has a speed of its own for scrolling
-        let mode = own.iter().map(|(value, _)| &value["right"]["mode"]).find(|mode| !mode.is_null());
-        let is_scrolling = mode.is_some_and(|mode| mode == "scroll");
-        let right = if is_scrolling { KeyboardField::DragCpi } else { KeyboardField::RightCpi };
+        // the right one has a speed of its own for scrolling, which older firmware's one speed is too
+        let is_scrolling = first("right", "mode").is_some_and(|mode| mode == "scroll");
+        let has_one = !self.stack.look.board.has_scroll_speed;
+        let right = if has_one && is_scrolling { KeyboardField::DragCpi } else { KeyboardField::RightCpi };
         json!({
-            "left": ball("scroll", KeyboardField::LeftCpi, 8),
-            "right": ball("pointer", right, 1),
+            "left": ball("left", "scroll", [KeyboardField::LeftCpi; 2], 8),
+            "right": ball("right", "pointer", [right, KeyboardField::DragCpi], 1),
             "automouse": {"on": true, "timeout": 650},
         })
     }
@@ -813,7 +820,22 @@ impl View<'_> {
                 own.into_iter().chain([(self.default_of(KeyboardField::Haptic), DEFAULT.into())]).collect()
             }
         };
+        if field == LayerField::Trackball && !look.board.has_scroll_speed {
+            // it has one speed for both. One for scrolling is there only to be taken out again
+            let is_set = |side: &str| sources.first().is_some_and(|(value, _)| !value[side]["scrollCpi"].is_null());
+            shapes.retain(|shape| shape.path.last() != Some(&"scrollCpi") || is_set(shape.path[0]));
+            shapes.iter_mut().filter(|shape| shape.path.last() == Some(&"cpi")).for_each(|shape| shape.title = "Speed");
+        }
         let mut rows = self.rows(shapes, &sources);
+        // the speed that a ball has now comes first
+        for side in ["left", "right"] {
+            let at = |name: &str| rows.iter().position(|row| row.path == [side, name]);
+            if let (Some(mode), Some(pointer), Some(scroll)) = (at("mode"), at("cpi"), at("scrollCpi"))
+                && rows[mode].now == "scroll"
+            {
+                rows.swap(pointer, scroll);
+            }
+        }
         if let Some(LayerValue::Label(label)) = &value
             && *label != layer.screen_label()
         {

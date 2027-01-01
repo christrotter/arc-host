@@ -65,6 +65,7 @@ fn board(device: &Value) -> Board {
         has_layer_files: false,
         shows_volume: false,
         has_volume_rest: false,
+        has_scroll_speed: false,
         pedals: Some(Pedals {
             layout_id: number(&pedals["layout_id"]),
             keycodes: keycodes(pedals),

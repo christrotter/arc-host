@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use model::{Animation, Hs, Layer, LayerField, Lookup, PartField, PartId, PartKind, Place, Problem, TRANSPARENT, Turn};
+use model::{
+    Animation, Hs, Layer, LayerField, Lookup, PartField, PartId, PartKind, Place, Problem, TRACKBALL_BEFORE_SCROLL,
+    TRANSPARENT, Turn,
+};
 
 use crate::gaps::{MAX_APP_ANIMATIONS, MAX_APP_ENTRIES, takes_any_colour};
 use crate::numbers::{Built, Field, Given, LedNumber, Number, Table, read_animation};
@@ -146,7 +149,8 @@ pub fn push(look: &Lookup, layer: &Layer) -> Built<Push> {
                     }
                 }
                 Number::Trackball(fields) => {
-                    for (which, value) in (0..).zip(fields) {
+                    // its firmware has no speed for scrolling alone, which `Number::of` has refused
+                    for (which, value) in (0..).zip(fields.into_iter().take(TRACKBALL_BEFORE_SCROLL)) {
                         let (ball, which) = (which / 6, which % 6);
                         let mut set = |[high, low]: [u8; 2]| add([ball, which], [ball, which, high, low], TRACKBALL);
                         value.iter().for_each(|value| set(value.to_be_bytes()));

@@ -69,6 +69,51 @@ export function topOf(geometry: T.BufferGeometry, isTall: boolean, isRound: bool
   return { at: best.at, out, up, right: up.clone().cross(out).normalize(), size };
 }
 
+/** The outer edge of what faces `out`, in order. */
+export function rimOf(geometry: T.BufferGeometry, out: T.Vector3): T.Vector3[] {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const p = flat.getAttribute('position') as T.BufferAttribute;
+  const nameOf = (point: T.Vector3) => point.toArray().map((one) => Math.round(one * 100)).join();
+  // an edge between two such faces is there both ways round
+  const edges = new Map<string, { from: string; to: string; at: T.Vector3 }>();
+  for (let i = 0; i < p.count; i += 3) {
+    const points = [0, 1, 2].map((k) => new T.Vector3().fromBufferAttribute(p, i + k)) as [T.Vector3, T.Vector3, T.Vector3];
+    const n = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0])).normalize();
+    if (n.dot(out) < 0.3) continue;
+    points.forEach((at, k) => {
+      const [from, to] = [nameOf(at), nameOf(points[(k + 1) % 3]!)];
+      if (from !== to && !edges.delete(`${to}|${from}`)) edges.set(`${from}|${to}`, { from, to, at });
+    });
+  }
+  const next = new Map([...edges.values()].map((edge) => [edge.from, edge]));
+  let longest: T.Vector3[] = [];
+  while (next.size) {
+    const rim: T.Vector3[] = [];
+    for (let edge = next.values().next().value; edge; edge = next.get(edge.to)) {
+      next.delete(edge.from);
+      rim.push(edge.at);
+    }
+    if (rim.length > longest.length) longest = rim;
+  }
+  return longest;
+}
+
+/** A line round a rim, from this far outside it to that far, in mm. */
+export function lineRound(rim: T.Vector3[], { out }: Frame, from: number, to: number): T.BufferGeometry {
+  const points = rim.filter((point, i) => point.distanceTo(rim[(i + 1) % rim.length]!) > 0.05);
+  const sides = points.map((point, i) => points[(i + 1) % points.length]!.clone().sub(point).cross(out).normalize());
+  const rows = points.map((point, i) => {
+    const [a, b] = [sides.at(i - 1)!, sides[i]!];
+    const away = a.clone().add(b).normalize();
+    away.divideScalar(Math.max(0.5, away.dot(b)));
+    return [from, to].map((far) => point.clone().addScaledVector(away, far)) as [T.Vector3, T.Vector3];
+  });
+  return new T.BufferGeometry().setFromPoints(rows.flatMap(([a, b], i) => {
+    const [c, d] = rows[(i + 1) % rows.length]!;
+    return [a, b, c, c, b, d];
+  }));
+}
+
 /** The line that a wheel turns round: where it's thinnest. */
 export function axisOf(geometry: T.BufferGeometry): { at: T.Vector3; axis: T.Vector3; radius: number } {
   const p = geometry.getAttribute('position') as T.BufferAttribute;

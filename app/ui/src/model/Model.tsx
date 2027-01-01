@@ -349,15 +349,21 @@ export function Close({ look, part, legends, turn, roll, isBare, onTurn, onPick 
   const clicked = useClicks(theScene);
   const turnOf = (one: string | null) => (one === 'turn-left' ? 1 : one === 'turn-right' ? 2 : 0);
   const isDpad = part.includes('_DPAD_');
+  useEffect(() => () => theScene().hover(null), [theScene]);
   return (
     <div
       className="model" ref={box} aria-hidden="true"
       onPointerMove={({ clientX, clientY }) => {
         if (hasFailed) return;
-        const now = turnOf(theScene().at(clientX, clientY));
+        const at = theScene().at(clientX, clientY);
+        if (isDpad) theScene().hover(at);
+        const now = turnOf(at);
         if (onTurn && now !== turn) onTurn(now);
       }}
-      onPointerLeave={() => turn && onTurn?.(0)}
+      onPointerLeave={() => {
+        if (isDpad) theScene().hover(null);
+        if (turn) onTurn?.(0);
+      }}
       onClick={({ clientX, clientY, detail, shiftKey }) => {
         if (hasFailed) return;
         const at = theScene().at(clientX, clientY);

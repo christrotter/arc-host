@@ -28,6 +28,7 @@ The keyboard and the pedals are 3D models (`app/ui/src/model/`), on their page a
 - **Without WebGL** there's a list of the parts as buttons, so everything can still be set.
 - **The models are made from the CAD files,** which aren't in the repo: `uv run --script tools/model.py KEYBOARD.step` (about half a minute) and `uv run --script tools/pedals-model.py PEDALS.step` (a few seconds). `tools/cad.py` reads both. Each has the right side, and the left one is its mirror image. Parts have the names from the device file.
 - **The page may read it because `app/tauri.conf.json` has `'self'` under `connect-src`.** `tools/page.sh` leaves that rule out, so after a change to how it's read, look at the whole app too (`app.md`).
+- **A dpad's chosen way has a line round it,** and so has its middle (the user, 2027-01-01). The one that's pointed at has a fainter one. The lines come from the pieces' own edges (`rimOf`), and the middle's is a circle, as it has no piece.
 
 ## The pedals
 

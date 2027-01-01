@@ -5,7 +5,7 @@ import * as T from 'three';
 import file from '../../../../devices/arcboard_mk22.glb?url';
 import { FINISHES, coatOf, painted } from './coats.ts';
 import { Cap, Glass } from './decal.ts';
-import { axisOf, mirrored, topOf, turnFaces } from './frames.ts';
+import { axisOf, lineRound, mirrored, rimOf, topOf, turnFaces } from './frames.ts';
 import { OFF, still } from './lights.ts';
 import { type Moment, type Piece, type Place, Scene, UNLIT, asColour, isStill, load, meshesOf, radians, scratch } from './scene.ts';
 
@@ -22,6 +22,8 @@ const OTHERS: [RegExp, string, number, number][] = [
   [/_pcb$/, '#14532f', 0.5, 0], [/_encoder$/, '#9aa0a8', 0.35, 0.7], [/_leds$/, '#ffffff', 0.4, 0], [/DPAD_/, '#8b8d90', 0.6, 0], [/./, '#444444', 0.7, 0],
 ];
 const PALM = /^body_(palm|rest|tray)$/;
+/** The middle of a dpad has no piece of its own, so what marks it is a circle this big, in mm. */
+const MIDDLE = 2.9;
 const isWheel = (part: string) => /_(RING|TOP_UPPER|TOP_LOWER)$/.test(part);
 const isCap = (part: string) => /_R\d_C\d$|_THUMB_\d$/.test(part);
 
@@ -45,6 +47,8 @@ class KeyboardScene extends Scene {
   private readonly caps = new Map<string, Cap>();
   private readonly screens = new Map<string, Glass>();
   private readonly trays: Tray[] = [];
+  /** the lines round a dpad's ways and its middle: the chosen one's, and the one's that's pointed at */
+  private readonly rims = new Map<string, T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[]>();
   /** The wing's face looks down and away from the sun, so it's lit from where it's seen. */
   private readonly lamp = new T.DirectionalLight('#ffffff', 0);
 
@@ -126,12 +130,40 @@ class KeyboardScene extends Scene {
         }
       }
     }
+    for (const side of ['L', 'R']) this.addRims(`${side}_DPAD`);
     // a layer's settings show on the right half's screen and fins
     const lcd = this.frames.get('R_LCD')!;
     this.frames.set('R_LAYER', { ...lcd, at: lcd.at.clone().addScaledVector(lcd.up, 24) });
     // what turns with a wheel
     for (const { mesh, inside } of this.pieces.values()) {
       if (inside && /hub|axle|gear|ringbody/.test(mesh.userData.key as string)) this.wheels.get(inside)!.group.attach(mesh);
+    }
+  }
+
+  private addRims(dpad: string) {
+    const frame = this.frames.get(dpad)!;
+    const { at, out, up, right } = frame;
+    const pad = this.pieces.get(`${dpad[0]}_dpad_pad`)!.mesh;
+    pad.updateMatrixWorld();
+    const middle = Array.from({ length: 48 }, (_, i) => {
+      const angle = (i / 24) * Math.PI;
+      const over = at.clone().addScaledVector(right, MIDDLE * Math.cos(angle)).addScaledVector(up, MIDDLE * Math.sin(angle)).addScaledVector(out, 5);
+      // the pad isn't flat
+      return new T.Raycaster(over, out.clone().negate()).intersectObject(pad)[0]?.point ?? over.addScaledVector(out, -5);
+    });
+    const rims = ['UP', 'RIGHT', 'DOWN', 'LEFT'].map((way) => [`${dpad}_${way}`, rimOf(this.pieces.get(`${dpad}_${way}`)!.mesh.geometry, out)] as const);
+    for (const [part, rim] of [...rims, [`${dpad}_PRESS`, middle] as const]) {
+      // white with a dark edge, so that it's seen on any led and any paint
+      this.rims.set(part, ([['#000000', 0.15, 0.95], ['#ffffff', 0.3, 0.8]] as const).map(([color, from, to], i) => {
+        const material = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, side: T.DoubleSide });
+        const mesh = new T.Mesh(lineRound(rim, frame, from, to), material);
+        mesh.renderOrder = 6 + i;
+        mesh.visible = false;
+        // a click goes to what's under it
+        mesh.raycast = () => {};
+        this.scene.add(mesh);
+        return mesh;
+      }));
     }
   }
 
@@ -195,16 +227,18 @@ class KeyboardScene extends Scene {
     if (hit?.object.userData.key?.endsWith('_body_bottom') && Math.abs(hit.point.x) > WING) return hit.point.x < 0 ? 'L_PANEL' : 'R_PANEL';
     const part = (hit?.object.userData.part as string | null | undefined) ?? null;
     if (!hit || !part?.endsWith('_DPAD')) return part;
-    // its pieces are small, so whichever is nearest counts
-    const near = (at: T.Vector3) => hit.point.distanceTo(at);
-    const { at } = this.frames.get(part)!;
+    // its pieces are small, so whichever is nearest counts. That's level with them, as one sees deep into the hole in the middle
     const ways = ['UP', 'RIGHT', 'DOWN', 'LEFT'].map((way) => {
       const { geometry } = this.pieces.get(`${part}_${way}`)!.mesh;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      return { way, far: near(geometry.boundingSphere!.center) };
+      return { way, at: geometry.boundingSphere!.center };
     });
-    const best = ways.sort((a, b) => a.far - b.far)[0]!;
-    return `${part}_${near(at) < best.far ? 'PRESS' : best.way}`;
+    const middle = ways.reduce((sum, { at }) => sum.addScaledVector(at, 1 / 4), new T.Vector3());
+    const eye = this.camera.position;
+    const level = new T.Plane().setFromNormalAndCoplanarPoint(this.frames.get(part)!.out, middle);
+    const point = new T.Ray(eye, hit.point.clone().sub(eye).normalize()).intersectPlane(level, new T.Vector3()) ?? hit.point;
+    const best = [...ways, { way: 'PRESS', at: middle }].sort((a, b) => a.at.distanceTo(point) - b.at.distanceTo(point))[0]!;
+    return `${part}_${best.way}`;
   }
 
   /** At a part's lower edge. */
@@ -312,6 +346,15 @@ class KeyboardScene extends Scene {
       else (this.isMoving = true), (material.opacity += (wanted - material.opacity) * step);
       material.color.set('#2f7fd6');
       mesh.visible = material.opacity > 0;
+    }
+    for (const [key, lines] of this.rims) {
+      const isNear = !!part && this.keyOf(part) === this.keyOf(key);
+      const wanted = !isNear ? 0 : key === part ? 1 : key === this.hovered ? 0.45 : 0;
+      for (const { material } of lines) {
+        if (Math.abs(wanted - material.opacity) < 0.01) material.opacity = wanted;
+        else (this.isMoving = true), (material.opacity += (wanted - material.opacity) * step);
+      }
+      for (const mesh of lines) mesh.visible = mesh.material.opacity > 0;
     }
     for (const [key, cap] of this.caps) {
       const { opacity } = this.pieces.get(key)!.mesh.material;

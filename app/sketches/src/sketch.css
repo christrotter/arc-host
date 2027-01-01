@@ -4,7 +4,7 @@
 .looks { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #26282c; color: #c8ccd2; font: 12px system-ui; }
 .looks :is(select, button) { font: inherit; }
 .grow { flex: 1; }
-/* the bar, the strip with the changes, and the page. The colour tool has no strip */
+/* the bar, the strip with the changes, and the page */
 .frame { position: relative; display: grid; grid-template: 44px minmax(0, 1fr) / 220px minmax(0, 1fr); min-height: 0; background: var(--window); }
 .frame > .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--sidebar); border-bottom: var(--border) solid var(--line); }
 .bar .state::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--good); }
@@ -155,23 +155,8 @@
 .speed input { width: 100%; accent-color: var(--accent); }
 .speed.resting b { color: var(--faint); }
 
-.print { grid-template-rows: 44px minmax(0, 1fr); }
-.print aside { overflow-y: auto; }
 .frame > aside button.layer { width: 100%; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
 .frame > aside button.layer.on { background: var(--selection); color: var(--on-selection); }
-.frame > main > .painter { flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
-.painter > div { display: grid; gap: 6px; justify-items: start; }
-.painter > div > span { color: var(--faint); }
-.painter .swatches { max-width: 400px; }
-.metal { background-image: linear-gradient(135deg, #fff9 0%, #fff0 35%, #0004 60%, #fff6 100%); }
-/* side by side, so the keyboard keeps its room */
-.painter .more { display: grid; grid-template-columns: auto minmax(120px, 1fr); gap: 6px 24px; width: 100%; }
-.painter .more span { color: var(--faint); }
-.painter .any { position: relative; display: grid; place-items: center; }
-.painter .any input { position: absolute; inset: 0; opacity: 0; }
-.painter .schemes > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.painter form { display: flex; gap: 4px; }
-.painter form input { width: 130px; }
 
 /* a small window has two rows of them */
 @media (max-width: 1290px) {

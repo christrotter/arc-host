@@ -20,7 +20,7 @@ Your own themes are in `~/Library/Application Support/arc-host/themes`, and your
 
 ## The boards stay as they are
 
-**A theme never changes the picture of the keyboard or the pedals, and neither does a palette.** It's the same in all of them, as System has it: shapes, colours and letters. Only light and dark differ.
+**A theme never changes the picture of the keyboard or the pedals, and neither does a palette.** It's the same in all of them, as System has it: shapes, colours and letters. Only light and dark differ. The colours that the user picks with "Print colours" are their keyboard's, and no theme's (`board-view.md`).
 
 - **The app sees to that:** no name in `theme.json` is for the boards, and rules in `theme.css` don't reach the picture. `tools/theme.mjs look` compares it with System's.
 - **What's round it is yours:** the page behind the boards, the title bar over each (`.board-bar`), the list, the bars, buttons and boxes.

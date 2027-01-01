@@ -1,6 +1,5 @@
 import type { Story } from '@ladle/react';
 
-import { Colours } from './Colours.tsx';
 import { Devices } from './Devices.tsx';
 import { Metrics } from './Metrics.tsx';
 import { Settings } from './Settings.tsx';
@@ -17,7 +16,7 @@ const story = (props: Parameters<typeof Window>[0]) => {
 };
 
 // Ladle reads the names from the text, so each is written out. A number stays with its sketch: 2 was a key's editor that the
-// user didn't choose
+// user didn't choose, and 9 is the app's own Print colours now
 export const Whole = story({});
 Whole.storyName = '1 Whole keyboard: click a part';
 export const Key = story({ start: 'R_R2_C5' });
@@ -50,5 +49,3 @@ export const OfMetrics: Story = () => <Metrics />;
 OfMetrics.storyName = '17 Metrics';
 export const OfSettings: Story = () => <Settings />;
 OfSettings.storyName = '18 Settings';
-export const Print: Story = () => <Colours />;
-Print.storyName = '9 Print colours';

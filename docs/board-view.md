@@ -2,7 +2,7 @@
 
 The keyboard is a 3D model (`app/ui/src/model/`), on its page and in every editor (the user, 2026-12-31). The pedals are still plain SVG (`app/ui/src/board/`) from their device file (`app.md`). They get a model later, and `board/` goes then.
 
-**It's the same in every theme and palette** (the user, 2026-12-27), as `themes.md` says. For the pedals only light and dark differ.
+**It's the same in every theme and palette** (the user, 2026-12-27), as `themes.md` says. Only the user's print colours change it, for one keyboard, and only once they say so (the user, 2027-01-01). For the pedals only light and dark differ.
 
 ## The keyboard
 
@@ -12,7 +12,7 @@ The keyboard is a 3D model (`app/ui/src/model/`), on its page and in every edito
 | `lights.ts`, `glow.ts` | what each led shows at a moment, and that from what the core says |
 | `decal.ts` | the legends, as printed or as what the keys do |
 | `screen.ts` | the keyboard's own screens, as the firmware's `ui.c` draws them |
-| `coats.ts` | what each piece is made of |
+| `coats.ts` | each piece's colour and finish, and how a new one goes on |
 | `hand.ts` | what the user does to the camera: the wheel and the middle button |
 | `Model.tsx`, `Marks.tsx` | the picture in the page: its buttons, the tooltip, the marks and what they mean |
 
@@ -23,6 +23,17 @@ The keyboard is a 3D model (`app/ui/src/model/`), on its page and in every edito
 - **Without WebGL** there's a list of the parts as buttons, so everything can still be set.
 - **The model is made from the keyboard's CAD file,** which isn't in the repo: `uv run --script tools/model.py KEYBOARD.step` (about half a minute). It has the right half, and the left one is its mirror image. Parts have the names from the device file.
 - **The page may read it because `app/tauri.conf.json` has `'self'` under `connect-src`.** `tools/page.sh` leaves that rule out, so after a change to how it's read, look at the whole app too (`app.md`).
+
+## Print colours
+
+To work out what to print the keyboard in (the user, 2027-01-01): "Print colours" on the Keyboard page, in `app/ui/src/print/`.
+
+- **`Print.tsx` fills the page as an editor does.** A click picks a piece, and its colour goes on both halves of its group, on one half, or on that piece alone. A drag turns the keyboard, and it stays turned until the page is closed.
+- **`paint.ts` has the filaments, the metals, the schemes and the list to copy.** `coats.ts` has the groups and the rules: the narrowest colour counts, and a wider one takes the place of those that it covers. The baseplate has the front plate's until it gets its own.
+- **What's tried out is only seen there.** "Use for my keyboard" has the keyboard that's on show drawn in it everywhere. `painted` has the two apart: `try` and `wear`.
+- **It's kept in this computer's settings,** as `print` under `app`, and not on the keyboard: nothing of it changes what a keyboard does. Which colours are used goes by the keyboard's id.
+- **Undo there is its own.** The window's would undo a change to a layer that can't be seen.
+- With "Lights" on, the encoders have their leds' colour over their own, as on the real ones.
 
 ## The pedals
 

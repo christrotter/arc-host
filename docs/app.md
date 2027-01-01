@@ -14,7 +14,7 @@
 
 | Page | What's on it |
 |---|---|
-| Keyboard | the layers, the keyboard in 3D and the pedals. A click on a part opens its editor, which fills the page (`board-view.md`) |
+| Keyboard | the layers, the keyboard in 3D and the pedals. A click on a part opens its editor, which fills the page, and "Print colours" is for trying out what to print it in (`board-view.md`) |
 | Devices | each board and WLED, and with a firmware folder a new board. A board has three tabs. Firmware (only with that folder): installing it (`firmware.md`), a template's update and the backups. Config: the keyboard's own settings, with its haptics on a second tab. Other: the demos, and what there is to know about each half |
 | Trackball | when each ball was cleaned, how far it has rolled since and when it's due, and under "Experiments" how much worse each rolls than when it was clean, on a graph, and what's recorded of each day (`trackball-care.md`). It's about the keyboard on show |
 | Metrics | two tabs. Graphs: the scan rate of the keyboard on show, over an hour up to all there is, with red bars where it was under 1,000, and under "Details" a graph for all else that it counts. Saves, flashes, errors and app layers are marked, and a click on a mark goes to its line in the log of the same time, which is under the graphs. Then a summary, what happened per day (`PerDay.tsx`, from `days` in the API), and an export. Zooming in goes down to single seconds, for as long as those are kept. uPlot draws the graphs (`Timeline.tsx`), with colours read from the theme. Logs: the service's logs with the newest line at the top, also without a keyboard or the service (`src/logs`). A log's older files are read as they're needed, five of them by themselves |

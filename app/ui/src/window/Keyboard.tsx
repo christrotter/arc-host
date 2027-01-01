@@ -4,6 +4,7 @@ import { useHere, useStore } from '../context.ts';
 import { Button, Popover, Segments, names } from '../controls.tsx';
 import { Editor } from '../editor/Editor.tsx';
 import { type Legends, Model } from '../model/Model.tsx';
+import { Print } from '../print/Print.tsx';
 import { boardsOf, keyOf, nameOf } from '../store.ts';
 import type { Board, LayerRow, Look } from '../types.ts';
 import { stateOf, useOf } from './conditions.ts';
@@ -39,33 +40,42 @@ function useView() {
 /** A layer on the keyboard and the pedals. What's opened on it takes their place, with the list's. */
 export function Keyboard({ page, layer }: { page: Look; layer: LayerRow }) {
   const { store } = useHere();
-  const { open, chosen } = useStore();
+  const { open, chosen, board } = useStore();
+  const [isPrinting, setPrinting] = useState(false);
   const [{ legends, hasPalm }, setView] = useView();
   const close = useCallback(() => store.openEditor(null), [store]);
   const isEditing = !!open && !!page.editor;
-  useClipboard(isEditing);
+  // what leads to a part, such as the search, goes before the colours
+  const isColouring = isPrinting && !isEditing;
+  useEffect(() => {
+    if (isEditing) setPrinting(false);
+  }, [isEditing]);
+  useClipboard(isEditing || isColouring);
   return (
     <>
       <Changes
-        left={<><h1>{page.title}</h1><When layer={layer} /></>}
-        right={!isEditing && (
+        isSpare={isColouring}
+        left={!isColouring && <><h1>{page.title}</h1><When layer={layer} /></>}
+        right={!isEditing && !isColouring && (
           <>
             <label className="check"><input type="checkbox" checked={hasPalm} onChange={() => setView({ hasPalm: !hasPalm })} /> Palm rests</label>
             <Segments
               label="Keycaps" options={[{ value: 'printed' as Legends, title: 'As printed' }, { value: 'assigned' as Legends, title: 'What they do' }]}
               on={legends} onPick={(value) => setView({ legends: value })}
             />
+            <Button onClick={() => (store.choose([]), setPrinting(true))}>Print colours</Button>
             <Button onClick={() => store.openEditor('layer')}>Layer settings</Button>
           </>
         )}
       />
       <Layers />
-      <main className={names({ main: true, devices: true })} inert={isEditing}>
-        <Model look={page} legends={legends} hasPalm={hasPalm} isAway={isEditing} chosen={chosen} onChoose={store.choose} onOpen={store.openEditor} />
+      <main className={names({ main: true, devices: true })} inert={isEditing || isColouring}>
+        <Model look={page} legends={legends} hasPalm={hasPalm} isAway={isEditing || isColouring} chosen={chosen} onChoose={store.choose} onOpen={store.openEditor} />
         {chosen.length > 0 && !isEditing && <Chosen />}
         <Pedals look={page} open={open} hasAll={legends === 'assigned'} onOpen={store.openEditor} />
         <Named />
       </main>
+      {isColouring && <Print key={board?.id} page={page} board={board?.id ?? null} onClose={() => setPrinting(false)} />}
       {isEditing && <Editor key={page.layer} page={page} editor={page.editor!} open={open} legends={legends} onClose={close} />}
     </>
   );

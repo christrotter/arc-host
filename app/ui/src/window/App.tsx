@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
 import { KeycodeMenu } from '../editor/Menu.tsx';
+import { useKeyboardPaint } from '../print/Print.tsx';
 import type { State, TabName } from '../store.ts';
 import { keyboardIs } from './conditions.ts';
 import { Changes } from './Changes.tsx';
@@ -25,6 +26,7 @@ export function App() {
   const state = useStore();
   const isWorn = useTheme();
   useKeys();
+  useKeyboardPaint();
   // it's off only before the first time, or once the user has turned it off
   const [isNew, setIsNew] = useState(false);
   useEffect(() => void shell.login().then((login) => setIsNew(login === 'off'), () => {}), [shell]);

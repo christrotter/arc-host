@@ -2,6 +2,7 @@
 // and sends them back, and never needs to know what one means.
 
 import type { Moves } from './board/moves.ts';
+import type { Print } from './print/paint.ts';
 
 /** A value of the core's. */
 export type Value = unknown;
@@ -318,6 +319,8 @@ export interface AppSettings {
   stars?: string[];
   /** the palettes that are listed with every theme */
   paletteStars?: string[];
+  /** the colours to print a keyboard in that the user tries out, and which a keyboard is shown in */
+  print?: Partial<Print>;
   /** whether to look for a newer app each day. It does if this isn't there */
   looksForUpdates?: boolean;
 }

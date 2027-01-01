@@ -8,6 +8,7 @@ import type { Device } from '../board/geometry.ts';
 import { names } from '../controls.tsx';
 import type { Ball, Look, Open, Part } from '../types.ts';
 import { Marks, Said, marksOf } from './Marks.tsx';
+import { groupOf } from './coats.ts';
 import { glowOf } from './glow.ts';
 import { type Holder, type Turn, type View, type Shown, theScene } from './scene.ts';
 
@@ -21,7 +22,7 @@ const BALLS = ['left', 'right'];
 
 /** The scene's name for a part, and back. */
 export const inScene = (name: string) => (name === 'left' ? 'L_ball' : name === 'right' ? 'R_ball' : name.replace(/_PANEL_.*/, '_PANEL'));
-const inLook = (part: string) => (part === 'L_ball' ? 'left' : part === 'R_ball' ? 'right' : part.endsWith('_PANEL') ? `${part}_LOGO` : part);
+export const inLook = (part: string) => (part === 'L_ball' ? 'left' : part === 'R_ball' ? 'right' : part.endsWith('_PANEL') ? `${part}_LOGO` : part);
 export const openOf = (name: string): Exclude<Open, 'layer'> => (name === 'left' || name === 'right' ? { ball: name } : { part: name });
 export const nameOf = (open: Exclude<Open, 'layer'>) => ('part' in open ? open.part : open.ball);
 const isPanel = (name: string) => name.includes('_PANEL');
@@ -319,6 +320,58 @@ export function Close({ look, part, legends, turn, roll, isBare, onTurn, onPick 
         if (at?.startsWith(part.slice(0, 6)) && at !== part) onPick?.(at);
         const way = onTurn && theScene().at(clientX, clientY);
         if (way?.startsWith('turn-')) onPick?.(way);
+      }}
+    />
+  );
+}
+
+interface PiecesProps {
+  look: Look;
+  hasPalm: boolean;
+  isLit: boolean;
+  /** what lights up for a moment, as what the next colour goes on */
+  marked: string[];
+  onPick(piece: string): void;
+}
+
+/** All of it as printed pieces, for what colour each has. A drag turns it, and it stays there. */
+export function Pieces({ look, hasPalm, isLit, marked, onPick }: PiecesProps) {
+  const { box, hasFailed } = useScene({ part: null, ...useLayer(look), legends: 'printed', hasPalm, isDark: !isLit, background: null, isLoose: true, marked });
+  const from = useRef<{ x: number; y: number; id: number; isDrag: boolean } | null>(null);
+  const wasDrag = useRef(false);
+  const at = (x: number, y: number) => {
+    const piece = theScene().pieceAt(x, y);
+    return piece && groupOf(piece) ? piece : null;
+  };
+  if (hasFailed) return <p className="note">This computer can’t show the keyboard in 3D. Pick a part in the list.</p>;
+  return (
+    <div
+      className="model pieces" ref={box} role="img" aria-label="The keyboard in these colours"
+      onPointerDown={({ button, clientX, clientY, pointerId }) => {
+        wasDrag.current = false;
+        if (button === 0) from.current = { x: clientX, y: clientY, id: pointerId, isDrag: false };
+      }}
+      onPointerMove={(event) => {
+        const { clientX, clientY, pointerId, currentTarget } = event;
+        const held = from.current;
+        if (!held || held.id !== pointerId) {
+          const piece = at(clientX, clientY);
+          theScene().hover(piece);
+          currentTarget.style.cursor = piece ? 'pointer' : '';
+          return;
+        }
+        if (!held.isDrag && Math.hypot(clientX - held.x, clientY - held.y) <= DRAG) return;
+        if (!held.isDrag) currentTarget.setPointerCapture(pointerId), theScene().hover(null);
+        theScene().drag(clientX - held.x, clientY - held.y);
+        from.current = { x: clientX, y: clientY, id: pointerId, isDrag: true };
+        wasDrag.current = true;
+      }}
+      onPointerUp={() => (from.current = null)}
+      onPointerCancel={() => (from.current = null)}
+      onPointerLeave={() => theScene().hover(null)}
+      onClick={({ clientX, clientY }) => {
+        const piece = !wasDrag.current && at(clientX, clientY);
+        if (piece) onPick(piece);
       }}
     />
   );

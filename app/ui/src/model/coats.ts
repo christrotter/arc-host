@@ -56,17 +56,49 @@ export function coatOf(paint: Paint, piece: string): Coat | null {
   return group && (paint[piece] ?? coatFor(paint, piece[0]!, group));
 }
 
-/** What everything's painted in now. Only the sketch that tries out colours changes it. */
-let now: Paint = FIRST;
+/** How much of the keyboard a colour goes on: both halves of the group, one half of it, or the one piece. */
+export type Reach = 'both' | 'half' | 'one';
+export const isIn = (piece: string, reach: Reach, one: string) =>
+  (reach === 'one' ? one === piece : groupOf(one)?.id === groupOf(piece)?.id && (reach === 'both' || one[0] === piece[0]));
+
+/** The paint with a piece's coat changed. Narrower ones that it covers go, or those pieces would stay as they were. */
+export function painting(paint: Paint, piece: string, reach: Reach, some: Partial<Coat>): Paint {
+  const { id } = groupOf(piece)!;
+  const side = piece[0]!;
+  const key = reach === 'one' ? piece : reach === 'half' ? `${side}_${id}` : id;
+  const isCovered = (one: string) => {
+    if (reach === 'one' || one === key) return one === key;
+    const isIts = one === id || /^[LR]_/.test(one) && (one.slice(2) === id || groupOf(one)?.id === id);
+    return isIts && (reach === 'both' || one !== id && one[0] === side);
+  };
+  const kept = Object.entries(paint).filter(([one]) => !isCovered(one));
+  return { ...Object.fromEntries(kept), [key]: { ...coatOf(paint, piece)!, ...some } };
+}
+
+/** Whether two come to the same, whatever the order they were painted in. */
+export function isSame(one: Paint, other: Paint) {
+  const [a, b] = [one, other].map((paint) => JSON.stringify(Object.entries(paint).map(([key, { colour, finish }]) => [key, colour, finish]).sort()));
+  return a === b;
+}
+
+/** What everything's painted in now: what's being tried out, or else what the keyboard on show has. */
+let worn: Paint = FIRST;
+let tried: Paint | null = null;
 const heard = new Set<() => void>();
+const tell = () => heard.forEach((one) => one());
 export const painted = {
-  get: () => now,
-  set(paint: Paint) {
-    now = paint;
-    heard.forEach((tell) => tell());
+  get: () => tried ?? worn,
+  wear(paint: Paint) {
+    worn = paint;
+    tell();
   },
-  subscribe(tell: () => void) {
-    heard.add(tell);
-    return () => void heard.delete(tell);
+  /** Null once it's over. */
+  try(paint: Paint | null) {
+    tried = paint;
+    tell();
+  },
+  subscribe(hear: () => void) {
+    heard.add(hear);
+    return () => void heard.delete(hear);
   },
 };

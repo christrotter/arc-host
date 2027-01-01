@@ -2307,6 +2307,81 @@ button.swatch:hover:enabled {
   display: none;
 }
 
+/* ---- print colours: the parts at the left, and the keyboard under what can be picked */
+
+.sheet.print {
+  grid-template: auto auto minmax(0, 1fr) / 200px minmax(0, 1fr);
+}
+
+.print > nav {
+  grid-row: 2 / 4;
+  overflow-y: auto;
+}
+
+.print .item {
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.print .item .picture {
+  grid-row: 1;
+}
+
+.painter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+
+.painter > section {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+}
+
+.painter > .plain {
+  max-width: 270px;
+}
+
+.painter h3 {
+  color: var(--secondary);
+  font-size: var(--small-size);
+  font-weight: 400;
+}
+
+.painter > .schemes {
+  flex: 1 1 260px;
+}
+
+.schemes > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.schemes .field-text {
+  width: 120px;
+}
+
+.swatch.metal {
+  background-image: linear-gradient(135deg, #fff9 0%, #fff0 35%, #0004 60%, #fff6 100%);
+  background-color: var(--led);
+}
+
+.swatch.any {
+  display: grid;
+  place-items: center;
+}
+
+.swatch.any input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
 /* keys that are picked together */
 .spots > button.chosen {
   outline: 2px solid var(--accent);
@@ -2529,6 +2604,11 @@ button.swatch:hover:enabled {
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
+}
+
+.sheet > header .grow.begin {
+  justify-content: flex-start;
+  gap: 14px;
 }
 
 .sheet > header h1 {

@@ -232,6 +232,8 @@ Decided after trying the third version (2026-12-31):
 
 **The user approved the fourth version, which has all of that, without further notes** (2026-12-31). It's what to build once the review is done. Claude added these, not decided: both of a trackball's speeds as arcs beside the ball, "Off" and "Rotate 90°" for a trackball, and in the colour tool one half or one piece at a time, finishes, saved schemes and a list to copy.
 
+**The colour tool is built** (2027-01-01), as "Print colours" on the Keyboard page. The user decided that it opens from there, and that the keyboard's picture takes the colours only with "Use for my keyboard". Not seen by the user in the app yet. Claude's: Undo and Redo, "My keyboard" among the schemes, and that it's kept on the computer.
+
 **Claude's, inferred from the rest as the user asked, and not seen by the user yet** (2026-12-31):
 
 - **A layer's settings** (sketches 11 and 12) are an editor like the others. The camera goes to the right half's screen and fins, as that's where the layer's name and colour show. "Trackballs" there says how each is set and opens its editor, in place of the same settings a second time.

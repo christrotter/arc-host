@@ -70,7 +70,7 @@ pub fn saved(answer: &Value) -> String {
 pub fn checked(answer: &Value) -> String {
     let problems = problems(answer);
     let first =
-        if problems.is_empty() { "it can be saved" } else { "it can be saved, but the boards couldn't use this:" };
+        if problems.is_empty() { "it can be saved" } else { "it can be saved. The boards can't use this even now:" };
     [vec![first.into()], problems].concat().join("\n")
 }
 

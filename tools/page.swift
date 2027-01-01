@@ -184,6 +184,13 @@ final class Page: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply,
             answer(NSNull())
         case "apps":
             answer(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(app))
+        case "installed_apps":
+            let folders = ["/Applications", "/System/Applications"].map(URL.init(fileURLWithPath:))
+            let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+            answer(files.filter { $0.pathExtension == "app" }.compactMap { file -> Any? in
+                guard let id = Bundle(url: file)?.bundleIdentifier else { return nil }
+                return ["bundleId": id, "name": file.deletingPathExtension().lastPathComponent, "icon": NSNull()]
+            })
         case "app":
             let running = NSWorkspace.shared.runningApplications.first {
                 $0.bundleIdentifier == more["bundleId"] as? String || $0.localizedName == more["name"] as? String

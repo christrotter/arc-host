@@ -216,7 +216,10 @@ fn one_change() {
     assert_eq!(machine.arc(&["set", board, "_APP", "label", "Apps"]), saved);
     let before = machine.layers();
     let mistake = machine.arc(&["set", board, "_NAV", "R_R1_C4", "key", "KC_F99"]);
-    assert_eq!((mistake.err.as_str(), mistake.code), ("there's no keycode KC_F99, so nothing was saved\n", 1));
+    assert_eq!(
+        (mistake.err.as_str(), mistake.code),
+        ("a change is wrong\n  _NAV R_R1_C4 key: there's no keycode KC_F99\n", 1)
+    );
     assert_eq!(machine.arc(&["set", board, "_NAV", "R_R9_C4", "key", "KC_A"]).code, 1);
     assert_eq!(machine.arc(&["set", "ABC", "_NAV", "R_R1_C4", "key", "KC_A"]).code, 1);
     assert_eq!(machine.layers(), before);
@@ -273,11 +276,11 @@ fn a_list_of_changes() {
     let expected = "it was changed on another computer too\n  _NAV R_R1_C4 key: it's KC_F9 there now\n";
     assert_eq!((late.err.as_str(), late.code), (expected, 1));
     let unknown = machine.feed(&["save", board, "-"], &change(json!("KC_F9"), "KC_F99"));
-    assert_eq!(unknown.out, "saved. The boards can't use this:\n  _NAV R_R1_C4 key: there's no keycode KC_F99\n");
+    assert_eq!(unknown.err, "a change is wrong\n  _NAV R_R1_C4 key: there's no keycode KC_F99\n");
     // and back to how it was at the start
     let backups = machine.json(&["backups", board]);
-    assert_eq!(backups.as_array().unwrap().len(), 3);
-    assert_eq!(machine.arc(&["backups", board]).out.lines().count(), 3);
+    assert_eq!(backups.as_array().unwrap().len(), 2);
+    assert_eq!(machine.arc(&["backups", board]).out.lines().count(), 2);
     let oldest = backups.as_array().unwrap().iter().map(|backup| backup["time"].as_u64().unwrap()).min().unwrap();
     assert_eq!(machine.arc(&["restore", board, &oldest.to_string()]).out, "saved\n");
     assert_eq!(machine.layers(), before);

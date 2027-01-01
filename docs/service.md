@@ -148,7 +148,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `status` | | the boards, whether a pedal is in its bootloader (`inBootloader`, also in the `boards` event), what's in front, WLED, the settings, what's allowed, the folder copies, where the logs are, the version, and the `build` of the app that it's in |
 | `watch` | | the same. From then on this connection only carries events |
 | `setup` | `board` | the keyboard's `setup`, and the `problems` in it |
-| `check` | `board`, `changes` | the `problems` there would be. Nothing is saved |
+| `check` | `board`, `changes` | the `problems` there would be, and whether the keyboard `restarts` for it. Nothing is saved. It's turned down as a save is, with `refused`, if the changes break something |
 | `save` | `board`, `changes` | the same, once the keyboard has it. Like `check`, it says with `restarts` whether the keyboard starts again for it |
 | `pick` | `board`, or null | the boards |
 | `backups` | `board` | their `time` and `files`, and how many `changes` each would make. That's null for one that can't be read |
@@ -168,6 +168,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `clearLogs` | | nothing. All logs are deleted, those of `arc savetest` too |
 | `allow` | `what`: `site` or `control` | `yes`, `no`, `not asked` or `not running`, after the user has answered macOS |
 | `look` | `board`, `layer`, `changes`, and maybe `saved`, `isSaving`, `edit` and `open` | all that the app draws of that layer, and the `changes` with the edit in them. Nothing is saved |
+| `find` | `board`, `text`, `changes`, `saved` | `found`, at most 40: where each is (`at`), its `title` and `words`. Keys on every layer, by what they do, what's on them or what they're called, then keycodes and the keyboard's own settings |
 | `about` | `board`, `changes`, `saved` | the keycodes, colours, animations and haptics to pick from. A keycode with `hold` does that while it's held, and something else when tapped |
 | `keycode` | `board`, and `text`, or `key` and `held` | the keycode for what the user typed or pressed |
 | `play` | `board`, `effect`, and maybe `half` | nothing. The keyboard plays that haptic |
@@ -183,6 +184,7 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 - **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}`, `{"ball": "left"}`, `"keyboard"` for its own settings or `"wled"`. With `keycode` the answer has that one's editor too, next to what's open. An edit `{"do": "new", "typed": …}` makes one, under a name that the core finds, and the answer has it. The answer is `Look` in `app/ui/src/types.ts`. In it, a section's `column` says where in the editor it goes, a row's `otherwise` is what it would be without a value of its own, and `screen` is what the keyboard's screen calls the layer.
 - **Bringing back a backup and upgrading a template are edits too,** `restore` (with `time` or `folder`) and `upgrade` (with `take`: the places where the template wins over the user). What they change is unsaved until the user saves it.
 - **An unplugged keyboard still has a `look`,** if the service has read it since it started. Saving needs the keyboard.
+- **A save is turned down if it breaks something:** a value that the boards can't use and that wasn't there before. What was broken already doesn't count, as new firmware can do that to a good setup. So nothing but the keyboard's own `setup` lists it, and `look` marks it on its key. `problems` in a `look` are only what the changes break, and `leftOut` is what a copied layer couldn't have.
 - **A save that's turned down** also has `refused`: which places, why, and for one that another computer changed, what's there `now`.
 - **Events:** `boards`, `setup`, `moved` (how far a file is), `saved`, `pushed` (an app layer, and how long it took), `telemetry`, `trackball` (something new is recorded of that board, at most once a second), `front`, `meeting`, `wled`, `copies`, `settings`, `install`, `writingOther` (how far the other half is), `building`, `buildLine`, `bare`. An app that doesn't read them is dropped after 1,000.
 - **Only the app asks for what flashes,** after a click. `arc` has no command for it.

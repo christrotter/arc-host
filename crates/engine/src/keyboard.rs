@@ -98,6 +98,14 @@ pub enum NotSaved {
     Failed(String),
 }
 
+impl NotSaved {
+    /// For what a board can't use, if there's any.
+    pub fn broken(problems: Vec<Problem>) -> Option<NotSaved> {
+        let refused: Vec<_> = problems.into_iter().map(|Problem { at, why }| (at, Refused::Wrong(why))).collect();
+        (!refused.is_empty()).then_some(NotSaved::Refused(refused))
+    }
+}
+
 pub struct Keeper<'a> {
     pub shared: &'a Shared,
     pub key: u64,
@@ -684,6 +692,9 @@ impl<'a> Keeper<'a> {
         };
         if new.locks_out() {
             return Ok(Err(NotSaved::Failed(LOCKS_OUT.into())));
+        }
+        if let Some(why) = NotSaved::broken(new.broken_since(loaded, pedals.as_ref())) {
+            return Ok(Err(why));
         }
         self.put(new, loaded)
     }

@@ -175,11 +175,11 @@ test('a save or an edit that goes wrong says why, and nothing is lost', async ()
   store.save();
   await settled();
   assert.deepEqual([service.keyboard, text()], ['', 'a?']);
-  assert.equal(store.get().notice?.text, 'Not saved: it has a ?');
+  assert.equal(store.get().notice?.text, 'Save failed: it has a ?');
   service.heard({ event: 'gone' });
   type('b');
   await settled();
-  assert.deepEqual([text(), store.get().notice?.text], ['a?', 'Nothing can be changed while the service isn’t running.']);
+  assert.deepEqual([text(), store.get().notice?.text], ['a?', 'Can’t make changes: host service not running.']);
 });
 
 test('Undo and Redo show the layer that the edit was on', async () => {
@@ -641,4 +641,44 @@ test('the one in use is on show again once the other is unplugged, and stays whi
   await plug();
   await plug(SPARE);
   assert.equal(on(), 'K1');
+});
+
+test('a few keys are edited, copied and pasted together', async () => {
+  const service = new PretendService();
+  const store = new Store(service.shell as unknown as Shell, null);
+  await store.start();
+  await settled();
+  const edits = () => service.asked.flatMap(({ do: what, edit }) => (what === 'look' && edit ? [edit as Record<string, unknown>] : []));
+  store.choose(['A', 'B']);
+  store.openEditor({ part: 'A' });
+  await settled();
+  store.edit({ do: 'set', at: HERE, letter: 'x' });
+  await settled();
+  assert.deepEqual(edits().at(-1), { do: 'each', at: HERE, parts: ['A', 'B'], edit: { do: 'set', at: HERE, letter: 'x' } });
+  store.undo();
+  await settled();
+  assert.equal(store.get().canUndo, false, 'all of it was one step');
+
+  store.copy();
+  store.paste();
+  await settled();
+  assert.deepEqual(edits().at(-1), { do: 'paste', from: 'first', to: 'first', parts: [['A', 'A'], ['B', 'B']] });
+  store.choose(['C']);
+  const before = edits().length;
+  store.paste();
+  await settled();
+  assert.equal(edits().length, before, 'two don’t go on one');
+  assert.match(store.get().notice!.text, /2 keys copied/);
+  store.copy();
+  store.choose(['A', 'B']);
+  store.paste();
+  await settled();
+  assert.deepEqual(edits().at(-1)!.parts, [['C', 'A'], ['C', 'B']]);
+
+  store.openEditor({ part: 'D' });
+  await settled();
+  assert.deepEqual(store.get().chosen, [], 'another one is opened by itself');
+  store.edit({ do: 'set', at: { layer: 'first', part: 'D' }, letter: 'y' });
+  await settled();
+  assert.equal(edits().at(-1)!.do, 'set');
 });

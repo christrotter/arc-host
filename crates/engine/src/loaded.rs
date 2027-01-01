@@ -456,6 +456,17 @@ impl Loaded {
         })
     }
 
+    /// What a board couldn't use of this that's fine in `was`, so it can't be saved. What was wrong already, as new
+    /// firmware no longer has it, keeps nobody from changing something else.
+    pub fn broken_since(&self, was: &Loaded, pedals: Option<&Pedals>) -> Vec<Problem> {
+        let all = self.problems(pedals);
+        if all.is_empty() {
+            return all;
+        }
+        let before = was.problems(pedals);
+        all.into_iter().filter(|problem| !before.contains(problem)).collect()
+    }
+
     pub fn json(&self, pedals: Option<&Pedals>) -> Value {
         self.look(pedals, setup_json)
     }

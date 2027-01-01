@@ -21,26 +21,31 @@
 | Settings | three tabs. General: the service (start, stop, restart, and whether it starts at login), updates and permissions. Appearance: the theme, the mode and the palette. Data: the folders for backups and firmware, and how much there is of metrics and logs and may be |
 | Developer | only with a firmware folder: building firmware, and a new version of the template |
 
-⌘1 to ⌘7 show them, ⌘, Settings, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, "Load previous save" and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`). "Load previous save" lists the last 25 (`Backups.tsx`). The one that's current drops what isn't saved, and another one makes unsaved changes.
+⌘1 to ⌘7 show them, ⌘, Settings, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘K goes to the search at the top, and ⌘F to the page's own one if it has one. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, "Load previous save" and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`). "Load previous save" lists the last 25 (`Backups.tsx`). The one that's current drops what isn't saved, and another one makes unsaved changes.
+
+**The top of the window** (`Top.tsx`) has an icon for each device in the colour of how it is, one for a trackball that's due for a cleaning, the pages, the search and how the service is. Words are only there when something isn't normal (`conditions.ts` has them all). Each leads to where it's put right. **The search** (`Search.tsx`) finds keys by what they do, keycodes and the keyboard's settings on every layer, which the core looks for (`find` in `service.md`), and the app's pages and its own settings, which it knows itself.
 
 ## How it works
 
 - **The service makes the page.** The page sends the layer, what's open, the unsaved changes and what the user just did. It gets back all there is to draw, and the new list of changes (`look` in `service.md`, 7-9 ms with 19 layers).
 - **Unsaved changes stay with their keyboard,** also while it's unplugged and after quitting. Undo goes back 200 steps, and starts again with the app.
-- **With two keyboards, the one on show gets the edits,** and it doesn't have to be the one in use. It's the one that the user clicked on the Devices page, for the other pages too, else the one in use. The top of the window and the save button name it. An edit, Undo or save stays with the keyboard that was on show when it was made. Once a picked one is unplugged, the one in use is on show, and it comes back by itself only if its own page is still open. The icon in the menu bar is always about the one in use.
+- **With two keyboards, the one on show gets the edits,** and it doesn't have to be the one in use. It's the one that the user clicked on the Devices page, for the other pages too, else the one in use. Its name and ID are over its picture, and a click there switches to the other one. An edit, Undo or save stays with the keyboard that was on show when it was made. Once a picked one is unplugged, the one in use is on show, and it comes back by itself only if its own page is still open. The icon in the menu bar is always about the one in use.
 - **They never block.** The user can go on while a save runs. What's changed meanwhile stays unsaved.
 - **What the keyboard has already isn't listed as unsaved,** even if the app never heard that the save was done. Values are compared as the keyboard's files have them, as a few are written in other words: `CORAL` as `[11, 176]`, until the old host is gone.
 - **The search for a keycode** takes its names, what's on the key, its words and its group: `KC_VOLU`, `vol`, "volume" and "sound" all find the same one. What fits equally well stays in the list's order, so what nobody wrote words for comes last. The key's own keycode is marked if it's listed, also if the file has it under another name (`MO(4)` for `MO(_NAV)`).
-- **The keyboard's own settings, WLED's address, a backup that's brought back and a template's upgrade are changes like any other,** with the same Undo and Save. Some of them make the keyboard start again, and the button then says "Save and restart it".
-- **A layer can be copied for another app,** a base layer too. The copy has everything but the label. What an app layer can't have is then listed as a problem, as anywhere else.
+- **The keyboard's own settings, WLED's address, a backup that's brought back and a template's upgrade are changes like any other,** with the same Undo and Save. Some of them make the keyboard start again, and the button then says "Save and restart".
+- **A layer can be copied for another app,** a base layer too. The copy has everything but the label. What an app layer can't have is left out, and a message says what that was (`leftOut`).
+- **What the boards can't use isn't saved.** The list of unsaved changes says which place and why, and Save waits. Only what the changes break counts: what was broken before, such as a keycode that newer firmware no longer has, is marked on its key and holds up nothing.
+- **Several keys at once:** ⇧-click adds one or takes it out, and a box that's drawn round some picks those. The picture's own buttons are marked, and a bar over it has Edit, Copy (⌘C), Paste (⌘V) and Reset to default. In the editor each change goes to all of them that have that setting (`each` in the core's edits). What's pasted is what the copied keys have at that moment (`paste`), on any layer: one goes on all that are picked, and a few go on as many, one by one. All of it is one step for Undo. Balls, led panels and pedals can't be picked.
+- **A right-click on a layer** has Rename, Copy to another app and, for an app's, Delete. The name is the one for the keyboard's screen, as the list shows that.
 - **The logs are read by the app itself,** from their folder, so they're there when the service isn't. It reads what's new once a second, only while the window can be seen, and draws only the lines in sight: a full log of 5 MB opens in about 60 ms.
 - **A log starts with its errors and warnings only.** The buttons for levels and tags are kept from one log to the next, but not once the user leaves the page, so a forgotten one hides nothing. No tag picked is All.
 - **To edit a setup as text,** let the service copy it to a folder (Settings), change a copy of those files, and bring that back with "Load from folder…" (Settings, Data).
-- **If another computer changed the same thing,** the list of changes asks: "Keep mine" or "Use theirs". Saving waits for that.
+- **If another computer changed the same thing,** the list of changes asks: "Keep local changes" or "Use remote changes". Saving waits for that.
 - **Closing the window hides it,** and it goes on following the keyboard.
 - **Quitting hides the window at once, and ends a little later:** after a save that's still running, and 0.7 s for WebKit, which writes what a page keeps up to half a second late. Without that, the last change was lost in 4 of 14 tries. Opening the app again meanwhile brings it back.
 - **The window shows once there's something in it,** after 1.5 s at the latest.
-- **"Add an app" asks the computer:** which apps run, and whose window was clicked. Neither needs a permission. Sites and recent apps come from the service.
+- **"Add an app" asks the computer:** which apps are installed, which of them run, and whose window was clicked. Neither needs a permission. Sites and recent apps come from the service.
 - **Its own settings are in the service's `settings.json`,** under `app`: the theme, the palette for each theme, the user's own colours for leds, the last haptics.
 - **Settings and Metrics have no bar with Save,** unless something isn't saved: nothing on them goes to the keyboard.
 - **What goes wrong in it is in the service's log,** as "the app: …".
@@ -59,7 +64,7 @@ There's one, for every kind of part and for a layer (`editor/Editor.tsx`). It fi
 - **About ten keycodes are listed,** the user's own first. A search finds the rest.
 - **A keycode is made and changed in a menu that takes the list's place** (`editor/Menu.tsx`), also for an encoder's turn. Pedals only have QMK's, so there's none for them. It's for the user's own keycodes, and for QMK's and the keyboard's, which can have a description and a default colour. What's done in it is an edit like any other, but until its button is pressed the store remembers how it was before: Esc, ✕, Cancel and going anywhere else put that back, Undo and Save wait, and only what was there before is kept on the disk. With the button all of it is one step for Undo.
 - **A new one's name comes from the core,** from what was searched for, or else from what it does (`suggested`).
-- **A keycode from the list of unsaved changes or problems** opens the same menu by itself, over the keyboard.
+- **A keycode from the list of unsaved changes or from the search** opens the same menu by itself, over the keyboard.
 - **Undo while an editor is open leaves it open,** if the step was on the same layer. Otherwise it goes to the layer that it was on.
 
 ## A device file

@@ -5,7 +5,7 @@ import { share } from './share.ts';
 import { Failed, type Heard, type Newer, type Shell } from './shell.ts';
 import type { Palette } from './theme/format.ts';
 import type { Themes } from './theme/wear.ts';
-import type { About, AppSettings, At, Board, Change, Edit, Look, Match, Open, Status } from './types.ts';
+import type { About, AppSettings, At, Board, Change, Edit, Found, Look, Match, Open, Status } from './types.ts';
 import { alone } from './words.ts';
 
 /** Unsaved changes, and what has been saved since the list was made. */
@@ -68,9 +68,15 @@ export interface State {
   /** what's open on the layer */
   open: Open | null;
   making: Making | null;
+  /** the keys that are picked together, by their names, in the order that they're in on the keyboard */
+  chosen: string[];
+  /** what's copied: those keys on that layer, as they are once they're pasted */
+  copied: { layer: string; parts: string[] } | null;
   /** the one on the page of devices, by [`keyOf`], or `wled`, or `bare` for a new half. The keyboard if it's null */
   device: string | null;
   part: Part;
+  /** which tab of its own each of the other pages has open, if the user has picked one */
+  tabs: Partial<Record<TabName, string>>;
   /** a setting that the user wants to see, which is on one of the tabs */
   sought: At | null;
   page: Look | null;
@@ -139,9 +145,12 @@ const keyboardsOf = (all: Board[]) => all.filter(({ product }) => product === 'k
 /** Whether it has to be said which keyboard something's about. */
 export const hasSeveral = (state: State) => keyboardsOf(boardsOf(state)).length > 1;
 
+/** Its name and its ID. */
+export const nameOf = (board: Board) => `${board.name} (${keyOf(board).slice(0, 8)})`;
+
 /** With two keyboards it takes more than the name. */
 export const titleOf = (board: Board, state: State) =>
-  board.product === 'keyboard' && hasSeveral(state) ? `${board.name} (${keyOf(board).slice(0, 8)})` : board.name;
+  board.product === 'keyboard' && hasSeveral(state) ? nameOf(board) : board.name;
 
 /** Whether a pedal is in its bootloader and nothing will come of it. An install that runs or has failed has its own words. */
 export function isPedalStuck({ status }: State): boolean {
@@ -170,7 +179,7 @@ export function deviceOf(state: State): Board | 'wled' | 'bare' | 'pedal' | 'ins
 
 export class Store {
   #state: State = {
-    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, making: null, device: null, part: 'Firmware', sought: null,
+    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, making: null, chosen: [], copied: null, device: null, part: 'Firmware', tabs: {}, sought: null,
     page: null, trouble: null, wrong: null, about: null, told: 0, rolled: 0, canUndo: false, canRedo: false, isSaving: false,
     progress: 0, written: 0, notice: null, themes: null, draft: null, update: { newer: null, look: 'none yet' },
   };
@@ -230,6 +239,9 @@ export class Store {
         return;
       case 'showUpdate':
         this.openTab('settings');
+        return;
+      case 'failed':
+        this.tell(String(heard.why));
         return;
       case 'gone':
         this.#set({ service: 'gone', isSaving: false });
@@ -325,7 +337,7 @@ export class Store {
     this.dropKeycode();
     this.#about = null;
     this.#stroke = null;
-    this.#set({ board, page: null, open: null, about: null, wrong: null, trouble: null });
+    this.#set({ board, page: null, open: null, about: null, wrong: null, trouble: null, chosen: [], copied: null });
     this.#showSteps();
   }
 
@@ -400,16 +412,37 @@ export class Store {
   }
 
   openTab = (tab: TabName) => this.#go({ tab });
+  /** One of the page's own tabs. */
+  openTabOf = (tab: TabName, name: string) => {
+    this.#set({ tabs: { ...this.#state.tabs, [tab]: name } });
+    this.openTab(tab);
+  };
   show = (layer: string) => this.#go({ tab: 'keyboard', layer });
   /** The keyboard's page if it's null. */
   showDevice = (device: string | null) => this.#go({ tab: 'devices', device });
   showPart = (part: Part) => this.#go({ part });
 
+  /** Puts another keyboard on show, until the user picks one again. */
+  turnTo = (board: Board) => {
+    this.#chosen = board.isActive ? null : board.id;
+    if (board.id === this.#state.board?.id) return;
+    this.#turnTo(board);
+    this.#refresh();
+  };
+
+  /** What fits what was typed, with the changes that aren't saved. */
+  find = (text: string): Promise<Found[]> => {
+    const { board } = this.#state;
+    if (!board?.id) return Promise.resolve([]);
+    const { changes, saved } = this.#desk(board.id).now;
+    return this.#shell.ask<Found[]>({ do: 'find', board: board.id, text, changes, saved });
+  };
+
   /** Goes to what's at a place. */
   goTo = ({ layer, part, field, keycode, keyboard, template }: At) => {
     if (keycode) return this.openKeycode(keycode);
     if (keyboard === 'wled') return this.showDevice('wled');
-    if (keyboard === 'recordMotion') return this.openTab('trackball');
+    if (keyboard === 'recordMotion') return this.openTabOf('trackball', 'Overview');
     if (keyboard || template) {
       this.#go({ tab: 'devices', device: null, part: template ? 'Firmware' : 'Config' });
       return this.#set({ sought: keyboard ? { keyboard } : null });
@@ -421,6 +454,8 @@ export class Store {
   openEditor = (open: Open | null) => {
     this.dropKeycode();
     this.#stroke = null;
+    // one that isn't among them is opened by itself
+    if (open && !(open !== 'layer' && 'part' in open && this.#state.chosen.includes(open.part))) this.choose([]);
     this.#set({ open, wrong: null, ...(open === null && this.#state.page && { page: { ...this.#state.page, editor: null } }) });
     if (open) this.#refresh();
   };
@@ -433,13 +468,48 @@ export class Store {
 
   // ---- edits
 
+  /** Picks some keys together, in place of those that were. */
+  choose = (chosen: string[]) => (chosen.length > 0 || this.#state.chosen.length > 0) && this.#set({ chosen });
+
+  copy = () => {
+    const { chosen, page } = this.#state;
+    if (page && chosen.length > 0) this.#set({ copied: { layer: page.layer, parts: chosen } });
+  };
+
+  /** One that's copied goes on all that are picked, and a few go on as many, one by one. */
+  paste = () => {
+    const { chosen, copied, page } = this.#state;
+    if (!page || !copied || chosen.length === 0) return;
+    const { layer, parts } = copied;
+    if (parts.length > 1 && parts.length !== chosen.length) {
+      return this.tell(`${parts.length} keys copied. Select 1 to copy, or ${parts.length} to paste on.`);
+    }
+    const pairs = chosen.map((to, i) => [parts.length > 1 ? parts[i]! : parts[0]!, to]);
+    this.edit({ do: 'paste', from: layer, to: page.layer, parts: pairs });
+  };
+
+  resetChosen = () => {
+    const { chosen, page } = this.#state;
+    if (page && chosen.length > 0) this.edit({ do: 'each', parts: chosen, edit: { do: 'reset', at: { layer: page.layer, part: chosen[0]! } } });
+  };
+
+  /** What's done in the editor to one of the keys that are picked together is done to all of them. */
+  #forAll(edit: Edit): Edit {
+    const { open, chosen, page } = this.#state;
+    const at = edit.at as At | undefined;
+    const isOne = !!open && open !== 'layer' && 'part' in open && at?.part === open.part && at.layer === page?.layer;
+    if (!isOne || chosen.length < 2 || !chosen.includes(at!.part!) || !['set', 'reset'].includes(edit.do)) return edit;
+    return { do: 'each', at: edit.at!, parts: chosen, edit };
+  }
+
   /** `stroke` names what the user is in the middle of, so all of it is one step for Undo. */
   edit = (edit: Edit, stroke: string | null = null) => {
     const last = this.#jobs.at(-1);
     // only the last of a slider's is worth asking for
     const { board } = this.#state;
-    if (last && 'edit' in last && stroke && last.stroke === stroke && last.board?.id === board?.id) last.edit = edit;
-    else this.#jobs.push({ board, edit, stroke });
+    const wanted = this.#forAll(edit);
+    if (last && 'edit' in last && stroke && last.stroke === stroke && last.board?.id === board?.id) last.edit = wanted;
+    else this.#jobs.push({ board, edit: wanted, stroke });
     void this.#run();
   };
 
@@ -642,7 +712,7 @@ export class Store {
       this.#saving = null;
       // another one can be on show by now
       const its = this.#state.board?.id === board ? undefined : boardsOf(this.#state).find(({ id }) => id === board);
-      const what = its ? `${titleOf(its, this.#state)} isn’t saved` : 'Not saved';
+      const what = its ? `${titleOf(its, this.#state)} isn’t saved` : 'Save failed';
       this.#set({ isSaving: false, notice: trouble === null ? null : { text: `${what}: ${trouble}`, isBad: true } });
       this.#showSteps(board);
     });
@@ -682,7 +752,7 @@ export class Store {
     const board = wanted ? wanted.board : this.#state.board;
     const open = this.#opened();
     if (!board?.id || service !== 'here') {
-      const why = 'Nothing can be changed while the service isn’t running.';
+      const why = 'Can’t make changes: host service not running.';
       if (wanted?.done) wanted.done(why);
       else if (wanted) this.tell(why);
       return;
@@ -719,6 +789,7 @@ export class Store {
         // the user has gone on to something else
         this.#isStale = true;
       } else {
+        if (page.leftOut) this.tell(`Not copied. ${page.leftOut.join(' · ')}`, false);
         this.#set({ page: share(this.#state.page, page), trouble: null, ...there, ...(edit && { wrong: null }) });
       }
       if (making && this.#state.making && isMaking && (keycode || edit?.do === 'new')) {

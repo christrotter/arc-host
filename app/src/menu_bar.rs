@@ -1,5 +1,8 @@
 //! The icon in the menu bar. A click on it shows the window or hides it, and one with the other button has a menu.
 
+use std::mem::replace;
+use std::sync::{Mutex, PoisonError};
+
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -14,24 +17,52 @@ const FINE: Image = include_image!("icons/menu.png");
 const EMPTY: Image = include_image!("icons/menu-empty.png");
 const TROUBLE: Image = include_image!("icons/menu-trouble.png");
 
-fn menu(app: &AppHandle, newer: Option<&str>) -> tauri::Result<Menu<Wry>> {
+/// What the menu has depends on these.
+struct Now {
+    /// a newer app is there
+    has_newer: bool,
+    is_running: bool,
+}
+
+static NOW: Mutex<Now> = Mutex::new(Now { has_newer: false, is_running: false });
+
+fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let Now { has_newer, is_running } = *NOW.lock().unwrap_or_else(PoisonError::into_inner);
     let mut menu = MenuBuilder::new(app).text("open", format!("Open {TITLE}"));
-    if let Some(version) = newer {
-        menu = menu.text("update", format!("Update to {version}…"));
+    if has_newer {
+        menu = menu.text("update", format!("Update {TITLE} to latest"));
     }
+    menu = menu.separator();
+    menu = match is_running {
+        true => menu.text("restart", "Restart host service").text("stop", "Stop host service"),
+        false => menu.text("start", "Start host service"),
+    };
     menu.separator().text("quit", format!("Quit {TITLE}")).build()
 }
 
-/// Has the newer app's version in the menu, if there's one.
-pub fn offer(app: &AppHandle, newer: Option<&str>) -> tauri::Result<()> {
-    app.tray_by_id(ID).map_or(Ok(()), |icon| icon.set_menu(Some(menu(app, newer)?)))
+/// Makes the menu again if something has changed.
+fn change(app: &AppHandle, change: impl FnOnce(&mut Now) -> bool) -> tauri::Result<()> {
+    if !change(&mut NOW.lock().unwrap_or_else(PoisonError::into_inner)) {
+        return Ok(());
+    }
+    app.tray_by_id(ID).map_or(Ok(()), |icon| icon.set_menu(Some(menu(app)?)))
+}
+
+/// Has the newer app in the menu, if there's one.
+pub fn offer(app: &AppHandle, has_newer: bool) -> tauri::Result<()> {
+    change(app, |now| replace(&mut now.has_newer, has_newer) != has_newer)
+}
+
+/// Has what can be done with the service in the menu.
+pub fn service_is(app: &AppHandle, is_running: bool) -> tauri::Result<()> {
+    change(app, |now| replace(&mut now.is_running, is_running) != is_running)
 }
 
 pub fn add(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(ID)
         .icon_templated(EMPTY)
         .tooltip(TITLE)
-        .menu(&menu(app, None)?)
+        .menu(&menu(app)?)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|icon, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {

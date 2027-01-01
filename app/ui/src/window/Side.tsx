@@ -50,13 +50,16 @@ interface ItemProps {
   picture?: ReactNode;
   signs?: ReactNode;
   onShow(): void;
+  /** a click with the other button, with where it was */
+  onMenu?(at: DOMRect): void;
 }
 
-export function Item({ id, title, words, isOn, isEdited, picture, signs, onShow }: ItemProps) {
+export function Item({ id, title, words, isOn, isEdited, picture, signs, onShow, onMenu }: ItemProps) {
   return (
     <button
       type="button" className={names({ item: true, on: isOn, bare: !picture })} data-item={id} aria-current={isOn}
       tabIndex={isOn ? 0 : -1} title={words} onClick={onShow}
+      onContextMenu={onMenu && (({ clientX, clientY }) => onMenu(new DOMRect(clientX, clientY, 0, 0)))}
     >
       {picture}
       <span className={names({ title: true, edited: isEdited })}>{title}</span>

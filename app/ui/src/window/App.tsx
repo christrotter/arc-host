@@ -4,7 +4,7 @@ import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
 import { KeycodeMenu } from '../editor/Menu.tsx';
 import type { State, TabName } from '../store.ts';
-import { stateOf } from './conditions.ts';
+import { keyboardIs } from './conditions.ts';
 import { Changes } from './Changes.tsx';
 import { DeveloperPage } from './Developer.tsx';
 import { DeviceList, DevicePage } from './Devices.tsx';
@@ -77,20 +77,17 @@ const isOnTheWay = (state: State) => state.service === 'here' && keyboardOf(stat
 
 /** What's there instead of a board: why there's none, and what would help. */
 function Empty({ state }: { state: State }) {
-  const { service, status, trouble } = state;
+  const { service, trouble } = state;
   const { shell, store } = useHere();
   if (isOnTheWay(state)) return null;
   const now = keyboardOf(state);
-  const { words } = stateOf(now, state);
+  const { words } = keyboardIs(now, state);
   return (
     <div className="empty">
       <h1>{words}</h1>
       {service === 'gone' && (
-        <>
-          <Button look="main-one" onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start host service</Button>
-        </>
+        <Button look="main-one" onClick={() => shell.start().catch((why) => store.tell(String(why)))}>Start host service</Button>
       )}
-      {service === 'here' && !now && !status?.away && <p>No keyboard plugged in.</p>}
       {now?.stage === 'ready' && trouble && <p>{trouble}</p>}
     </div>
   );
@@ -117,7 +114,8 @@ function useKeys() {
       const tab = tabs.find((one, i) => !shiftKey && (key === String(i + 1) || (key === ',' && one.value === 'settings')));
       if (tab) store.openTab(tab.value);
       else if (key === 's' && !shiftKey) store.save();
-      else if (key === 'f' && !shiftKey) document.querySelector<HTMLElement>('[data-search]')?.focus();
+      else if (key === 'f' && !shiftKey) (document.querySelector<HTMLElement>('[data-search]') ?? document.querySelector<HTMLElement>('[data-find]'))?.focus();
+      else if (key === 'k' && !shiftKey) document.querySelector<HTMLElement>('[data-find]')?.focus();
       // what's in a field has an Undo of its own
       else if (key === 'z' && !(isText && target.value)) shiftKey ? store.redo() : store.undo();
       else if (key === 'y' && !shiftKey && !(isText && target.value)) store.redo();

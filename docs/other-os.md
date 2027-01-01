@@ -22,7 +22,7 @@ The comment on each function in `crates/os/src/macos/` is its full promise. Read
 | `watch_volume` | encoders that show the volume | `volume.rs` | "The volume" below |
 | `site`, `BROWSER`, `allow_site` | a layer for a site | `events.rs`, an Apple Event to Chrome | a browser extension with native messaging |
 | `allow_control`, `show_privacy` | permissions, for the meeting keys | `events.rs`, `docs/macos-permissions.md` | an OS without such a permission says `Yes` |
-| `running_apps`, `app_with_id`, `app_with_name`, `app_at`, `pick_app` | picking an app for a layer | `apps.rs`, `crosshair.rs` | |
+| `running_apps`, `installed_apps`, `app_with_id`, `app_with_name`, `app_at`, `pick_app` | picking an app for a layer | `apps.rs`, `crosshair.rs` | "The installed apps" below |
 | `open_address`, `reveal` | showing an address or a file | `apps.rs` | |
 | `keep_frame`, `pick_file`, `pick_folder` | the window | `window.rs` | |
 | `login` | the service starts at login, and stops and starts ("Start at login" below) | `login.rs`, launchd | Windows: a normal program started at sign-in, not a Windows Service, which can't see the app in front. Linux: a systemd user unit |
@@ -87,3 +87,15 @@ One section for each feature that needs more than the table says. A new feature 
 **For the others** (suggested). Windows 10 and later: `DnsServiceBrowse` in `dnsapi.dll`, and Windows itself resolves `.local` names. Linux: `avahi-browse -t -p _wled._tcp`, if Avahi runs.
 
 **How to tell that it works.** Check A129 in `docs/testing/any-os.md`, and for macOS's question M12 in `macos.md`.
+
+### The installed apps
+
+**What the person sees.** "Add app layer" and "Copy to another app..." list every app on the computer: those that were in front lately, then those that run, then the rest by name. A search leaves what fits.
+
+**What the function promises.** `installed_apps` gives each app once, with its id, the name that people know and a picture, by name. The id is the same that `watch_front` gives for it, or its layer would never come on. An app that never has a window isn't there. It may take a moment: the page shows those that run first.
+
+**How macOS does it.** It looks for `.app` in `/Applications`, `/System/Applications` and the user's own `Applications`, up to three folders deep, as Utilities and some makers have a folder. It takes 0.16 s with their pictures. One with `LSBackgroundOnly` is left out.
+
+**For the others.** Windows: the shortcuts in both Start menu folders, and packaged apps from `shell:AppsFolder`. The id has to be worked out from what the shortcut starts. Linux: the `.desktop` files in `$XDG_DATA_DIRS/applications`, without those with `NoDisplay`. (Suggested, untested.)
+
+**How to tell that it works.** Check A140 in `docs/testing/any-os.md`, with an app that doesn't run.

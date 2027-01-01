@@ -365,7 +365,11 @@ pub fn place(look: &Lookup, at: &Place) -> String {
     }
 }
 
+/// For a name that comes after others. One like LED stays as it is.
 pub fn lower_first(text: &str) -> String {
+    if text.chars().nth(1).is_some_and(char::is_uppercase) {
+        return text.into();
+    }
     let mut all = text.chars();
     all.next().map_or_else(String::new, |first| first.to_lowercase().chain(all).collect())
 }

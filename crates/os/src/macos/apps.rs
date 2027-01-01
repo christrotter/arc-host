@@ -1,8 +1,9 @@
 //! The apps on this computer, for the app to show and pick from. None of it needs a permission.
 #![allow(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::ptr::null_mut;
 
@@ -13,7 +14,7 @@ use objc2_app_kit::{
     NSApplicationActivationPolicy, NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext,
     NSImage, NSRunningApplication, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSFileManager, NSNumber, NSPoint, NSRect, NSSize, NSString};
 
 use crate::Known;
 
@@ -70,6 +71,56 @@ pub fn running_apps() -> Vec<Known> {
         .filter(|app| app.activationPolicy() == NSApplicationActivationPolicy::Regular)
         .filter_map(|app| known(&app))
         .collect()
+}
+
+/// Where apps are, and the folders in there that have some too.
+fn places() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(|home| Path::new(&home).join("Applications"));
+    let all = ["/Applications", "/System/Applications", "/System/Cryptexes/App/System/Applications"];
+    let tops = all.iter().map(PathBuf::from).chain(home);
+    tops.chain([PathBuf::from("/System/Library/CoreServices/Finder.app")]).collect()
+}
+
+/// The apps in a folder, and in the folders in that one: some come in one of their own.
+fn apps_in(folder: &Path, deeper: usize, all: &mut Vec<PathBuf>) {
+    if folder.extension().is_some_and(|kind| kind == "app") {
+        return all.push(folder.into());
+    }
+    let Some(within) = std::fs::read_dir(folder).ok().filter(|_| deeper > 0) else { return };
+    for one in within.flatten().map(|one| one.path()).filter(|one| one.is_dir()) {
+        apps_in(&one, deeper - 1, all);
+    }
+}
+
+/// Every app in the places where they're installed, by name. One that never has a window isn't there.
+pub fn installed_apps() -> Vec<Known> {
+    let mut files = Vec::new();
+    places().iter().for_each(|place| apps_in(place, 3, &mut files));
+    let mut all = BTreeMap::new();
+    for file in files {
+        let found = autoreleasepool(|_| {
+            let path = NSString::from_str(file.to_str()?);
+            let bundle = NSBundle::bundleWithPath(&path)?;
+            let says = |name: &str| bundle.objectForInfoDictionaryKey(&NSString::from_str(name));
+            // it's there as a number, a yes or a text, and only for those that have none
+            if says("LSBackgroundOnly").is_some() {
+                return None;
+            }
+            let name = NSFileManager::defaultManager().displayNameAtPath(&path).to_string();
+            Some(Known {
+                bundle_id: bundle.bundleIdentifier()?.to_string(),
+                name: name.strip_suffix(".app").unwrap_or(&name).into(),
+                picture: picture(&NSWorkspace::sharedWorkspace().iconForFile(&path)),
+            })
+        });
+        if let Some(app) = found {
+            // the same one can be there twice, and the first place counts
+            all.entry(app.bundle_id.clone()).or_insert(app);
+        }
+    }
+    let mut all: Vec<_> = all.into_values().collect();
+    all.sort_by_key(|app| app.name.to_lowercase());
+    all
 }
 
 /// An app that's on this computer, whether it runs or not.
@@ -154,6 +205,18 @@ mod tests {
         assert_eq!((not_running.name.as_str(), not_running.picture.is_some()), ("Chess", true));
         assert_eq!(app_with_id("com.example.nothing"), None);
         assert_eq!(app_with_name("no app is called this"), None);
+    }
+
+    #[test]
+    fn every_installed_app_is_there_once() {
+        let all = installed_apps();
+        let ids: std::collections::BTreeSet<_> = all.iter().map(|app| &app.bundle_id).collect();
+        assert_eq!(ids.len(), all.len());
+        let name = |id: &str| all.iter().find(|app| app.bundle_id == id).map(|app| app.name.as_str());
+        assert_eq!(name("com.apple.finder"), Some("Finder"));
+        assert_eq!(name("com.apple.Chess"), Some("Chess"));
+        assert!(name("com.apple.Terminal").is_some(), "it's in a folder of its own");
+        assert!(all.iter().all(|app| app.picture.is_some()));
     }
 
     #[test]

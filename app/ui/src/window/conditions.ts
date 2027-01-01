@@ -10,28 +10,45 @@ export interface Condition {
   kind: string;
 }
 
+const NOT_RUNNING = 'Host service not running';
+
 /** How a board is. Without one it's not there. */
 export function stateOf(board: Board | undefined, { service, status }: State): Condition {
-  if (service === 'unknown') return { words: 'Connecting…', kind: '' };
-  if (service === 'gone') return { words: 'The service isn’t running', kind: 'trouble' };
-  if (status?.away) return { words: `Not in use: ${status.away}`, kind: 'trouble' };
+  if (service === 'unknown') return { words: 'Connecting...', kind: '' };
+  if (service === 'gone') return { words: NOT_RUNNING, kind: 'trouble' };
+  if (status?.away) return { words: `Device in use by another app: ${status.away}`, kind: 'trouble' };
   if (!board) return { words: 'Not plugged in', kind: '' };
   switch (board.stage) {
     case 'starting':
-      return { words: 'Connecting…', kind: '' };
+      return { words: 'Connecting...', kind: '' };
     case 'loading':
-      return { words: 'Reading what’s on it…', kind: '' };
+      return { words: 'Reading device...', kind: '' };
     case 'restarting':
-      return { words: 'Starting again…', kind: '' };
+      return { words: 'Starting...', kind: '' };
     case 'writingOther':
-      return { words: 'Writing the other half’s firmware: leave the cable in', kind: 'warn' };
+      return { words: 'Writing split half: leave cable plugged in', kind: 'warn' };
     case 'flashing':
-      return { words: 'Getting its firmware', kind: 'warn' };
+      return { words: 'Getting firmware', kind: 'warn' };
     case 'trouble':
-      return { words: alone(board.trouble ?? 'something’s wrong'), kind: 'trouble' };
+      return { words: alone(board.trouble ?? 'device error'), kind: 'trouble' };
     case 'ready':
       return board.warning ? { words: alone(board.warning), kind: 'trouble' } : { words: 'Connected', kind: 'ready' };
   }
+}
+
+/** The same for the keyboard on show, or why there's none. */
+export function keyboardIs(board: Board | undefined, state: State): Condition {
+  const now = stateOf(board, state);
+  if (board || state.service !== 'here' || state.status?.away) return now;
+  return { ...now, words: state.status?.boards.length ? 'No keyboard plugged in' : 'No devices detected' };
+}
+
+/** The background service, as the top of the window has it. */
+export function serviceIs({ service, status }: State): Condition {
+  if (service === 'unknown') return { words: 'Connecting...', kind: '' };
+  if (service === 'gone' || !status) return { words: NOT_RUNNING, kind: 'trouble' };
+  if (Object.values(status.allowed).includes('no')) return { words: 'Permission missing', kind: 'warn' };
+  return { words: 'Running', kind: 'ready' };
 }
 
 /** With two keyboards, whether it's the one in use. */
@@ -45,7 +62,7 @@ export function healthOf({ state, why }: Health, fine: string): Condition {
 }
 
 export function wledOf({ service, status }: State): Condition {
-  if (service !== 'here' || !status) return { words: 'The service isn’t running', kind: '' };
+  if (service !== 'here' || !status) return { words: NOT_RUNNING, kind: '' };
   return status.wled.address ? healthOf(status.wled, 'Connected') : { words: 'Not set up', kind: '' };
 }
 

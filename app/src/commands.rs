@@ -53,6 +53,12 @@ pub async fn apps() -> Result<Vec<Shown>, String> {
     aside(|| os::running_apps().into_iter().map(shown).collect()).await
 }
 
+/// Every one that's installed, which takes longer.
+#[tauri::command]
+pub async fn installed_apps() -> Result<Vec<Shown>, String> {
+    aside(|| os::installed_apps().into_iter().map(shown).collect()).await
+}
+
 #[tauri::command]
 pub async fn app(bundle_id: Option<String>, name: Option<String>) -> Result<Option<Shown>, String> {
     let find = move || match (bundle_id, name) {
@@ -105,7 +111,7 @@ pub async fn build() -> Result<Option<String>, String> {
 pub async fn look_for_update(app: AppHandle) -> Result<Option<Newer>, String> {
     let found = aside(update::look).await??;
     let version = found.as_ref().map(|found| found.version.clone());
-    menu_bar::offer(&app, version.as_deref()).map_err(|why| why.to_string())?;
+    menu_bar::offer(&app, version.is_some()).map_err(|why| why.to_string())?;
     Ok(found)
 }
 
@@ -151,32 +157,35 @@ pub async fn login() -> Result<&'static str, String> {
 
 #[tauri::command]
 pub async fn start() -> Result<(), String> {
-    aside(|| {
-        os::login::start()?;
-        service::wait_until(true)
-    })
-    .await?
+    aside(start_service).await?
+}
+
+pub fn start_service() -> Result<(), String> {
+    os::login::start()?;
+    service::wait_until(true)
 }
 
 /// Stops the service until it's started again, or until the next login.
 #[tauri::command]
 pub async fn stop() -> Result<(), String> {
-    aside(|| {
-        update::refuse_while_busy("Stop it")?;
-        os::login::end()?;
-        service::wait_until(false)
-    })
-    .await?
+    aside(stop_service).await?
+}
+
+pub fn stop_service() -> Result<(), String> {
+    update::refuse_while_busy("Stop it")?;
+    os::login::end()?;
+    service::wait_until(false)
 }
 
 #[tauri::command]
 pub async fn restart() -> Result<(), String> {
-    aside(|| {
-        update::refuse_while_busy("Restart it")?;
-        os::login::restart()?;
-        service::wait_until(true)
-    })
-    .await?
+    aside(restart_service).await?
+}
+
+pub fn restart_service() -> Result<(), String> {
+    update::refuse_while_busy("Restart it")?;
+    os::login::restart()?;
+    service::wait_until(true)
 }
 
 /// Whether the service is started at the next login. It goes on running, or not, as it is.

@@ -37,6 +37,7 @@ pub struct Look {
     pub edits: Vec<Edit>,
     /// whether the keyboard starts again when they're saved
     pub restarts: bool,
+    /// what a board couldn't use of the edits, so they can't be saved
     pub problems: Vec<Trouble>,
 }
 
@@ -126,7 +127,10 @@ pub struct Now<'a> {
     pub has_settings: bool,
     pub changes: &'a [Change],
     pub refused: &'a [(Place, Refused)],
+    /// everything that a board can't use
     pub problems: &'a [Problem],
+    /// those that the changes bring
+    pub broken: &'a [Problem],
 }
 
 /// The layers as the app lists them.
@@ -147,9 +151,17 @@ pub struct Page {
     pub keycode: Option<String>,
 }
 
+/// What couldn't come along with a copy, in words, each once. Null if it all did.
+pub fn left_out(look: &Lookup, problems: &[Problem]) -> Value {
+    let mut all: Vec<_> =
+        problems.iter().map(|Problem { at, why }| format!("{}: {why}", words::place(look, at))).collect();
+    all.dedup();
+    if all.is_empty() { Value::Null } else { json!(all) }
+}
+
 /// The page for a layer, or for the bottom one if that's gone.
 pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
-    let Now { look, templates, has_settings, changes, refused, problems } = *now;
+    let Now { look, templates, has_settings, changes, refused, problems, broken } = *now;
     let layers = in_order(look);
     let shown = layers.iter().find(|one| one.name == layer).or(layers.first()).ok_or("the keyboard has no layers")?;
     let view = View { stack: Stack::new(look, shown), templates, has_settings, changes, problems };
@@ -209,7 +221,7 @@ pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
         template: (page.open == Some(Open::Keyboard)).then(|| view.made()),
         restarts: changes.iter().any(takes_restart),
         edits: changes.iter().map(edit).collect(),
-        problems: problems.iter().map(trouble).collect(),
+        problems: broken.iter().map(trouble).collect(),
     })
 }
 

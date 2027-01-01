@@ -150,6 +150,7 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
         "save" => saved(engine.save(board()?, changes(request)?)),
         "look" => parts.look(board()?, request).map_err(error),
         "about" => parts.about(board()?, request).map_err(error),
+        "find" => parts.find(board()?, request).map_err(error),
         "keycode" => parts.keycode(board()?, request).map_err(error),
         "play" => parts.play(board()?, request).map_err(error),
         "demo" => {

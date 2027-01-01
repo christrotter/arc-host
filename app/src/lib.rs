@@ -102,6 +102,17 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     MenuBuilder::new(app).items(&[&own, &edit, &window]).build()
 }
 
+/// Does what the icon's menu says about the service. Why it didn't work is for the window.
+fn run_service(app: &AppHandle, what: fn() -> Result<(), String>) {
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Err(why) = what() {
+            show(&app);
+            _ = app.emit("heard", json!({"event": "failed", "why": why}));
+        }
+    });
+}
+
 fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
     let handle = app.handle().clone();
     app.set_menu(menu(&handle)?)?;
@@ -112,6 +123,9 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
             show(app);
             _ = app.emit("heard", json!({"event": "showUpdate"}));
         }
+        "start" => run_service(app, commands::start_service),
+        "stop" => run_service(app, commands::stop_service),
+        "restart" => run_service(app, commands::restart_service),
         "quit" => quit(app),
         _ => {}
     });
@@ -120,6 +134,11 @@ fn set_up(app: &mut App, is_shown: bool) -> tauri::Result<()> {
         let app = handle.clone();
         move |event| {
             update::hear(&event);
+            match event["event"].as_str() {
+                Some("here") => _ = menu_bar::service_is(&app, true),
+                Some("gone") => _ = menu_bar::service_is(&app, false),
+                _ => {}
+            }
             _ = app.emit("heard", event);
         }
     }));
@@ -177,6 +196,7 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::ask,
             commands::listen,
             commands::apps,
+            commands::installed_apps,
             commands::app,
             commands::point,
             commands::folder,

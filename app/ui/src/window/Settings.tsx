@@ -13,20 +13,15 @@ import type { Condition } from './conditions.ts';
 import { Block, Page, State, Tabs } from './Page.tsx';
 
 const TABS = ['General', 'Appearance', 'Data'] as const;
-type Tab = (typeof TABS)[number];
-
-/** The one that was open last, for as long as the window is there. */
-let last: Tab = 'General';
-
 export function SettingsPage() {
-  const { service } = useStore();
+  const { store } = useHere();
+  const { service, tabs } = useStore();
   const isHere = service === 'here';
-  const [tab, setTab] = useState(last);
-  const pick = (tab: Tab) => setTab((last = tab));
+  const tab = TABS.find((one) => one === tabs.settings) ?? 'General';
   // the service keeps the rest
   const on = isHere ? tab : 'General';
   return (
-    <Page isWhole tabs={<Tabs all={isHere ? [...TABS] : ['General']} on={on} onPick={pick} />}>
+    <Page isWhole tabs={<Tabs all={isHere ? [...TABS] : ['General']} on={on} onPick={(tab) => store.openTabOf('settings', tab)} />}>
       {on === 'General' && <><Service /><Updates />{isHere && <Permissions />}</>}
       {on === 'Appearance' && <Appearance />}
       {on === 'Data' && <><Folders /><Space what="metrics" title="Metrics storage total" /><Space what="logs" title="Log storage total" /></>}

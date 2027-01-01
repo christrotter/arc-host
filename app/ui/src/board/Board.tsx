@@ -76,7 +76,7 @@ export function Board({ title, shapes, look, open, turn, hasAll, onOpen }: Props
         className="board-bar"
         style={{ height: shapes.bar, fontSize: `min(var(--small-size), ${shapes.bar * 0.85}px)` }}
       >
-        <span className="board-title">{title}  ·  {look.title}</span>
+        <span className="board-title">{title}</span>
         {about && (
           <span className="board-words">
             <b>{about.title}</b> {about.words}

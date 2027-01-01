@@ -8,7 +8,7 @@ use model::{
     Recorded, Setup, Target, Tuning, When,
 };
 use serde_json::{Value, json};
-use view::{Now, about, look, read_page, recorded, typed};
+use view::{Now, about, find, look, read_page, recorded, typed};
 use wire::files::{AppsFile, Change, LayersFile, Templates, edit, read_names, read_part, settle};
 
 struct Case {
@@ -71,7 +71,8 @@ impl Case {
         let (setup, refused) = self.with(|ours| settle(ours, changes));
         let ours = Lookup::new(&setup, &self.names, &self.board, Os::MacOs);
         let templates = self.templates();
-        let now = Now { look: &ours, templates, has_settings: true, changes, refused: &refused, problems: &[] };
+        let now =
+            Now { look: &ours, templates, has_settings: true, changes, refused: &refused, problems: &[], broken: &[] };
         json!(look(&now, request["layer"].as_str().unwrap(), &read_page(&request).unwrap()).unwrap())
     }
 
@@ -82,6 +83,20 @@ impl Case {
     fn led(&self, layer: &str, part: &str) -> Value {
         self.page(layer, &Value::Null, &[])["parts"][part]["leds"][0].take()
     }
+}
+
+#[test]
+fn a_search_finds_keys_and_settings() {
+    let mut case = Case::new();
+    let nav = case.setup.layers.iter_mut().find(|layer| layer.name == "_NAV").unwrap();
+    nav.set(PartId::from_name("L_R1_C1").unwrap(), PartValue::Key(Keycode("KC_MPLY".into()))).unwrap();
+    let find = |typed: &str| json!(case.with(|look| find(look, typed)));
+    let played = find("mply");
+    assert_eq!(played[0]["at"], json!({"layer": "_NAV", "part": "L_R1_C1", "field": "key"}), "{played}");
+    assert!(played[0]["words"].as_str().unwrap().starts_with("NAV, "), "{played}");
+    assert_eq!(find("KC_MPLY")[0], played[0]);
+    assert_eq!(find("tapping")[0]["at"], json!({"keyboard": "term"}));
+    assert_eq!((find(" "), find("zzzz")), (json!([]), json!([])));
 }
 
 fn fields(editor: &Value) -> Vec<Value> {

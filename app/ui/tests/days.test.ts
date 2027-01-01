@@ -32,8 +32,8 @@ test('a ball that is due is said only when nothing is worse', () => {
   const well = { words: 'Connected', kind: 'ready' };
   assert.equal(withDue(well, undefined), well);
   assert.equal(withDue(well, board([])), well);
-  assert.deepEqual(withDue(well, board(['Left trackball'])), { words: 'Left trackball is due for cleaning', kind: 'warn' });
-  assert.equal(withDue(well, board(['Right trackball', 'Left trackball'])).words, 'Both trackballs are due for cleaning');
+  assert.deepEqual(withDue(well, board(['Left trackball'])), { words: 'Left trackball: cleaning due', kind: 'warn' });
+  assert.equal(withDue(well, board(['Right trackball', 'Left trackball'])).words, 'Both trackballs: cleaning due');
   const bad = { words: 'Not plugged in', kind: '' };
   assert.equal(withDue(bad, board(['Left trackball'])), bad);
 });

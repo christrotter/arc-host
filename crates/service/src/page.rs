@@ -4,7 +4,7 @@
 use engine::{LOCKS_OUT, Level, Loaded, Tag};
 use model::{Device, HapticEffect, KeyboardSettings, Pedals, Place, Problem};
 use serde_json::{Value, json};
-use wire::files::{Change, Refused, Templates, as_written, edit, haptic_motor, not_there, rebase, settle};
+use wire::files::{Change, Refused, Templates, as_written, edit, haptic_motor, not_there, place_json, rebase, settle};
 use wire::signals::Half;
 
 use crate::Parts;
@@ -18,6 +18,10 @@ struct Draft {
     changes: Vec<Change>,
     /// the ones that couldn't go in
     refused: Vec<(Place, Refused)>,
+    /// what a board couldn't use of the changes
+    broken: Vec<Problem>,
+    /// what a layer that was copied couldn't bring along
+    left_out: Vec<Problem>,
 }
 
 fn read_changes(list: &Value) -> Result<Vec<Change>> {
@@ -26,6 +30,43 @@ fn read_changes(list: &Value) -> Result<Vec<Change>> {
 
 impl Draft {
     fn new(parts: &Parts, board: &str, request: &Value) -> Result<Draft> {
+        let mut draft = Draft::with(parts, board, request)?;
+        let what = &request["edit"];
+        if what["do"] == "add" && what["like"].is_string() {
+            draft.leave_out(parts, board, request)?;
+        }
+        Ok(draft)
+    }
+
+    /// Takes out of a layer that has just been copied what it can't have.
+    fn leave_out(&mut self, parts: &Parts, board: &str, request: &Value) -> Result<()> {
+        let name = request["edit"]["at"]["layer"].as_str().unwrap_or_default().trim().to_string();
+        // there can be more to see once the first ones are gone
+        for _ in 0..3 {
+            let all = self.now.problems(self.pedals.as_ref());
+            let its: Vec<_> = all.into_iter().filter(|problem| problem.at.layer() == Some(&name)).collect();
+            let Some(change) = self.changes.iter_mut().find(|change| change.at == Place::Layer(name.clone())) else {
+                break;
+            };
+            let Some(layer) = &mut change.now else { break };
+            let before = self.left_out.len();
+            for problem in its {
+                if take_out(layer, &problem.at) {
+                    self.left_out.push(problem);
+                }
+            }
+            if self.left_out.len() == before {
+                break;
+            }
+            let changes: Value = self.changes.iter().map(Change::json).collect();
+            let left_out = std::mem::take(&mut self.left_out);
+            let again = json!({"changes": changes, "isSaving": request["isSaving"]});
+            *self = Draft { left_out, ..Draft::with(parts, board, &again)? };
+        }
+        Ok(())
+    }
+
+    fn with(parts: &Parts, board: &str, request: &Value) -> Result<Draft> {
         // edits go on while it's unplugged
         let saved = parts.engine.last_setup(board).ok_or("it isn't plugged in, or not read yet")?;
         let pedals = parts.engine.pedals();
@@ -58,15 +99,16 @@ impl Draft {
         if request["isSaving"] != true {
             changes = saved.look(pedals.as_ref(), |look| not_there(look, changes));
         }
-        Ok(Draft { now, pedals, changes, refused })
+        let mut broken = now.broken_since(&saved, pedals.as_ref());
+        if now.locks_out() {
+            broken.insert(0, Problem::new(Place::File("the whole setup".into()), LOCKS_OUT));
+        }
+        Ok(Draft { now, pedals, changes, refused, broken, left_out: vec![] })
     }
 
     fn look(&self, layer: &str, page: &view::Page) -> Result<Value> {
         let pedals = self.pedals.as_ref();
-        let mut problems = self.now.problems(pedals);
-        if self.now.locks_out() {
-            problems.insert(0, Problem::new(Place::File("the whole setup".into()), LOCKS_OUT));
-        }
+        let problems = self.now.problems(pedals);
         let shown = self.now.look(pedals, |look| {
             let now = view::Now {
                 look,
@@ -75,13 +117,25 @@ impl Draft {
                 changes: &self.changes,
                 refused: &self.refused,
                 problems: &problems,
+                broken: &self.broken,
             };
             view::look(&now, layer, page)
         })?;
         let mut page = json!(shown);
         page["changes"] = self.changes.iter().map(Change::json).collect();
+        page["leftOut"] = self.now.look(pedals, |look| view::left_out(look, &self.left_out));
         Ok(page)
     }
+}
+
+/// Takes what's at a place out of a layer as the API has it. False if there's nothing.
+fn take_out(layer: &mut Value, at: &Place) -> bool {
+    let (within, field) = match place_json(at) {
+        at if at["part"].is_string() => (&mut layer["parts"][at["part"].as_str().unwrap_or_default()], at),
+        at => (&mut layer["settings"], at),
+    };
+    let field = field["field"].as_str().unwrap_or_default();
+    within.as_object_mut().is_some_and(|fields| fields.remove(field).is_some())
 }
 
 /// What a request says it's for.
@@ -110,6 +164,13 @@ impl Parts {
     pub fn about(&self, board: &str, request: &Value) -> Result<Value> {
         let draft = Draft::new(self, board, request)?;
         Ok(json!(draft.now.look(draft.pedals.as_ref(), view::about)))
+    }
+
+    /// What fits what was typed in the window's search.
+    pub fn find(&self, board: &str, request: &Value) -> Result<Value> {
+        let typed = request["text"].as_str().ok_or("it has no text")?;
+        let draft = Draft::new(self, board, request)?;
+        Ok(json!(draft.now.look(draft.pedals.as_ref(), |look| view::find(look, typed))))
     }
 
     /// What a keycode does: one that was typed, or that of a key that was pressed.

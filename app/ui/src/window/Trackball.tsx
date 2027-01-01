@@ -19,14 +19,14 @@ const VIEWS: View[] = ['Overview', 'Experiments'];
 export function TrackballPage({ board }: { board: Board }) {
   const state = useStore();
   const { shell, store } = useHere();
-  const [view, setView] = useState<View>('Overview');
+  const view = VIEWS.find((one) => one === state.tabs.trackball) ?? 'Overview';
   const [done, setDone] = useState(0);
   const now = useAnswer<Trackball>({ do: 'trackball', board: board.id }, `${state.told} ${state.rolled} ${done} ${state.status?.settings.trackballDays}`);
   const ask: Ask = (request) =>
     shell.ask({ ...request, board: board.id }).then(() => setDone((before) => before + 1), (why: Error) => store.tell(why.message));
   return (
     <Page
-      tabs={<Tabs<View> all={VIEWS} on={view} onPick={setView} />} isWhole
+      tabs={<Tabs all={VIEWS} on={view} onPick={(tab) => store.openTabOf('trackball', tab)} />} isWhole
       more={hasSeveral(state) && <span className="note">{titleOf(board, state)}</span>}
     >
       {now && (view === 'Overview' ? <Overview now={now} board={board} ask={ask} /> : <Experiments now={now} board={board} done={done} />)}

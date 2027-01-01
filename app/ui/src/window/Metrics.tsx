@@ -43,8 +43,9 @@ type Part = 'Graphs' | 'Logs';
 
 /** The logs are there without a keyboard too, and without the service. */
 export function MetricsPage({ board, empty }: { board: Board | null; empty: ReactNode }) {
-  const [part, setPart] = useState<Part>('Graphs');
-  const tabs = <Tabs<Part> all={['Graphs', 'Logs']} on={part} onPick={setPart} />;
+  const { store } = useHere();
+  const part: Part = useStore().tabs.metrics === 'Logs' ? 'Logs' : 'Graphs';
+  const tabs = <Tabs all={['Graphs', 'Logs']} on={part} onPick={(tab) => store.openTabOf('metrics', tab)} />;
   if (part === 'Logs') return <Logs tabs={tabs} />;
   if (board?.id) return <Graphs key={board.id} board={board} tabs={tabs} />;
   return <main className="main whole"><header>{tabs}</header>{empty}</main>;

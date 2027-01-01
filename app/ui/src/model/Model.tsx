@@ -25,6 +25,12 @@ const inLook = (part: string) => (part === 'L_ball' ? 'left' : part === 'R_ball'
 export const openOf = (name: string): Exclude<Open, 'layer'> => (name === 'left' || name === 'right' ? { ball: name } : { part: name });
 export const nameOf = (open: Exclude<Open, 'layer'>) => ('part' in open ? open.part : open.ball);
 const isPanel = (name: string) => name.includes('_PANEL');
+/** What can be picked together with others: a ball and a led panel can't. */
+const isKey = (name: string) => !BALLS.includes(name) && !isPanel(name);
+/** In the order of the keyboard, so what's copied is pasted in the same. */
+const inOrderOf = (chosen: Set<string>) => PARTS.flatMap(({ name }) => (chosen.has(name) ? [name] : []));
+/** How far the pointer goes with the button down before it's a drag, in pixels. */
+const DRAG = 6;
 
 /** What the scene shows of a layer. `turn` is which of an encoder's leds are on: at rest, turned left or right. */
 export function useLayer(look: Look, turned: string | null = null, turn = 0): Pick<View, 'looks' | 'fins' | 'screen'> {
@@ -115,17 +121,38 @@ interface ModelProps {
   hasPalm: boolean;
   /** something else has the scene for now */
   isAway: boolean;
+  /** the keys that are picked together */
+  chosen: string[];
+  onChoose(chosen: string[]): void;
   onOpen(open: Open): void;
 }
 
 /** All of it, to pick a part from. */
-export function Model({ look, legends, hasPalm, isAway, onOpen }: ModelProps) {
+export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen }: ModelProps) {
   const view: View = { part: null, ...useLayer(look), legends, hasPalm, background: null };
   const { box, hasFailed } = useScene(view);
   const over = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState<{ name: string; x: number; y: number } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const spots = useRef<Spot[]>([]);
+  /** a box that's being drawn round some keys, in the window */
+  const [drawn, setDrawn] = useState<{ x: number; y: number; toX: number; toY: number } | null>(null);
+  /** where the button went down, and whether the click that comes after it was a drag's */
+  const down = useRef<{ x: number; y: number; id: number } | null>(null);
+  const wasDrag = useRef(false);
+  const turn = (name: string) => {
+    if (!isKey(name)) return;
+    const next = new Set(chosen);
+    if (!next.delete(name)) next.add(name);
+    onChoose(inOrderOf(next));
+  };
+  const within = ({ x, y, toX, toY }: { x: number; y: number; toX: number; toY: number }) => {
+    const { left, top } = box.current!.getBoundingClientRect();
+    const isIn = (at: number, one: number, other: number) => at >= Math.min(one, other) && at <= Math.max(one, other);
+    return spots.current.flatMap(({ name, bounds: [a, b, c, d] }) => (
+      isKey(name) && isIn(left + (a + c) / 2, x, toX) && isIn(top + (b + d) / 2, y, toY) ? [name] : []
+    ));
+  };
   const marks = useMemo(() => marksOf(look, legends === 'assigned'), [look, legends]);
 
   // the buttons and the marks go where the parts are
@@ -155,6 +182,14 @@ export function Model({ look, legends, hasPalm, isAway, onOpen }: ModelProps) {
 
   const about = (name: string): Ball | Part | undefined => (BALLS.includes(name) ? look.balls[name === 'left' ? 0 : 1] : look.parts[name]);
   const point = (event: PointerEvent<HTMLDivElement>) => {
+    const from = down.current;
+    if (from && from.id === event.pointerId) {
+      const now = { x: from.x, y: from.y, toX: event.clientX, toY: event.clientY };
+      if (drawn || Math.hypot(now.toX - now.x, now.toY - now.y) > DRAG) {
+        if (!drawn) event.currentTarget.setPointerCapture(event.pointerId), leave();
+        return setDrawn(now);
+      }
+    }
     const part = theScene().at(event.clientX, event.clientY);
     theScene().hover(part);
     setPointed(part ? { name: inLook(part), x: event.clientX, y: event.clientY } : null);
@@ -168,7 +203,9 @@ export function Model({ look, legends, hasPalm, isAway, onOpen }: ModelProps) {
     const name = (event.target as HTMLElement).dataset.part;
     if (!name || event.metaKey || event.ctrlKey || event.altKey) return;
     const at = PARTS.findIndex((part) => part.name === name);
-    if (event.key === 'Tab') {
+    if (event.key === ' ' && event.shiftKey) {
+      turn(name);
+    } else if (event.key === 'Tab') {
       // past the ends, Tab goes on to what's next to the keyboard
       const next = PARTS[at + (event.shiftKey ? -1 : 1)];
       if (!next) return;
@@ -186,10 +223,24 @@ export function Model({ look, legends, hasPalm, isAway, onOpen }: ModelProps) {
   return (
     <div
       className={names({ model: true, failed: hasFailed })} ref={box} style={{ cursor: pointed ? 'pointer' : undefined }} {...(!hasFailed && { onPointerMove: point, onPointerLeave: leave })}
-      onClick={({ clientX, clientY, target }) => {
-        if (hasFailed || (target as Element).closest('[data-part]')) return;
+      onPointerDown={({ button, clientX, clientY, pointerId, target }) => {
+        wasDrag.current = false;
+        if (button === 0 && !hasFailed && !(target as Element).closest('button')) down.current = { x: clientX, y: clientY, id: pointerId };
+      }}
+      onPointerUp={({ shiftKey }) => {
+        down.current = null;
+        if (!drawn) return;
+        wasDrag.current = true;
+        onChoose(inOrderOf(new Set([...(shiftKey ? chosen : []), ...within(drawn)])));
+        setDrawn(null);
+      }}
+      onPointerCancel={() => ((down.current = null), setDrawn(null))}
+      onClick={({ clientX, clientY, shiftKey, target }) => {
+        if (hasFailed || wasDrag.current || (target as Element).closest('[data-part]')) return;
         const part = theScene().at(clientX, clientY);
-        if (part) leave(), onOpen(openOf(inLook(part)));
+        if (!part) return onChoose([]);
+        if (shiftKey) turn(inLook(part));
+        else leave(), onOpen(openOf(inLook(part)));
       }}
     >
       <div className="spots" ref={over} onKeyDown={onKeyDown} onFocus={({ target }) => target.matches(':focus-visible') && setFocused(target.dataset.part!)} onBlur={() => setFocused(null)}>
@@ -198,7 +249,9 @@ export function Model({ look, legends, hasPalm, isAway, onOpen }: ModelProps) {
           return (
             <button
               key={name} type="button" data-part={name} tabIndex={name === first ? 0 : -1} aria-label={`${title}: ${words}`}
-              className={names({ edited: isEdited })} onClick={({ detail }) => {
+              className={names({ edited: isEdited, chosen: chosen.includes(name) })} {...(isKey(name) && { 'aria-pressed': chosen.includes(name) })}
+              onClick={({ detail, shiftKey }) => {
+                if (shiftKey) return turn(name);
                 if (!hasFailed) leave();
                 if (!detail) last.current = name;
                 onOpen(openOf(name));
@@ -208,7 +261,13 @@ export function Model({ look, legends, hasPalm, isAway, onOpen }: ModelProps) {
         })}
       </div>
       {!isAway && !hasFailed && <Marks of={marks} />}
-      {said && !isAway && (
+      {drawn && (
+        <div
+          className="drawn"
+          style={{ left: Math.min(drawn.x, drawn.toX), top: Math.min(drawn.y, drawn.toY), width: Math.abs(drawn.toX - drawn.x), height: Math.abs(drawn.toY - drawn.y) }}
+        />
+      )}
+      {said && !isAway && !drawn && (
         <div className="tip" style={{ top: tip.y + 16, ...(tip.x > innerWidth - 260 ? { right: innerWidth - tip.x + 10 } : { left: tip.x + 14 }) }}>
           <b>{said.words || 'None'}</b>
           <span>{isPanel(tip.name) ? `${tip.name.startsWith('L') ? 'Left' : 'Right'} wing’s LED panel` : said.title}</span>

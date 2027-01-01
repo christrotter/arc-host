@@ -447,12 +447,15 @@ impl Engine {
         self.shared.pedals()
     }
 
-    /// What some changes would leave that the boards can't use, or why they can't be made. Nothing's saved.
+    /// What the boards can't use even now, or why some changes can't be made. Nothing's saved.
     pub fn check(&self, board: &str, changes: &[Change]) -> Result<Saved, NotSaved> {
         let loaded = self.setup(board).ok_or_else(not_there)?;
         let pedals = self.pedals();
         let setup = loaded.look(pedals.as_ref(), |look| apply(look, changes)).map_err(NotSaved::Refused)?;
         let new = loaded.with_setup(&setup).map_err(NotSaved::Failed)?;
+        if let Some(why) = NotSaved::broken(new.broken_since(&loaded, pedals.as_ref())) {
+            return Err(why);
+        }
         let restarts = loaded.setup.keyboard.needs_restart(&new.setup.keyboard);
         Ok(Saved { problems: new.problems(pedals.as_ref()), restarts })
     }

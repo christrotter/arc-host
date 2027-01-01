@@ -48,18 +48,33 @@ impl<'a> Templates<'a> {
 /// | `new` | a keycode that types a text, which is still empty, under a free name that's made from what was `typed` |
 /// | `rename` | the app layer or the keycode `at` a name gets another one, `to`. Whatever has the keycode has it by that one then |
 /// | `remove` | the app layer or the keycode `at` a name. The keycode's keys get back what the template has |
+/// | `each` | does the same to all `parts`: the `edit` is a `set` or a `reset` of one of them. Those that don't have its field stay as they are |
+/// | `paste` | what's on some parts of the layer `from` goes on others of the layer `to`, as it is now: `parts` has pairs of them. Two that don't have the same settings are left out, and so is what that layer can't have |
 /// | `drop` | takes back the change `at` a place |
 /// | `keep` | the change `at` a place counts, whatever another computer has put there meanwhile |
 /// | `upgrade` | everything that a later version of the template has another way, apart from what the user has changed. What's at a place in the list `take` goes in even so |
 pub fn edit(look: &Lookup, templates: Templates, changes: Vec<Change>, what: &Value) -> Result<Vec<Change>> {
     let mut edits = Edits { writer: Writer { look, file: File::Api }, changes };
     let template = templates.base();
+    if what["do"] == "each" {
+        let mut changes = edits.changes;
+        for one in each(what)? {
+            changes = edit(look, templates, changes, &one)?;
+        }
+        return Ok(changes);
+    }
     let mut fields = Object::new(what)?;
     let path = fields.take("path").and_then(Value::as_array).into_iter().flatten();
     let path = path.map(values::text).collect::<Result<Vec<_>>>()?;
     let mut need = |name: &str| fields.take(name).ok_or_else(|| format!("it has no {name}"));
     let done = values::text(need("do")?)?;
     match done.as_str() {
+        "paste" => {
+            let (from, to) = (values::text(need("from")?)?, values::text(need("to")?)?);
+            let pairs = need("parts")?.as_array().into_iter().flatten();
+            let pairs = pairs.map(|pair| Ok((read_part(&pair[0])?, read_part(&pair[1])?)));
+            edits.paste(&from, &to, &pairs.collect::<Result<Vec<_>>>()?)?;
+        }
         "upgrade" => {
             let take = fields.take("take").and_then(Value::as_array).into_iter().flatten();
             let take = take.map(|at| read_place(&mut Object::new(at)?)).collect::<Result<Vec<_>>>()?;
@@ -100,7 +115,7 @@ pub fn edit(look: &Lookup, templates: Templates, changes: Vec<Change>, what: &Va
                     all.map(|field| Place::Keyboard(*field)).collect()
                 }
                 (Some(layer), Some(part), Value::Null) => {
-                    let part = PartId::from_name(part).ok_or_else(|| format!("there's no {part}"))?;
+                    let part = part_called(part)?;
                     part.fields().iter().map(|field| Place::Part(layer.into(), part, *field)).collect()
                 }
                 (Some(layer), None, Value::Null) => {
@@ -122,6 +137,31 @@ pub fn edit(look: &Lookup, templates: Templates, changes: Vec<Change>, what: &Va
     }
     edits.changes.retain(|change| change.was != change.now);
     Ok(edits.changes)
+}
+
+fn part_called(name: &str) -> Result<PartId> {
+    PartId::from_name(name).ok_or_else(|| format!("there's no {name}"))
+}
+
+fn read_part(name: &Value) -> Result<PartId> {
+    part_called(name.as_str().unwrap_or_default())
+}
+
+/// The same edit for each of the parts that has its field.
+fn each(what: &Value) -> Result<Vec<Value>> {
+    let one = &what["edit"];
+    if !matches!(one["do"].as_str(), Some("set" | "reset")) || !one["at"]["part"].is_string() {
+        return Err("only what's on a part can be changed on a few at once".into());
+    }
+    let parts = what["parts"].as_array().into_iter().flatten().map(read_part).collect::<Result<Vec<_>>>()?;
+    let field = one["at"]["field"].as_str();
+    let has_it = |part: &PartId| field.is_none_or(|field| part.fields().iter().any(|own| own.name() == field));
+    let with = |part: PartId| {
+        let mut one = one.clone();
+        one["at"]["part"] = json!(part.name());
+        one
+    };
+    Ok(parts.into_iter().filter(has_it).map(with).collect())
 }
 
 /// A keycode's name as somebody typed it, as one word.
@@ -298,6 +338,28 @@ impl Edits<'_> {
         let led = self.led_for(&at, now.as_ref());
         self.put(at, now)?;
         led.map_or(Ok(()), |(at, led)| self.put(at, Some(led)))
+    }
+
+    /// What's on some parts goes on others. They're all read first, as one can be in both.
+    fn paste(&mut self, from: &str, to: &str, parts: &[(PartId, PartId)]) -> Result<()> {
+        let (setup, look) = (self.setup(), self.writer.look);
+        let layer = |name: &str| setup.layer(name).ok_or_else(|| format!("there's no layer {name}"));
+        let (source, target) = (layer(from)?, layer(to)?);
+        let alike: Vec<_> = parts.iter().filter(|(one, other)| one.fields() == other.fields()).collect();
+        if alike.is_empty() {
+            return Err("these don't have the same settings".into());
+        }
+        for &&(one, other) in &alike {
+            for field in one.fields() {
+                let value = source.get(one, *field);
+                if value.as_ref().is_some_and(|value| gap(look, &target.when, other, value).is_some()) {
+                    continue;
+                }
+                let now = value.map(|value| part_json(look, other, &value));
+                self.put(Place::Part(to.into(), other, *field), now)?;
+            }
+        }
+        Ok(())
     }
 
     /// A keycode of the setup's can have a led for the keys that are given it.
@@ -611,6 +673,43 @@ mod tests {
         assert_eq!(after(&Setup::default(), &tuned), Ok(json!([with(at.clone(), Value::Null, now)])));
         let gone = [tuned.as_slice(), &[set("preset", Value::Null)]].concat();
         assert_eq!(after(&Setup::default(), &gone), Ok(json!([])), "nothing's left to tune");
+    }
+
+    #[test]
+    fn the_same_for_a_few_parts() {
+        for layer in ["_NAV", "Draw"] {
+            let each = |edit: Value| json!({"do": "each", "parts": ["L_R1_C1", "L_RING", "L_PADDLE_1"], "edit": edit});
+            let set = each(json!({"do": "set", "at": led(layer), "now": "BLUE"}));
+            let done = after(&Setup::default(), std::slice::from_ref(&set)).unwrap();
+            let on = |part: &str| now(&done, &json!({"layer": layer, "part": part, "field": "led"}));
+            assert_eq!((on("L_R1_C1"), on("L_RING")), (json!("BLUE"), json!("BLUE")));
+            assert_eq!(done.as_array().unwrap().len(), 2, "a paddle has no led");
+            let reset = each(json!({"do": "reset", "at": {"layer": layer, "part": "L_R1_C1"}}));
+            let done = after(&Setup::default(), &[set, reset]).unwrap();
+            assert_eq!(now(&done, &led(layer)), Value::Null);
+            assert_eq!(done.as_array().unwrap().len(), 1);
+        }
+        let other = json!({"do": "each", "parts": ["L_R1_C1"], "edit": {"do": "remove", "at": {"layer": "Draw"}}});
+        assert!(after(&Setup::default(), &[other]).is_err());
+    }
+
+    #[test]
+    fn what_is_on_some_parts_goes_on_others() {
+        let paste = |from: &str, to: &str, parts: Value| json!({"do": "paste", "from": from, "to": to, "parts": parts});
+        let on = |layer: &str, part: &str, field: &str| json!({"layer": layer, "part": part, "field": field});
+        for (from, to) in [("_NAV", "Draw"), ("Draw", "_NAV"), ("_NAV", "_NAV")] {
+            // each one goes to the next, so one of them is read and written
+            let moved = json!([["L_R1_C1", "L_R1_C2"], ["L_R1_C2", "L_R1_C3"]]);
+            let done = after(&Setup::default(), &[key(from, "L_R1_C2", "KC_A"), paste(from, to, moved)]).unwrap();
+            let colour = if from == "_NAV" { json!("RED") } else { json!("___o___") };
+            assert_eq!(now(&done, &on(to, "L_R1_C2", "led")), colour);
+            assert_eq!(now(&done, &on(to, "L_R1_C3", "key")), "KC_A");
+        }
+        // what's empty there is empty here too
+        let done = after(&Setup::default(), &[paste("_NAV", "_NAV", json!([["L_R1_C2", "L_R1_C1"]]))]);
+        assert_eq!(done, Ok(json!([with(led("_NAV"), json!("RED"), Value::Null)])));
+        let unlike = after(&Setup::default(), &[paste("_NAV", "Draw", json!([["L_R1_C1", "L_RING"]]))]);
+        assert!(unlike.is_err());
     }
 
     #[test]

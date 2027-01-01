@@ -249,8 +249,10 @@ fn every_choice_gets_to_the_keyboard_on_every_kind_of_layer() {
         groups.flat_map(|group| group[inner].as_array().unwrap()).map(|one| one[value].clone()).collect()
     };
     // what goes in a name's hole
-    let filled =
-        |name: Value| json!(name.as_str().unwrap().replace("LM(_NAV, …", "LM(_NAV, MOD_LSFT").replace('…', "KC_A"));
+    let filled = |name: Value| {
+        let name = name.as_str().unwrap();
+        json!(name.replace('…', if name.starts_with("LM(") { "MOD_LSFT" } else { "KC_A" }))
+    };
     let keycodes: Vec<_> = inner("keycodes", "codes", "name").into_iter().map(filled).collect();
     let colours: Vec<_> = about["colours"].as_array().unwrap().iter().map(|colour| colour["value"].clone()).collect();
     let effect = |effect: Value| json!({"effect": effect});
@@ -305,6 +307,19 @@ fn a_problem_says_where_it_is() {
     assert_eq!(page["problems"][0]["at"], at);
     assert_eq!(page["problems"][0]["why"], "there's no keycode KC_NOPE");
     assert_eq!(page["parts"]["R_R1_C4"]["hasProblem"], true);
+    // neither the window nor the command line can save that
+    for what in ["check", "save"] {
+        let refused = machine.ask(json!({"do": what, "board": id, "changes": page["changes"]}));
+        assert_eq!(refused["refused"], json!([{"at": at, "why": "there's no keycode KC_NOPE"}]));
+    }
+    // a copy leaves it out, and says so
+    let when = json!({"match": [{"bundleId": "com.example.draw"}]});
+    let copy = json!({"do": "add", "at": {"layer": "Draw"}, "when": when, "like": "_NAV"});
+    let copied = look(&machine, &id, json!({"changes": page["changes"], "edit": copy, "layer": "Draw"}));
+    assert_eq!(copied["leftOut"].as_array().map(Vec::len), Some(1), "{}", copied["leftOut"]);
+    assert!(copied["leftOut"][0].as_str().unwrap().ends_with("there's no keycode KC_NOPE"));
+    assert_eq!(copied["parts"]["R_R1_C4"]["hasProblem"], false);
+    assert_eq!((&copied["problems"][0]["at"], copied["problems"].as_array().unwrap().len()), (&at, 1));
     let wrong = machine.ask(json!({"do": "look", "board": id, "edit": {"do": "fly", "at": at}}));
     assert_eq!(wrong["error"], "there's no way to fly a change");
     let nowhere = machine.ask(json!({"do": "look", "board": id, "open": {"part": "X"}}));

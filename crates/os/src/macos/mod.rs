@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-pub use apps::{app_at, app_with_id, app_with_name, open_address, reveal, running_apps};
+pub use apps::{app_at, app_with_id, app_with_name, installed_apps, open_address, reveal, running_apps};
 pub use crosshair::pick_app;
 pub use drives::Bootloaders;
 pub use events::{BROWSER, allow_control, allow_site, show_privacy, site};

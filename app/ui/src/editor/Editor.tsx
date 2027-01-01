@@ -28,6 +28,7 @@ const PANEL = /_PANEL_(LOGO|SURROUND)$/;
 
 export function Editor({ page, editor, open, legends, onClose }: Props) {
   const { store } = useHere();
+  const { chosen } = useStore();
   /** which way an encoder turns while its settings are pointed at: 1 is left, as its leds are listed */
   const [turn, setTurn] = useState(0);
   const [spot, setSpot] = useState<HTMLElement | null>(null);
@@ -46,6 +47,8 @@ export function Editor({ page, editor, open, legends, onClose }: Props) {
     if (!sheet.current?.contains(document.activeElement)) sheet.current?.focus();
   }, [name]);
 
+  /** how many are edited together, if it's more than this one */
+  const several = name && chosen.length > 1 && chosen.includes(name) ? chosen.length : 0;
   const column = (which: string) => editor.sections.filter((section) => section.column === which);
   const [left, right] = [column('left'), column('right')];
   // the ones that a page without pictures would have in a row are in the middle too
@@ -89,8 +92,8 @@ export function Editor({ page, editor, open, legends, onClose }: Props) {
       <header>
         <span className="grow" />
         <h1>
-          {key ? key.words : editor.title}
-          <small>{open === 'layer' ? 'Layer settings' : key ? `${editor.title} · ${page.title}` : `${page.title} layer${about ? `: ${about.words}` : ''}`}</small>
+          {several ? `${several} keys` : key ? key.words : editor.title}
+          <small>{several ? `Changes apply to all ${several}. Showing ${editor.title} · ${page.title}` : open === 'layer' ? 'Layer settings' : key ? `${editor.title} · ${page.title}` : `${page.title} layer${about ? `: ${about.words}` : ''}`}</small>
         </h1>
         <span className="grow">
           <Reset editor={editor} />

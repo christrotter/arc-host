@@ -6,8 +6,8 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 
 | Round | State |
 |---|---|
-| 1. Global: what every page shares | closed 2026-12-27 |
-| 2. Keyboard, with its editors | closed 2026-12-28 |
+| 1. Global: what every page shares | closed 2026-12-27, built 2026-12-31 but for what's under "Not in it yet" there |
+| 2. Keyboard, with its editors | closed 2026-12-28, built 2026-12-31 but for what needs firmware and the pedals in 3D |
 | 3. Keycodes | closed 2026-12-31, built the same night: the tab is gone, and the key's editor took over |
 | 4. Devices, with firmware | closed 2026-12-31, built the same night |
 | 5. Trackball | closed 2026-12-31, built the same night |
@@ -60,6 +60,20 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 - **One picture of the keyboard in every theme** stays (G24). It becomes the 3D one (2026-12-31, see the Keyboard round).
 - **The icon gets a new design,** still with fine, no keyboard and trouble. It's in `improvements.md`.
 - **Its menu stays bare** (G26): Open, Update when there's one, Restart and Stop host service (or Start), and Quit.
+
+### Not in it yet
+
+- The picture of the back of the keyboard and the pedals. It needs photos of the real ports.
+- A proper Welcome page, and the menu bar icon's new design. Both are in `improvements.md`.
+- Settings in a repo of their own, which was a maybe.
+
+What was settled while building it (Claude's, the user left small details to Claude):
+
+- Only what the changes break holds up a save. What was broken before, such as by new firmware, is marked on its key.
+- What holds it up is in the same box as the unsaved changes, and the count says "1 problem" meanwhile.
+- "Arc Host" stays at the top left. Words beside the icons are only there when something isn't normal.
+- The search is ⌘K, and ⌘F too on a page without one of its own.
+- "Permission missing" is yellow, as most of it works without.
 
 ### How things are said
 
@@ -230,12 +244,14 @@ The page, its editors, the marks, the words, and the tabs and Save buttons on ev
 
 **Decided, but not in it yet:**
 
-- Broken things that can't be saved (G5). Until then the count of problems stays, as nothing else would say so.
-- The icon for each device, and the bar with the keyboard's name (G16, G18).
-- Several keys at once (K7), and the right-click menu on a layer (K27). Copy and Delete are in the layer's settings.
-- Every installed app in the list for a new layer (K29). It has those that run, and recent ones.
 - Separate speeds for scrolling and pointing, which needs firmware.
 - The pedals in 3D, which needs their photos and STEP file.
+
+**What was settled while building the last of it** (Claude's, 2026-12-31):
+
+- Several keys: ⇧-click or a box, then a bar with Edit, Copy, Paste and Reset to default. Edit opens the editor for all of them. Copied keys can be pasted on another layer.
+- Rename in the right-click menu changes the name on the keyboard's screen, as that's the one in the list. It's there for the keyboard's own layers too. Only app layers can be deleted.
+- "Show all" at the end of a keycode group (K14) went with the short list of round 3, which says how many more there are.
 
 ### Before building it
 

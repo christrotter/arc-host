@@ -152,14 +152,7 @@ fn answer(arguments: &[&str]) -> Option<Result<(Value, Text), Value>> {
         let mut change = BTreeMap::from([("layer", json!(layer)), ("field", json!(field)), ("was", was.clone())]);
         change.insert("now", value(now)?);
         change.extend(part.map(|part| ("part", json!(part))));
-        let checked = of(board, json!({"do": "check", "changes": [change]}))?;
-        let is_here = |at: &Value| ["layer", "part", "field"].iter().all(|name| at.get(name) == change.get(name));
-        let problems = checked["problems"].as_array().into_iter().flatten();
-        // most likely it's a typing error
-        match problems.into_iter().find(|problem| is_here(&problem["at"])) {
-            Some(problem) => Err(error(format!("{}, so nothing was saved", show::text(&problem["why"])))),
-            None => of(board, json!({"do": "save", "changes": [change]})),
-        }
+        of(board, json!({"do": "save", "changes": [change]}))
     };
     let set_keyboard = |board: &str, name: &str, now: &str| {
         let was = of(board, json!({"do": "setup"}))?["setup"]["keyboard"][name].take();

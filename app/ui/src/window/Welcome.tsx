@@ -2,7 +2,7 @@
 
 import { useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
-import { stateOf } from './conditions.ts';
+import { keyboardIs } from './conditions.ts';
 import { Block, Page, State } from './Page.tsx';
 import { Permissions, Service } from './Settings.tsx';
 
@@ -14,24 +14,23 @@ export function Welcome({ onDone }: { onDone(): void }) {
   const isReady = isHere && keyboard?.stage === 'ready';
   return (
     <Page title="Welcome to Arc Host" isWhole>
-      <p>Your layers and settings are on the keyboard, so there’s nothing to bring over from another computer.</p>
+      <p>Your layers and settings are saved on the keyboard. Nothing to import.</p>
       <Service />
       {isHere && (
-        <Block title="Your keyboard">
+        <Block title="Devices">
           <ul className="rows">
-            <li><State {...stateOf(keyboard, state)} /></li>
-            {status?.away && <li><p className="note">Another program has the keyboard. Quit that, and Arc Host takes over.</p></li>}
-            {!keyboard && !status?.away && <li><p className="note">Plug it in, and its layers are here.</p></li>}
+            <li><State {...keyboardIs(keyboard, state)} /></li>
+            {status?.away && <li><p className="note">Keyboard in use by another app. Quit that app to continue.</p></li>}
           </ul>
         </Block>
       )}
       {isHere && (
         <>
-          <p className="note">You don’t need the rest for typing or for apps’ layers. It’s on the Settings page too.</p>
+          <p className="note">Arc Host needs these permissions to work properly.</p>
           <Permissions />
         </>
       )}
-      <Button {...(isReady && { look: 'main-one' as const })} onClick={onDone}>{isReady ? 'Show my keyboard' : 'Not now'}</Button>
+      <Button {...(isReady && { look: 'main-one' as const })} onClick={onDone}>{isReady ? 'Get started' : 'Skip for now'}</Button>
     </Page>
   );
 }

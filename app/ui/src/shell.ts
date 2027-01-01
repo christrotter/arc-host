@@ -52,12 +52,14 @@ export interface Shell {
   ask<T>(request: { do: string } & Record<string, unknown>): Promise<T>;
   /**
    * Tells what the service says from now on. The first is `here` with how things are, and again each time that the
-   * service is back after a `gone`. The window's own are `opened`, `hour`, each time that one has gone by, and
+   * service is back after a `gone`. The window's own are `opened`, `failed`, with `why` something from the menu bar didn't work, `hour`, each time that one has gone by, and
    * `showUpdate`.
    */
   listen(heard: (heard: Heard) => void): Promise<void>;
   /** The apps that run and have windows. */
   apps(): Promise<App[]>;
+  /** Every app that's installed, which takes a moment longer. */
+  installed(): Promise<App[]>;
   /** An app that's on this computer, by its bundle id or its name. */
   app(of: { bundleId?: string; name?: string }): Promise<App | null>;
   /** Lets the user click on an app's window. Null if they don't. */
@@ -117,6 +119,7 @@ export function tauriShell(): Shell {
       await call('listen');
     },
     apps: () => call('apps'),
+    installed: () => call('installed_apps'),
     app: (of) => call('app', of),
     point: () => call('point'),
     folder: (what) => call('folder', { what }),

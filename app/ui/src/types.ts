@@ -537,6 +537,16 @@ export interface Look {
   }[];
   problems: { at: At; title: string; why: string; isThere: boolean }[];
   changes: Change[];
+  /** what the layer that was just copied couldn't bring along */
+  leftOut: string[] | null;
+}
+
+/** Something that fits what was typed in the search. */
+export interface Found {
+  at: At;
+  title: string;
+  /** where it is */
+  words: string;
 }
 
 export interface Code {

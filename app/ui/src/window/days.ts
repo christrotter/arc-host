@@ -38,10 +38,11 @@ export function dueOf({ dueInDays }: BallCare): string {
   return dueInDays > 0 ? `Due in ${many(dueInDays)}` : `${many(-dueInDays)} overdue`;
 }
 
+export const dueWords = (due: string[]) => `${due.length > 1 ? 'Both trackballs' : due[0]}: cleaning due`;
+
 /** How a board is, or that one of its balls should be cleaned if there's nothing worse. */
 export function withDue(now: Condition, board: Board | undefined): Condition {
   const due = board?.trackballsDue ?? [];
   if (now.kind !== 'ready' || due.length === 0) return now;
-  const [first] = due;
-  return { words: `${due.length > 1 ? 'Both trackballs are' : `${first} is`} due for cleaning`, kind: 'warn' };
+  return { words: dueWords(due), kind: 'warn' };
 }

@@ -1,4 +1,5 @@
-// Picks an app or a site: by a click on its window, from those that run or were in front lately, or by typing.
+// Picks an app or a site: by a click on its window, from all that are installed, or by typing. Those that were
+// in front lately come first, then those that run.
 
 import { useEffect, useState } from 'react';
 
@@ -28,7 +29,8 @@ export function siteOf(typed: string): string | null {
 export function AppPicker({ onPick, onCancel }: Props) {
   const { store, shell } = useHere();
   const { status } = useStore();
-  const [apps, setApps] = useState<App[]>([]);
+  const [running, setRunning] = useState<App[]>([]);
+  const [installed, setInstalled] = useState<App[]>([]);
   const [recent, setRecent] = useState<Front[]>([]);
   const [typed, setTyped] = useState('');
   /** the browser, which also has sites to pick from */
@@ -36,10 +38,12 @@ export function AppPicker({ onPick, onCancel }: Props) {
   const [isPointing, setPointing] = useState(false);
 
   useEffect(() => {
-    shell.apps().then((all) => {
+    const show = (set: (all: App[]) => void) => (all: App[]) => {
       all.forEach(remember);
-      setApps(all);
-    }, () => {});
+      set(all);
+    };
+    shell.apps().then(show(setRunning), () => {});
+    shell.installed().then(show(setInstalled), () => {});
     shell.ask<{ recent: Front[] }>({ do: 'recent' }).then((answer) => setRecent(answer.recent), () => {});
   }, [shell]);
 
@@ -69,12 +73,12 @@ export function AppPicker({ onPick, onCancel }: Props) {
   const site = siteOf(typed);
   const sites = [...new Set(recent.flatMap((one) => one.site ?? []))].filter((one) => one.includes(wanted));
   const pickSite = (one: string) => onPick({ match: { domain: one }, name: one });
-  // the ones in front lately first, then the rest by name
+  const isRunning = new Set(running.map(({ bundleId }) => bundleId));
   const rank = (app: App) => {
     const at = recent.findIndex((one) => one.bundleId === app.bundleId);
-    return at < 0 ? recent.length : at;
+    return !isRunning.has(app.bundleId) ? recent.length + 1 : at < 0 ? recent.length : at;
   };
-  const listed = apps
+  const listed = [...running, ...installed.filter(({ bundleId }) => !isRunning.has(bundleId))]
     .filter((app) => app.name.toLowerCase().includes(wanted))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 

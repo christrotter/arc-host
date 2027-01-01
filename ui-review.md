@@ -633,7 +633,7 @@ Insights and Logs together (G2). The user's answers of 2026-12-31. Sketch 17 in 
 - **As much is kept as fits in 250 MB** (the user, 2026-12-31). Nothing is kept for good, so the minutes in `scans/`, which are today, count too. Logs have 250 MB of their own.
 - **How that space is used is Claude's:** each second as far back as it fits, then each minute. When it's full, the oldest seconds go first, and the minutes of those days stay. Each second with all columns is about 9 MB a day, and each minute about 0.15 MB. So 250 MB has each second of the last three weeks or so, and each minute of a year before that.
 - `scans/` gets more columns, and a file with each day's counts is new. Each second moves from the logs to the metrics' space. `/log-triage` reads `telemetry.csv`, so it has to follow. All of it is in the service, without new firmware.
-- Keys pressed a day isn't there. The keyboard doesn't count them, so that would need firmware. A count wouldn't say which keys.
+- Keys pressed a day came on 2027-01-01, with firmware 6.16: only how many, never which.
 - Nothing here leaves the computer.
 
 ### The words

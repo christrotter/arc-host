@@ -25,6 +25,7 @@ const measuresOf = (floor: number): Measure[] => [
   { title: 'Save time', of: ({ saveMs }) => saveMs, words: (ms) => `${numberOf(ms)} ms` },
   { title: `Seconds under ${numberOf(floor)}`, of: ({ under }) => under, words: numberOf },
   { title: 'Time in use', of: ({ used }) => used, words: spent },
+  { title: 'Keys pressed', of: ({ keys }) => keys, words: numberOf },
   { title: 'Reconnects', of: ({ reconnects }) => reconnects, words: numberOf },
   { title: 'Errors', of: ({ errors }) => errors, words: numberOf },
   { title: 'WLED dropouts', of: ({ dropouts }) => dropouts, words: numberOf },

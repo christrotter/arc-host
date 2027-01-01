@@ -285,6 +285,12 @@ impl Parts {
                 event["board"] = json!(board);
                 self.tell("telemetry", event);
             }
+            Signal::Keys(pressed) => {
+                if let Some(days) = self.log.days() {
+                    let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+                    days.were_pressed(board, at, pressed);
+                }
+            }
             Signal::Palette(_, palette) => {
                 if lock(&self.now).palettes.insert(board.into(), palette) != Some(palette) {
                     self.tell("boards", self.boards());
@@ -315,6 +321,8 @@ impl Parts {
         let tag: Tags = match signal {
             // each second is in a file of its own
             Signal::Telemetry(_) => return,
+            // that's in the day's numbers, and when keys were pressed is nobody's business
+            Signal::Keys(_) => return,
             Signal::Layer(_) | Signal::Mouse(_) | Signal::DragScroll(_) => &[Tag::Layers],
             Signal::MeetingKey(_) => &[Tag::Meetings],
             _ => &[Tag::Boards],

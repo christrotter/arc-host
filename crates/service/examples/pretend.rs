@@ -239,13 +239,14 @@ fn make_log(logs: &Path, data: &Path, id: &str) -> io::Result<()> {
         let none = used - mail - notes;
         format!(
             "{{\"date\":\"{date}\",\"errors\":{},\"dropouts\":{},\"until\":\"{}\",\"boards\":{{\"{id}\":{{\"saves\":{},\
-\"saveMs\":{},\"reconnects\":{},\"errors\":0,\"used\":{used},\"layers\":{{\"Mail\":{mail},\"Notes\":{notes},\"no app layer\":{none}}}}}}}}}\n",
+\"saveMs\":{},\"reconnects\":{},\"errors\":0,\"used\":{used},\"keys\":{},\"layers\":{{\"Mail\":{mail},\"Notes\":{notes},\"no app layer\":{none}}}}}}}}}\n",
             n / 3,
             n / 2,
             service::written_at_second(now - 172_001),
             n + 2,
             (n + 2) * (180 + n * 30),
             n / 2,
+            used / 3 + n * 400,
         )
     };
     fs::write(data.join("days.jsonl"), (3..14).rev().map(day).collect::<String>())

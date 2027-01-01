@@ -219,6 +219,8 @@ export interface DayCounts {
   dropouts?: number;
   /** seconds that the keyboard was there and awake */
   used?: number;
+  /** how many were pressed, from firmware 6.16 */
+  keys?: number | null;
   /** seconds with fewer scans than the floor */
   under: number | null;
   /** how far both balls rolled */

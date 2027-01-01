@@ -241,6 +241,10 @@ fn every_second_of_a_keyboard_is_kept() {
         today["used"].as_u64() > Some(1) && today["under"] == 0 && all["layers"][0]["layer"] == "no app layer"
     });
     assert_eq!(days()["days"][0]["used"], Value::Null, "there's nothing about that day");
+    assert_eq!(days()["days"][2]["keys"], Value::Null, "its firmware hasn't said");
+    bench.say(keyboard, vec![Signal::Keys(40).packet()]);
+    bench.say(keyboard, vec![Signal::Keys(2).packet()]);
+    wait_until("the keys that were pressed are counted", || days()["days"][2]["keys"] == 42);
     let copy = machine.ok(json!({"do": "exportScans", "board": id, "folder": machine.folder}));
     assert!(std::path::Path::new(copy["folder"].as_str().unwrap()).is_dir());
     bench.unplug(keyboard, Power::Goes);

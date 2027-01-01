@@ -51,6 +51,8 @@ pub enum Signal {
     Palette(u8, Palette),
     /// how its last second went
     Telemetry(Telemetry),
+    /// how many keys were pressed since it last said so, and never which, from firmware 6.16. It says so every 10 s
+    Keys(u32),
     /// how its trackballs and mouse buttons move, while its setting for that is on
     Motion(Motion),
 }
@@ -439,6 +441,7 @@ impl Signal {
             MEETING if sub == 2 => Signal::MeetingKey(MeetingKey::Camera),
             PALETTE => Signal::Palette(sub, read_palette(&packet[4..])),
             TELEMETRY if sub == 1 => Signal::Telemetry(Telemetry::read(packet)),
+            TELEMETRY if sub == 2 => Signal::Keys(u32::from_be_bytes(packet[4..8].try_into().expect("it's 4 bytes"))),
             MOTION => Signal::Motion(Motion::read(packet)?),
             _ => return None,
         })
@@ -469,6 +472,7 @@ impl Signal {
             Signal::MeetingKey(MeetingKey::Camera) => (MEETING, 2, vec![]),
             Signal::Palette(number, palette) => (PALETTE, *number, palette.bytes()),
             Signal::Telemetry(telemetry) => (TELEMETRY, 1, telemetry.bytes()),
+            Signal::Keys(pressed) => (TELEMETRY, 2, pressed.to_be_bytes().to_vec()),
             Signal::Motion(motion) => {
                 let (kind, payload) = motion.bytes();
                 (MOTION, kind, payload)
@@ -580,6 +584,7 @@ mod tests {
             Signal::MeetingKey(MeetingKey::Camera),
             Signal::Palette(3, palette),
             Signal::Telemetry(telemetry),
+            Signal::Keys(70_000),
             Signal::Telemetry(Telemetry { cache_hits: None, ..telemetry }),
         ];
         for signal in all {

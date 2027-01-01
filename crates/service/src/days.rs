@@ -1,6 +1,6 @@
 //! What happened on each day, in numbers, in `days.jsonl`. The log says most of it too, but its oldest files go after a
 //! while. What the service hadn't written yet when it ended, it counts from the log when it starts. For how long a keyboard
-//! was used there's nothing to count from, so up to a minute of that can be lost.
+//! was used and how many keys were pressed there's nothing to count from, so up to a minute of that can be lost.
 //!
 //! A day starts at midnight where the computer is now. One that was somewhere else then can have a few hours of another.
 
@@ -37,6 +37,8 @@ struct Board {
     errors: u64,
     /// how many seconds it was there and awake
     used: u64,
+    /// how many keys were pressed, never which. None if its firmware doesn't say
+    keys: Option<u64>,
     /// how many of those with each app layer, by what the log calls it
     layers: BTreeMap<String, u64>,
 }
@@ -59,15 +61,17 @@ impl Board {
             reconnects: number("reconnects"),
             errors: number("errors"),
             used: number("used"),
+            keys: from["keys"].as_u64(),
             layers: layers.filter_map(|(name, seconds)| Some((name.clone(), seconds.as_u64()?))).collect(),
         }
     }
 
     fn json(&self) -> Value {
-        let Board { saves, save_ms, reconnects, errors, used, layers } = self;
+        let Board { saves, save_ms, reconnects, errors, used, keys, layers } = self;
         let save_ms = save_ms.round();
         json!({
-            "saves": saves, "saveMs": save_ms, "reconnects": reconnects, "errors": errors, "used": used, "layers": layers,
+            "saves": saves, "saveMs": save_ms, "reconnects": reconnects, "errors": errors, "used": used, "keys": keys,
+            "layers": layers,
         })
     }
 }
@@ -221,6 +225,12 @@ impl Days {
         }
     }
 
+    /// So many keys more were pressed on a keyboard.
+    pub fn were_pressed(&self, board: &str, at: u64, keys: u32) {
+        let mut counts = lock(&self.counts);
+        *counts.day(at).boards.entry(board.into()).or_default().keys.get_or_insert(0) += u64::from(keys);
+    }
+
     /// Now and then: writes what's new. It stays a minute or so of work if that doesn't go.
     pub fn look(&self, ahead: i64, faster: u32) -> Result<(), String> {
         let mut counts = lock(&self.counts);
@@ -257,6 +267,7 @@ impl Days {
                 "errors": of.errors + day.errors,
                 "dropouts": day.dropouts,
                 "used": of.used,
+                "keys": of.keys,
             })
         };
         let days = dates.iter().map(day).collect();
@@ -307,7 +318,7 @@ mod tests {
             let [reconnects, errors, dropouts, used] = rest;
             json!({
                 "date": date, "saves": saves, "saveMs": ms, "reconnects": reconnects, "errors": errors,
-                "dropouts": dropouts, "used": used,
+                "dropouts": dropouts, "used": used, "keys": null,
             })
         };
         let first = json!({"date": "2026-12-26"});
@@ -319,6 +330,8 @@ mod tests {
         days.hear(&line(AT + 11 * 3600, "debug", "layers", one, "has no app layer"));
         days.was_used("ONE", AT + 11 * 3600 + 1);
         days.was_used("ONE", AT + 11 * 3600 + 2);
+        days.were_pressed("ONE", AT + 11 * 3600, 40);
+        days.were_pressed("ONE", AT + 11 * 3600 + 10, 2);
         days.finish().unwrap();
 
         // the same log again, with one more save
@@ -326,7 +339,9 @@ mod tests {
         fs::write(&log, format!("{}\n{more}", lines.join("\n"))).unwrap();
         let days = Days::open(file, &[log], 2 * 3600);
         let (got, layers) = days.json("ONE", &dates);
-        assert_eq!(got, [first, second, day("2026-12-28", 2, json!(300.0), [0, 0, 0, 3])]);
+        let mut third = day("2026-12-28", 2, json!(300.0), [0, 0, 0, 3]);
+        third["keys"] = json!(42);
+        assert_eq!(got, [first, second, third]);
         assert_eq!(layers, [json!({"layer": "no app layer", "seconds": 2}), json!({"layer": "Mail", "seconds": 1})]);
         fs::remove_dir_all(folder).unwrap();
     }

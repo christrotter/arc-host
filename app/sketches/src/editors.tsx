@@ -6,6 +6,7 @@ import { Button, Segments, names } from '../../ui/src/controls.tsx';
 import { HAPTICS, LAYERS, type Layer, TRIGGERS, codeOf, finsOf, looks as made, titleOf } from './data.ts';
 import type { Keep } from './history.ts';
 import { Animation, Box, Codes, Colours, Haptic, Record as Recorder, Slider } from './fields.tsx';
+import { type Library, Pick, capOf, madeOf, saidOf } from './actions.tsx';
 import { Picture } from './Picture.tsx';
 import { BELOW, type Look } from './looks.ts';
 import type { Turn } from '../../ui/src/model/scene.ts';
@@ -18,6 +19,7 @@ export interface Props {
   onLook(part: string, look: Look): void;
   /** a setting of this part that isn't in its look */
   keep: Keep;
+  library: Library;
   /** how a trackball is set on this layer */
   ballOf(part: string): BallSettings;
   onPart(part: string): void;
@@ -57,29 +59,33 @@ function Sheet({ part, title, sub, className, children, onReset, onClose }: {
 }
 
 /** A key, a paddle or one of the dpad's five. */
-function KeyEditor({ part, layer, looks, legends, keep, onLook, onPart, onClose }: Props) {
+function KeyEditor({ part, layer, looks, legends, keep, library, onLook, onPart, onClose }: Props) {
   const own = looks[part] ?? { text: '', led: null };
   const [held, setHeld] = keep<string | null>('held', null);
   const [on, setOn] = useState<'tap' | 'hold'>('tap');
+  /** a keycode of the user's own says itself what a hold does */
+  const isOwn = !!madeOf(library, own.text);
+  const below = madeOf(library, own.text)?.led ?? BELOW;
   const [haptic, setHaptic] = keep<string | null>('haptic', null);
   const isPad = part.includes('DPAD');
-  const code = codeOf(own.text);
-  const set = (cap: string) => (on === 'hold' ? setHeld(cap) : onLook(part, { ...own, isBelow: false, text: cap }));
+  const value = on === 'tap' ? own.text : held;
+  const set = (it: string) => (on === 'tap' ? onLook(part, { ...own, isBelow: false, text: it }) : setHeld(it));
   const reset = () => (setHeld(undefined), setHaptic(undefined), setOn('tap'), onLook(part, made(layer.name)[part] ?? { text: '', led: null }));
   return (
-    <Sheet part={part} title={code.name || 'None'} sub={`${titleOf(part)} · ${layer.name}`} className="key-sheet" onReset={reset} onClose={onClose}>
-      <div className="left"><Codes key={on} value={on === 'hold' ? held ?? '' : own.text} onPick={({ cap }) => set(cap)} /></div>
+    <Sheet part={part} title={capOf(library, own.text) || 'None'} sub={`${titleOf(part)} · ${layer.name} · ${saidOf(library, own.text)}${held && !isOwn ? `. Hold: ${saidOf(library, held)}` : ''}`} className="key-sheet" onReset={reset} onClose={onClose}>
+      <div className="left"><Pick key={on} value={value} isHold={on === 'hold'} library={library} onSet={set} /></div>
       <div className="taphold" role="group" aria-label="Tap and hold">
-        <button type="button" className={names({ on: on === 'tap' })} onClick={() => setOn('tap')}><small>Tap</small><b>{own.text || 'None'}</b></button>
-        <span className="term" title="Held for longer than this, it’s a hold"><i /><small>200 ms</small></span>
-        <button type="button" className={names({ on: on === 'hold', unset: !held })} onClick={() => setOn('hold')}><small>Hold</small><b>{held ?? '+'}</b></button>
+        <button type="button" className={names({ on: on === 'tap' })} onClick={() => setOn('tap')}><small>{held && !isOwn ? 'Tap' : 'Key'}</small><b>{capOf(library, own.text) || 'None'}</b></button>
+        {!isOwn && <span className="term"><i /></span>}
+        {!isOwn && <button type="button" className={names({ on: on === 'hold', unset: !held })} onClick={() => setOn('hold')}><small>Hold</small><b>{held ?? '+'}</b></button>}
         <Recorder onPick={set} />
+        {on === 'hold' && held && <p className="under-spots"><Button isSmall onClick={() => setHeld(null)}>Remove hold</Button></p>}
       </div>
       <div className="stage">
-        <Picture {...shownOn(layer)} label={titleOf(part)} part={part} looks={looks} background={BLACK} {...(legends && { legends })} {...(isPad && { onPick: (one: string) => one.startsWith(part.slice(0, 6)) && onPart(one) })} />
+        <Picture {...shownOn(layer)} label={titleOf(part)} part={part} looks={{ ...looks, [part]: { ...own, led: own.led ?? madeOf(library, own.text)?.led ?? null } }} background={BLACK} {...(legends && { legends })} {...(isPad && { onPick: (one: string) => one.startsWith(part.slice(0, 6)) && onPart(one) })} />
       </div>
       <div className="right">
-        {!part.includes('PADDLE') && !part.endsWith('PRESS') && <Colours value={own.led} below={BELOW} onSet={(led) => onLook(part, { ...own, isBelow: false, led })} />}
+        {!part.includes('PADDLE') && !part.endsWith('PRESS') && <Colours value={own.led} below={below} onSet={(led) => onLook(part, { ...own, isBelow: false, led })} />}
         {!part.includes('PADDLE') && !part.endsWith('PRESS') && <Animation value={own} onSet={(it) => onLook(part, { ...own, isBelow: false, ...it })} />}
         <Haptic value={haptic} onSet={setHaptic} />
       </div>

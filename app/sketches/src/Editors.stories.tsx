@@ -1,6 +1,10 @@
 import type { Story } from '@ladle/react';
 
 import { Colours } from './Colours.tsx';
+import { Devices } from './Devices.tsx';
+import { Metrics } from './Metrics.tsx';
+import { Settings } from './Settings.tsx';
+import { Trackball } from './Trackball.tsx';
 import { Window } from './Window.tsx';
 
 export default { title: 'Keyboard' };
@@ -34,5 +38,17 @@ export const OfLayer = story({ start: 'R_LAYER' });
 OfLayer.storyName = '11 Layer settings';
 export const OfApp = story({ start: 'R_LAYER', on: 'Calculator' });
 OfApp.storyName = '12 App layer settings';
+export const New = story({ start: 'R_R3_C2' });
+New.storyName = '13 Key with a New keycode button, no Keycodes tab';
+export const OfDevices: Story = () => <Devices />;
+OfDevices.storyName = '14 Devices';
+export const OfDevelopers: Story = () => <Devices start="Developer" />;
+OfDevelopers.storyName = '15 Developer';
+export const OfTrackball: Story = () => <Trackball />;
+OfTrackball.storyName = '16 Trackball';
+export const OfMetrics: Story = () => <Metrics />;
+OfMetrics.storyName = '17 Metrics';
+export const OfSettings: Story = () => <Settings />;
+OfSettings.storyName = '18 Settings';
 export const Print: Story = () => <Colours />;
 Print.storyName = '9 Print colours';

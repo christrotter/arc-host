@@ -1,6 +1,6 @@
 # UI review
 
-A walk through the whole app with the user, one round at a time, to settle what stays, changes or goes. **The Keyboard page and its editors are built** (2026-12-31, the user's go-ahead), with the bars that every page shares. The rest waits until the review is done. Then each decision goes to `issues.md` or `improvements.md`.
+A walk through the whole app with the user, one round at a time, to settle what stays, changes or goes. **The Keyboard page and its editors are built** (2026-12-31, the user's go-ahead), with the bars that every page shares. The review is done (2026-12-31), and the user said to build the rest, Settings first.
 
 Each round is a page on a private whiteboard with pictures, numbered findings and a table of the words on the screen: <https://claude.ai/artifact/EHbPvkwEgo2ixnKb5hXf7t>. Only the user closes a round. What's below is what the user decided, unless it says "Claude's".
 
@@ -8,12 +8,11 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 |---|---|
 | 1. Global: what every page shares | closed 2026-12-27 |
 | 2. Keyboard, with its editors | closed 2026-12-28 |
-| 3. Keycodes | open since 2026-12-28, set aside by the user on 2026-12-31 for the Keyboard editors |
-| 4. Devices, with firmware | |
-| 5. Trackball | |
-| 6. Insights | |
-| 7. Logs | |
-| 8. Settings | |
+| 3. Keycodes | closed 2026-12-31. The tab goes, and the key's editor takes over |
+| 4. Devices, with firmware | closed 2026-12-31 |
+| 5. Trackball | closed 2026-12-31 |
+| 6 and 7. Metrics: Insights and Logs | closed 2026-12-31 |
+| 8. Settings | closed 2026-12-31 |
 
 ## 1. Global
 
@@ -357,3 +356,350 @@ All are Claude's drafts, which the user accepted as they are, but for "Select th
 | Add an app, a browser | All of {Chrome}, whatever the site | All sites in {Chrome} |
 | Add an app, heading | Sites that were in front | Recent sites |
 | Add an app, nothing found | Nothing that runs is called that. | No match. |
+
+## 3. Keycodes
+
+**The Keycodes tab goes, and all of it is done in the key's editor** (the user, 2026-12-31, C1). That settles the other findings of the round too. Sketch 13 in `app/sketches` shows it, and the user is happy with it. It isn't built yet.
+
+- **About the first 10 keycodes are listed, with no long scrolling list.** Search finds the rest.
+- **A "New keycode" button is at the bottom right, under the list.** Everything below it is blank, as under the right column.
+- **The button opens a menu over the search.** Once the keycode is saved, it's put on the key, and search finds it.
+- **Esc doesn't keep anything: it drops what isn't saved yet,** in a new keycode and in one that's being edited. ✕ and Cancel do the same (Claude's).
+- **Keycodes stay things that people make and name, as in QMK.** Claude had proposed that the app makes them behind the scenes. The user turned that down: it isn't what people who know QMK expect.
+- **A change to a keycode is for every key that has it.** Keycodes have no versions. Those are an idea for later, in `improvements.md`.
+- **A keycode can have a default LED** (C16). Without one, it sets nothing about the LED.
+
+What the sketch adds, which the user saw and had no remarks on (Claude's):
+
+- The menu has a name, a type, what that type needs, a description and the default colour. The types are the nine there are now, with QMK's names. A name that's taken can't be saved.
+- A key's own colour goes before its keycode's default. A new default shows at once on every key that has none of its own. Today a key gets a copy of the colour when it's given the keycode (C17).
+- A key that has a named keycode gets an "Edit keycode" button beside "New keycode". It opens the same menu, with "Delete". The menu says how many keys have it.
+- Hold has the short list too, without "New keycode". It's hidden while the key has a named keycode, which has its own hold.
+
+Not sketched: encoders and pedals. An encoder's turns can have the same list and button. Pedals only take plain QMK keycodes, so they have no "New keycode".
+
+The round's wording table was for the tab. Its drafts for the types and their settings still count: the user had no remarks on them, and the sketch uses most of them.
+
+## 4. Devices
+
+The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. None of it is built yet.
+
+- **Far fewer words, with QMK's own terms as the start** (D2, D8). It's the main remark on this page: descriptions go wherever the control says enough.
+- **Three tabs: Firmware, Config, Other** (D1). Firmware is the first, as that's what the page is mostly for. Backups are under it. Config was "Settings", and Other was "About", with the demos in it.
+- **Haptic is a tab of its own in Config** (D5). It's tuned over a week or so, then rarely touched. The haptic chip has more settings than the firmware offers, and the user wants those too. That needs firmware. The starred haptics are side by side, one for each kind of part (D7).
+- **What belongs to the hardware has its own heading,** and Reset leaves it alone without a note (D8).
+- **Recording trackball motion is switched on the Trackball page** (D4).
+- **USB belongs on the right half,** for the best trackball performance, and that has to be easier to see (D3). Both the app and the keyboard's own screen say so when it's on the left. The screen needs firmware.
+- **The folder for backups is one setting for all devices** (D9). Backups happen by themselves.
+- **Template shows only updates** (D10).
+- **Demos are buttons without descriptions** (D11): "All animations" and "Rainbow wave". One stays pressed while it runs. A click on it or any key on the keyboard ends it.
+- **Firmware:** "What can be installed on it", "Save as a file…" and "Open a file…" go (D12, D15). It says what's installed, and an older one has a yellow "Install older version" (D12, D13).
+- **It takes two intentional clicks to install,** always: "Install", then one prompt (the user, after the first sketch). There's no text in between (D14). The install then fills the page with its steps, and that's where it asks for what the user has to do.
+- **Without the firmware folder there's no flashing.** Getting firmware from a GitHub release is an idea for later, in `improvements.md`.
+- **Backups are in two places,** to try it: under the firmware, and as "Load previous save" at the top.
+- **Building stays in the app** (D16). A template is for a kind of device, not for one device: it's the factory firmware that's then customized. So it leaves the device's page.
+- **A Developer tab, only while there's a firmware folder** (D16). It has building and templates.
+- **Looking after a device isn't developer work** (the user, about that tab). So "New board" stays with the devices (Claude's reading). Its text: "Use this to set up a new board. Process adds the bootloader and firmware." (D22)
+- **About is a table with both halves,** mainly to tell devices of one kind apart (D17). The list of features goes (D18).
+- **"Find WLED"** if one macOS prompt is enough. It has to work on Windows too, and on Linux later (D19). The page's notes go (D20).
+- **The pedals' page stays as it is for now** (D23).
+
+What's Claude's in the sketch, with no remark from the user:
+
+- A template is edited on the Keyboard page, like a keyboard. It can be copied from a device, and "New version…" releases it.
+- The one prompt before an install also says if something would get lost, such as settings that go back to default, or if a check failed.
+- Permissive hold is On or Off. QMK has no name for the other mode (its docs say "default"), and the firmware has these two only.
+- Without a firmware folder, Devices has no Firmware tab, so it opens on Config. The backups are then only at the top.
+
+### The words
+
+Claude's drafts in QMK's terms, as the user asked for. They closed the round without a remark on them.
+
+| What and where | Now | New |
+|---|---|---|
+| List, a second keyboard | {serial}, in use / not in use | Active / Not active |
+| List and page | New half | New board |
+| Keyboard not in use, button | Use this one | Use this keyboard |
+| Keyboard not in use, note | Another keyboard is in use, so this one gets no app layers. You can still change and save everything on it. The Keyboard and Keycodes pages show this one now. | remove |
+| Settings, under the title | They count where a layer or a keycode says nothing else. | remove |
+| Settings, heading | Keys | Tapping |
+| Settings | Counts as held | Permissive hold |
+| Settings, choices | after its time, also with another key tapped meanwhile | Off, On |
+| Settings | Held after | Tapping term |
+| Settings | One-shot keys wait | One-shot timeout |
+| Settings, note | Each half has these for itself. The ones of the half with the cable count, and those are here. | USB is on the left half. Use the right half for best trackball performance. |
+| Settings | Moving the pointer | Pointer CPI |
+| Settings | Scrolling with the left one / right one | Scroll CPI, Drag scroll CPI |
+| Settings | Record trackball motion | Record trackball motion |
+| Settings, note | For the Trackball page. Only how far the balls roll and when a mouse button is pressed is kept, on this computer. Reset and backups leave this as it is. | remove |
+| Settings, old firmware | Its firmware can’t. It can from 6.6 on, on both halves. | Requires firmware 6.6 |
+| Haptics | Motors, Motor | Motor |
+| Haptics, note | Which kind is in the keyboard, on both halves. An LRA shakes and an ERM spins. Set to the wrong one, they hardly move. Reset and backups leave this as it is. | remove |
+| Haptics | Brakes | Brake factor |
+| Haptics | Corrects itself | Loop gain |
+| Haptics, choices | gently, medium, strongly, very strongly, not at all | Low, Medium, High, Very high, Off |
+| Haptics | Spins up in | Rise time |
+| Haptics | Longer push at the start | Overdrive time offset |
+| Haptics | Longer braking | Brake time offset |
+| Haptics, note | Each change plays on both halves at once, and keys feel like that for half a minute. Save to keep it. To go back to a motor’s own values, pick it above. | remove |
+| Haptics, old firmware | Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones. | Requires firmware 5.50 |
+| Save note | The keyboard starts again when this is saved, and can’t type for a few seconds then. | remove (the button says “Save and restart”) |
+| Backups, button | From a folder… | Load from folder… (in Settings) |
+| Backups, on each row | as it is now / {3} things are different / can’t be read | Current / blank / Can’t be read |
+| Template, under the title | Your setup was made from {name} | remove |
+| Template, under the title | Your setup doesn’t say what it was made from | remove |
+| Template, button | Upgrade to {1.3.0} | Update |
+| Template | Its firmware has a later version. {4} things that you haven’t touched come along. | {4} settings change |
+| Template | You’ve changed these {2} as well. Say which one stays: | You changed {2} of them. Keep yours or use new: |
+| Template, choices | Yours, The new one | Yours, New |
+| Demo, title | Demo | Demo |
+| Demo, under the title | On the keyboard, the pedals and WLED, until a key is pressed | remove |
+| Demo | All of its animations, one after another | All animations (the button) |
+| Demo | From left to right over every led of both halves, to see that they all work | Rainbow wave (the button) |
+| Demo, why not | It needs firmware 6.12 on both halves | Requires firmware 6.12 |
+| Demo, buttons | Start it, Stop it | remove (the button stays pressed) |
+| Firmware, under the title | What can be installed on it | {6.12.0} installed / {6.13.0}, up to date |
+| Firmware, on a row | Built {date}, known to be good | Built {date}, tested |
+| Firmware, buttons | Open a file…, Save as a file…, Install… | Install / Install older version |
+| Firmware, nothing there | None yet. A firmware file ends in .arcfirmware. | No firmware. |
+| Firmware, wrong file | That file has nothing for the keyboard. | remove |
+| Before an install, while it looks | Checking it… | remove |
+| Before an install | It’s older than the firmware that’s on the board. | remove (the button says it) |
+| Before an install | The board has this firmware already. | Installed |
+| Before an install | The keyboard can’t be used while this runs, which takes a few minutes. Its layers and settings are kept. Leave the cable in, unless this page says otherwise. | remove |
+| Before an install | You’ll move the USB cable to the other half: {why}. | remove (asked during the install) |
+| Before an install, buttons | Install it, Not now | remove |
+| During an install, title | Installing on the keyboard | Installing {6.13.0} |
+| During an install, title, when you have to do something | Your turn | Action needed |
+| During an install | Checking the left half, and keeping what it’s set to. | Back up settings |
+| During an install | Starting the bootloader of the left half. | Bootloader, left half |
+| During an install | Copying the firmware to the left half. Leave the cable in. | Flash, left half |
+| During an install | The keyboard writes the firmware of the right half. Leave the cable in. | Flash, right half |
+| During an install | Waiting for the left half to start with it. Leave the cable in. | Verify |
+| During an install | Now plug the USB cable into the right half. | Plug the USB cable into the right half. |
+| During an install, button | Stop | Cancel |
+| After an install, titles | Installed / Not all installed on the keyboard | {6.13.0} installed / Install incomplete |
+| After an install, buttons | Try again…, Dismiss | Try again, Done |
+| Build, under the title | Makes new firmware for the keyboard, from the firmware folder. Nothing is installed | remove |
+| Build, buttons | Build it, Stop | Build, Cancel |
+| Build, result | Built. It’s in the list above. / Nothing was built: {why} | {6.13.0} built / Build failed: {why} |
+| New template, under the title | Makes this keyboard’s layers what new firmware starts a keyboard with. It’s {1.2.0} now | {1.2.0} |
+| New template | What has changed | What changed |
+| New template, button | Make it the template | Create |
+| New template, note | What isn’t saved to the keyboard yet doesn’t come along. | remove |
+| About, title | About it | About |
+| About | Plugged in: its left half | USB: Connected |
+| About, a half that hasn’t answered | not seen yet | Not detected |
+| About | Features, with their versions | remove |
+| Pedals, note | What each pedal does, and its led, is on the Keyboard page with every layer. There’s nothing to set for the pedals as a whole. | leave for now |
+| Pedals, in the bootloader, state | In the bootloader | In bootloader |
+| Pedals, in the bootloader | One of the pedals is in its bootloader, but nothing is being installed. Unplug the pedals and plug them in again: they come back as they were. | Unplug the pedals and plug them back in. |
+| WLED, state | No address yet / It answers | Not set up / Connected |
+| WLED, title of the block | Where it is | Address |
+| WLED, under the title | The keyboard keeps this, so every computer finds it | remove |
+| WLED, button, while it runs | Asking… | Testing... |
+| WLED, note | A strip with WLED shows the layer that’s on, the meeting keys and the trackball’s modes, and sleeps when the keyboard does. | remove |
+| New half, state | For one with nothing on it | remove |
+| New half, text | For half of a keyboard that was just made, with nothing on it. It gets a bootloader and firmware. A half with something on it is left as it is. | Use this to set up a new board. Process adds the bootloader and firmware. |
+| New half, button | Begin | Start |
+| New half, step | Plug the new half in. Hold its BOOT button, press and let go of reset, and let go of BOOT. | Plug in the new half. Hold BOOT, press and release RESET, then release BOOT. |
+| New half, button to go on | Write it | Install |
+
+## 5. Trackball
+
+The user's answers of 2026-12-31. Sketch 16 in `app/sketches` shows them. None of it is built yet.
+
+- **The tab stays, and so do the graphs** (E1, E8). This is an experiment, so the page is for that. Another layout comes later, once it's over.
+- **The shape of a flick and the 31 days of numbers stay too** (E12, E13), for the same reason.
+- **"Cleaned" enters today with one click,** and Undo takes it back. Another day is under "Other date…" (E2).
+- **Recording is one block** (E3): a switch for each ball, what's kept, Export and Delete. Its text: "Captures distance rolled and mouse button clicks."
+- **A "History" under each ball** takes the place of "What you've entered" (E4).
+- **"Since the last cleaning" and its description go** (E5).
+- **"Reminder" becomes "Reminder Schedule",** without its description (E6).
+- **"It needs cleaning" goes** (E7). When the user notices that, they clean the ball at once.
+- **Both balls are recorded, and each has its own switch** (E10, and the user after the sketch). The left ball is the check for the right one: if only the right one was cleaned and only its measures drop, it's the cleaning (`docs/trackball-care.md`).
+- **A number in place of "About as when it was clean"** (E11), such as +1%, in yellow over 20%.
+- **The words are checked against QMK's** (the user). See below.
+
+What's Claude's in the sketch:
+
+- The reminder keeps its choices: Off, 30, 45, 60 and 90 days.
+- With one ball recorded, the graph has no choice of ball. Cleanings and the reminder are for both balls either way, as those only count days.
+- The switches wait for "Save to keyboard". No new firmware is needed: with one ball off the keyboard still sends both, and the app doesn't keep that ball's. With both off, the keyboard's own setting goes off too.
+- With both off, the graphs still show what was recorded before.
+
+When this is built, `docs/trackball-care.md` has to follow: "It needed cleaning" goes, which was to help find the limit for the light. A cleaning that isn't by the calendar says the same, as the user cleans at once.
+
+### The words
+
+Checked against `pointing_device.md` and `mouse_keys.md` in QMK's docs:
+
+- "Glide" is QMK's: a cursor glides to a stop after a flick. Claude's draft was "Coasting".
+- "Acceleration" and "Deceleration" are QMK's for mouse keys. So are "motion" and "flick" for pointing devices.
+- "Drag" is out. QMK people know it from drag scroll, and the measures aren't all about friction either. So the graph's title isn't "Drag since cleaning".
+
+| Where | Now | New |
+|---|---|---|
+| Page, tabs | Overview, Experiments | no change |
+| Overview, heading and text | Since the last cleaning, and a line about dirt in a bearing | remove |
+| Each ball, state | Cleaned {18} days ago, on {Dec 13} | Cleaned {18} days ago |
+| Each ball, state | No cleaning entered yet | Never cleaned |
+| Each ball | {91.0 m} rolled since then | {91 m} rolled |
+| Each ball | It’s due in {27} days / It’s due today / It was due {3} days ago | Due in {27} days / Due today / {3} days overdue |
+| Each ball, button | I cleaned it…, then Cleaned that day | Cleaned, then Undo |
+| Each ball, button for another day | the same | Other date… |
+| Each ball, button | It needs cleaning, with its tooltip | remove |
+| Each ball | What you’ve entered | History |
+| Reminder, title | Reminder | Reminder Schedule (the user's) |
+| Reminder, text | Counts from the last cleaning… | remove |
+| Recording, title | Recording | Record motion |
+| Recording, text | How far the balls roll, and when a mouse button is pressed… | Captures distance rolled and mouse button clicks. (the user's) |
+| Recording, state and button | Recording, Not recording, Turn it on…, Its setting… | Right trackball, Left trackball (a switch for each) |
+| Recording, row | On this computer: {52} days, {Nov 1 to Dec 30}, {8.4 MB} | {52} days, {8.4 MB} |
+| Recording, buttons | Delete recordings…, then Delete them, Keep them | Delete…, then Delete, Cancel |
+| Recording, before deleting | The cleanings, each day’s results and the graph stay… | Keeps cleanings and graphs. Can’t be undone. |
+| Export | Export history…, then Only those…, With the recordings, {8.4 MB}… | Export…, then Results only…, With recordings ({8.4 MB})… |
+| Graph, choices | Days, Distance rolled | Days, Distance |
+| Graph, title | Compared with clean | Change from clean |
+| Graph, text | Up is worse. Each line is the middle of 7 days… | remove |
+| Measure | Slowing down | Deceleration |
+| Measure | Speeding up | Acceleration |
+| Measure | Rolling out | Glide |
+| Measures | Flick distance, Slow movement | no change |
+| Measures, text | Among flicks that got about as fast… | remove |
+| Measures, column | When clean | Clean |
+| Measures, state | About as when it was clean / {20}% worse than when it was clean | +{1}% / +{20}% |
+| Measures, state | Learning what clean is, {3} of 7 days | Calibrating, day {3} of 7 |
+| Measures, note | It isn’t known yet which of these are about dirt… | remove |
+| One measure, button | All measures | Back |
+| One measure, graph | A typical flick, and two sentences | Typical flick. Dashed: clean. Solid: now. |
+| Days, title and text | What there is, and how many days | Recorded days |
+| Days, column | Lost, with its tooltip | Lost packets |
+
+## 6. Metrics
+
+Insights and Logs together (G2). The user's answers of 2026-12-31. Sketch 17 in `app/sketches` shows them. None of it is built yet.
+
+- **Both ways to join them** (F1): the tabs Graphs and Logs, and also a log under the graph, with only the lines of the time that's shown.
+- **Only the scan rate shows at first.** The other graphs are under "Details" (F3).
+- **Only the line, with red bars where it's under 1,000** (F4). The blue band goes.
+- **A click on a mark goes to its line in the log** (F6).
+- **Which marks show is picked with checkboxes** (F8).
+- **The descriptions go** (F2). The help for zooming is a tooltip.
+- **The tab gets all that the data has** (F11). See below.
+- **Logs have the newest line at the top** (the user). Today it's at the bottom.
+- **The logs are called Service, Builds and Save tests** (F12). Older files of one kind aren't listed by themselves.
+- **Search leaves only the lines that match** (F14). Esc brings the others back.
+- **The table of each second goes** (F16). Its file stays.
+- **"Show the file" becomes "Open logs folder"** (F17).
+- **Left as they are for now:** times in the graphs and logs (F7), the rows of numbers (F9), the export's own row (F10), and the buttons for tags (F13). The sketch has all times in 24 hours, which isn't meant as a change.
+
+### What the data has
+
+| Shown | Where it's from | How far back today |
+|---|---|---|
+| Longest scan, Flash time, Pages written, Sectors erased, Raw HID packets | `scans/`, each minute | no limit |
+| Longest flash operation, Idle time, Reads, Data read, Cache hits, Split transactions | `telemetry.csv`, each second | until its 10 files are full, about five days of a connected keyboard (from the lines in a full file) |
+| Per day: seconds under 1,000, time in use | `scans/` | no limit |
+| Per day: saves, save time, reconnects, errors, WLED dropouts | `service.jsonl` | until its files are full |
+| Time per app layer | `service.jsonl`, at the level Debug | the same |
+| Per day: distance rolled, mouse clicks | `trackball/`, if it records | no limit. The raw recordings have a limit of 500 MB |
+
+- **As much is kept as fits in 250 MB** (the user, 2026-12-31). Nothing is kept for good, so the minutes in `scans/`, which are today, count too. Logs have 250 MB of their own.
+- **How that space is used is Claude's:** each second as far back as it fits, then each minute. When it's full, the oldest seconds go first, and the minutes of those days stay. Each second with all columns is about 9 MB a day, and each minute about 0.15 MB. So 250 MB has each second of the last three weeks or so, and each minute of a year before that.
+- `scans/` gets more columns, and a file with each day's counts is new. Each second moves from the logs to the metrics' space. `/log-triage` reads `telemetry.csv`, so it has to follow. All of it is in the service, without new firmware.
+- Keys pressed a day isn't there. The keyboard doesn't count them, so that would need firmware. A count wouldn't say which keys.
+- Nothing here leaves the computer.
+
+### The words
+
+Checked against QMK's docs. "Scan rate", "raw HID" and "split transaction" are QMK's, and so is "flash" for putting firmware on a keyboard. QMK's docs also use "flash" for the chip that settings are on, as here in "Flash time".
+
+| Where | Now | New |
+|---|---|---|
+| Tab and title | Insights, Logs | Metrics, with the tabs Graphs and Logs |
+| Graph, description | How often the keyboard looks at its keys… | remove |
+| Graph, help | Drag over a part to see it closer, or scroll… | Drag to zoom. Double-click to reset. (a tooltip) |
+| Graph, title | Scans in a second | Scan rate |
+| Graph, title | Longest scan | no change |
+| Graph, title | Storage, in each second | Flash time |
+| Graph, on the line | should stay over 1,000 | Minimum: 1,000 |
+| Graph, over its top | up to {3.6 ms}, off the top | Peak: {3.6 ms} |
+| New graphs | (new) | Longest flash operation, Idle time, Pages written, Sectors erased, Reads, Data read, Cache hits, Raw HID packets, Split transactions |
+| Marks | Saves, Firmware installs, Errors, App layers | Saves, Flashes, Errors, App layers |
+| A mark, when pointed at | saved, {1.2 s} / an install: {6.13.0} / no app layer | Saved ({1.2 s}) / Flashed {6.13.0} / No app layer |
+| Nothing yet | Nothing yet. A keyboard that’s in use says each second how it’s doing… | No data yet. |
+| No data in the time shown | The keyboard wasn’t in use here then | No data. |
+| Numbers, title and text | In numbers, and what the line and the band are | Summary |
+| Numbers | Those right after it starts are normal | remove |
+| Numbers | Storage: {32.3 ms} in each second, on average | Flash time: {32.3 ms} per second |
+| Export, title and text | Copies. Each minute since the first… | Export |
+| Export, button | Export history… | Export… |
+| Logs, names | What happened / Builds / Save tests | Service / Builds / Save tests |
+| Logs, a name | The keyboard, each second | remove |
+| Logs, button | Show the file | Open logs folder |
+| Logs, levels | Error, Warn, Info, Debug | no change |
+| Logs, none there | None yet. | No logs. |
+| Logs, search | {2} of {14} / none | No match. (only what matches is left) |
+| Logs, hidden lines | Nothing here. The levels and tags above hide {8} lines. | {8} hidden by filters. |
+
+## 8. Settings
+
+The user's answers of 2026-12-31. Sketch 18 in `app/sketches` shows them. None of it is built yet.
+
+- **Three tabs: General, Appearance, Data** (H1). General has the service, updates and permissions. Data has the folders and how much is kept.
+- **"Start at login" is a checkbox that does only that** (H2). Starting and stopping is for the three buttons. They're always there, and those that can't be used are grey (H7).
+- **Updates are one block** (H3): the version, "Check now", "Check daily" and "Install from file…".
+- **The bar with Save isn't on Settings and Metrics,** unless there are unsaved changes (H4).
+- **Each theme has a small picture** (H5).
+- **Mode: Auto, Light, Dark** (H6).
+- **Only starred palettes and the theme's own are listed** (H8, G25).
+- **Only Claude writes themes** (H9). So the page has nothing about a themes folder (Claude's reading). Themes in that folder still work, and one with a mistake still says so.
+- **One list of permissions,** each with what it's for (H10), and a shorter help for Google Meet (H12).
+- **The switch for meeting keys goes** (H11). The user would never turn them off.
+- **One list of folders** (H13).
+- **Logs have one limit, and metrics have their own: 250 MB each** (H14, and the user). The limit for logs is for all of them together (Claude's reading).
+- **"Extra debug" moves to Metrics, over the log** (H15). "Delete logs…" stays here.
+- **"On this computer" becomes "Log storage total"** (H16).
+
+What's Claude's in the sketch: a smaller limit of 50 or 100 MB can be picked for each, and the small pictures are drawn from each theme's own colours.
+
+When this is built: the app reads no more than 8 MB of a log's file, so logs stay in several files, which the Logs tab shows as one.
+
+### The words
+
+Checked against QMK's docs. Nearly all here is about the computer, so there's little that QMK has a word for. macOS's own words are used for its permissions.
+
+| Where | Now | New |
+|---|---|---|
+| Service, title | Service | no change |
+| Service, description | Runs in the background, also while this window is closed… | remove |
+| Service, login | Start at login. Off also stops it now, and On starts it | Start at login (a checkbox) |
+| App, title | This app | Updates |
+| App, version and state | Version {0.3.0}, built {2026-01-02 03:04:05} ({abc1234}). This is the newest version | {0.3.0}, up to date (the rest is a tooltip) |
+| App, button | Check for updates | Check now |
+| App, switch | Look for updates. Once a day, on GitHub. Nothing is installed by itself | Check daily (a checkbox) |
+| App, from a file | Another version. An older one, or one that isn’t on GitHub | remove |
+| App, button | Update from a file… | Install from file… |
+| Look, title | Look | the tab Appearance |
+| Look, light or dark | Light or dark: As the computer, Light, Dark | Mode: Auto, Light, Dark |
+| Palettes, groups | With this theme, Yours, For any theme, From other themes | remove |
+| Palettes, buttons | Customize… Makes one of your own from it | Show all…, Copy and edit… |
+| Palettes, making one | Bring colours in | Paste colours |
+| Palettes, making one | It needs at least three colours, such as #1f3d36 | Requires 3 colours, e.g. #1f3d36 |
+| Palettes, making one | Its name, Leave out | Name, Remove |
+| Themes, your own | Your own themes…, Show the folder | remove |
+| Permissions, title | Sites, Meeting keys | Permissions |
+| Permission, Chrome | So a layer can be on while a site is in front, and not only an app | Layers for sites, Google Meet |
+| Permission, Accessibility | The keys that turn the microphone and the camera on and off in a call | Mute and camera keys in Zoom, Teams, Slack |
+| Permission, states | Allowed, Not allowed, Not asked yet, Open Chrome to see | Allowed, Not allowed, Not allowed, Chrome isn’t running |
+| Permission, help | In macOS’s settings, under Privacy & Security and then {Accessibility}, turn on Arc Host. | System Settings > Privacy & Security > {Accessibility}: turn on Arc Host. |
+| Google Meet, help | needs Chrome above, and in Chrome’s menu View, Developer, Allow JavaScript from Apple Events | In Chrome: View > Developer > Allow JavaScript from Apple Events |
+| Folders, title | Copies in a folder, Firmware folder, each with a description | Folders: Backups, Firmware |
+| Folders, buttons | Pick one…, Pick it…, Pick another…, Show it, Stop | Choose…, Open, Remove |
+| Logs, text | What happened, each build, and each second of the keyboard… | remove |
+| Logs, size | Files of each, A file is full at, With fewer, the oldest are deleted right away | Max size: 50 MB, 100 MB, 250 MB |
+| Logs, size now | On this computer: {13.9 MB} in {3} files | Log storage total {13.9 MB} (the user's) |
+| Metrics, size now | (new) | Metrics storage total {88.4 MB} |
+| Logs, debug | Extra debug lines, What the app asks for, what the keyboard says | Extra debug (on Metrics, under Logs) |
+| Logs, button | Clear logs…, then Delete them, Keep them | Delete logs…, then Delete, Cancel |

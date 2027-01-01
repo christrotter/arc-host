@@ -24,11 +24,11 @@ export function Box({ title, value, isDefault, onClear, children, className }: {
 
 /** `null` is what the layer below or the keyboard has. */
 export function Colours({ title = 'Colour', value, below, onSet, isSmall }: {
-  title?: string; value: string | null; below: string; onSet(value: string | null): void; isSmall?: boolean;
+  title?: string; value: string | null; /** what it is without one. null is nothing */ below: string | null; onSet(value: string | null): void; isSmall?: boolean;
 }) {
   const nameOf = (hex: string) => COLOURS.find(([, one]) => one === hex)?.[0] ?? (hex === BELOW ? 'White' : hex);
   return (
-    <Box title={title} value={nameOf(value ?? below)} isDefault={value === null} onClear={() => onSet(null)}>
+    <Box title={title} value={value || below ? nameOf((value ?? below)!) : 'None'} isDefault={value === null && !!below} {...(value && { onClear: () => onSet(null) })}>
       <div className={names({ swatches: true, tight: isSmall })} role="group" aria-label={title}>
         {COLOURS.map(([name, hex]) => (
           <button
@@ -42,13 +42,13 @@ export function Colours({ title = 'Colour', value, below, onSet, isSmall }: {
   );
 }
 
-export function Haptic({ value, onSet, isSmall }: { value: string | null; onSet(value: string | null): void; isSmall?: boolean }) {
+export function Haptic({ title = 'Haptic', value, onSet, isSmall }: { title?: string; value: string | null; onSet(value: string | null): void; isSmall?: boolean }) {
   const [stars, setStars] = useState([HAPTICS[0]!]);
   const [isAll, setAll] = useState(false);
   const [trigger, setTrigger] = useState(TRIGGERS[0]!);
   const shown = isAll ? HAPTICS : HAPTICS.filter((one) => stars.includes(one) || one === value);
   return (
-    <Box title="Haptic" value={value ?? HAPTICS[0]!} isDefault={value === null} onClear={() => onSet(null)}>
+    <Box title={title} value={value ?? HAPTICS[0]!} isDefault={value === null} onClear={() => onSet(null)}>
       <ul className="picks">
         {shown.map((one) => (
           <li key={one}>

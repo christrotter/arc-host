@@ -3,12 +3,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { Button, Segments, names } from '../../ui/src/controls.tsx';
 import { LAYERS, type Layer, MARKS, type Mark, looks as made, titleOf } from './data.ts';
 import { Editor, shownOn } from './editors.tsx';
+import { FIRST, type Library, type Made, capOf, madeOf } from './actions.tsx';
 import { type History, type Keep, useHistory } from './history.ts';
 import type { Look } from './looks.ts';
 import { Key, Marks, Said } from './Marks.tsx';
 import { Picture } from './Picture.tsx';
 
-const TABS = ['Keyboard', 'Keycodes', 'Devices', 'Trackball', 'Metrics', 'Settings'];
+export const TABS = ['Keyboard', 'Devices', 'Trackball', 'Metrics', 'Settings'];
 
 type Legends = 'printed' | 'assigned';
 
@@ -37,6 +38,25 @@ export function Window({ start = null, on = 'QWERTY', isWide = true }: { start?:
     const key = `${layer.name}/${part}/${name}`;
     return [(now[key] as typeof first | undefined) ?? first, (value) => change((was) => ({ ...was, [key]: value }))];
   };
+  const all = (now['*/library/all'] as Made[] | undefined) ?? FIRST;
+  const library: Library = {
+    all,
+    usesOf: (id) => {
+      const on = Object.entries(now).flatMap(([key, value]) => {
+        const [where, which, what] = key.split('/') as [string, string, string];
+        const has = what === 'look' ? (value as Look | undefined)?.text === `@${id}` : false;
+        return has ? [`${where}: ${titleOf(which)}`] : [];
+      });
+      return [...new Set([...(all.find((it) => it.id === id)?.elsewhere ?? []), ...on])];
+    },
+    put: (one) => change((was) => ({ ...was, '*/library/all': all.some(({ id }) => id === one.id) ? all.map((it) => (it.id === one.id ? one : it)) : [one, ...all] })),
+    remove: (id) => change((was) => Object.fromEntries([...Object.entries(was).map(([key, value]): [string, unknown] => {
+      if (key.endsWith('/look') && (value as Look | undefined)?.text === `@${id}`) return [key, { ...(value as Look), text: '' }];
+      return [key, value];
+    }), ['*/library/all', all.filter((it) => it.id !== id)]])),
+  };
+  /** a text or a macro has its name on the cap */
+  const seen = Object.fromEntries(Object.entries(looks).map(([key, look]) => [key, look.text.startsWith('@') ? { ...look, text: capOf(library, look.text), led: look.led ?? madeOf(library, look.text)?.led ?? null } : look]));
   const isEdited = (one: Layer) => edited.some((key) => key.startsWith(`${one.name}/`));
   const row = (one: Layer) => (
     <button key={one.name} type="button" className={names({ layer: true, on: one === layer })} onClick={() => setLayer(one.name)}>
@@ -62,14 +82,14 @@ export function Window({ start = null, on = 'QWERTY', isWide = true }: { start?:
         </div>
       </header>
       <main>
-        <Picture {...shownOn(layer)} label="The keyboard" part={null} looks={looks} legends={legends} hasPalm={hasPalm} background={null} onPick={(one) => (setOver(null), setPart(one))} onHover={(one, x, y) => setOver(one ? { part: one, x, y } : null)} />
+        <Picture {...shownOn(layer)} label="The keyboard" part={null} looks={seen} legends={legends} hasPalm={hasPalm} background={null} onPick={(one) => (setOver(null), setPart(one))} onHover={(one, x, y) => setOver(one ? { part: one, x, y } : null)} />
         {!part && <><Marks of={shownMarks} /><Key of={shownMarks} /></>}
       </main>
-      {over && !part && <div className="tip" style={{ top: over.y + 16, ...(over.x > innerWidth - 200 ? { right: innerWidth - over.x + 10 } : { left: over.x + 14 }) }}><b>{over.part.endsWith('PANEL') ? 'LED panel' : looks[over.part]?.text || 'None'}</b>{titleOf(over.part)}<Said marks={marks[over.part] ?? []} /></div>}
+      {over && !part && <div className="tip" style={{ top: over.y + 16, ...(over.x > innerWidth - 200 ? { right: innerWidth - over.x + 10 } : { left: over.x + 14 }) }}><b>{over.part.endsWith('PANEL') ? 'LED panel' : seen[over.part]?.text || 'None'}</b>{titleOf(over.part)}<Said marks={marks[over.part] ?? []} /></div>}
       {part && (
         <div className="cover">
           <Editor
-            part={part} layer={layer} looks={looks} legends={legends} keep={keep} ballOf={(ball) => ({ mode: now[`${name}/${ball}/mode`] as string | undefined, speeds: now[`${name}/${ball}/speeds`] as { Scroll: number; Pointer: number } | undefined })} onPart={setPart} onClose={close}
+            part={part} layer={layer} looks={looks} legends={legends} keep={keep} library={library} ballOf={(ball) => ({ mode: now[`${name}/${ball}/mode`] as string | undefined, speeds: now[`${name}/${ball}/speeds`] as { Scroll: number; Pointer: number } | undefined })} onPart={setPart} onClose={close}
             onLook={(one, look) => change((was) => ({ ...was, [`${layer.name}/${one}/look`]: look }))}
           />
         </div>
@@ -94,7 +114,7 @@ function marksOf(layer: string, edited: string[], now: Record<string, unknown>):
 }
 
 /** In the middle over the picture, where the eye is. At the bottom of the window nobody saw them. */
-function Saving({ undo, redo, unsaved, saves, step, save, load }: History) {
+export function Saving({ undo, redo, unsaved, saves, step, save, load }: History) {
   const [isOpen, setOpen] = useState(false);
   return (
     <div className="saving" role="group" aria-label="Changes">

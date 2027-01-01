@@ -7,18 +7,19 @@ import { Logs } from '../logs/Logs.tsx';
 import type { State, TabName } from '../store.ts';
 import { stateOf } from './conditions.ts';
 import { Changes } from './Changes.tsx';
+import { DeveloperPage } from './Developer.tsx';
 import { DeviceList, DevicePage } from './Devices.tsx';
 import { InsightsPage } from './Insights.tsx';
 import { Keyboard } from './Keyboard.tsx';
 import { Layers } from './Layers.tsx';
 import { SettingsPage } from './Settings.tsx';
-import { TABS, Top } from './Top.tsx';
+import { Top, tabsOf } from './Top.tsx';
 import { TrackballPage } from './Trackball.tsx';
 import { Welcome } from './Welcome.tsx';
 import { useTheme } from './useTheme.ts';
 
 /** The pages with nothing to save to the keyboard. */
-const SPARE: TabName[] = ['settings', 'insights', 'logs'];
+const SPARE: TabName[] = ['settings', 'insights', 'logs', 'developer'];
 
 export function App() {
   const { shell } = useHere();
@@ -63,6 +64,9 @@ function Shown({ tab, state }: { tab: TabName; state: State }) {
       return <Logs />;
     case 'settings':
       return <SettingsPage />;
+    case 'developer':
+      // the folder can go while it's on show
+      return state.status?.settings.firmware ? <DeveloperPage /> : <SettingsPage />;
     default:
       return page && layer ? <Keyboard page={page} layer={layer} /> : <><Layers />{empty}</>;
   }
@@ -102,17 +106,18 @@ function useKeys() {
     const pressed = (event: KeyboardEvent) => {
       if (!event.metaKey || event.ctrlKey || event.defaultPrevented) return;
       const { target, key, shiftKey, altKey } = event;
+      const tabs = tabsOf(store.get());
       if (altKey) {
         // the tab before or after, round and round, as browsers have it
         const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
         if (!step) return;
-        const at = TABS.findIndex(({ value }) => value === store.get().tab);
-        store.openTab(TABS.at((at + step) % TABS.length)!.value);
+        const at = tabs.findIndex(({ value }) => value === store.get().tab);
+        store.openTab(tabs.at((at + step) % tabs.length)!.value);
         event.preventDefault();
         return;
       }
       const isText = (target instanceof HTMLInputElement && target.type === 'text') || target instanceof HTMLTextAreaElement;
-      const tab = TABS.find((one, i) => !shiftKey && (key === String(i + 1) || (key === ',' && one.value === 'settings')));
+      const tab = tabs.find((one, i) => !shiftKey && (key === String(i + 1) || (key === ',' && one.value === 'settings')));
       if (tab) store.openTab(tab.value);
       else if (key === 's' && !shiftKey) store.save();
       else if (key === 'f' && !shiftKey) document.querySelector<HTMLElement>('[data-search]')?.focus();

@@ -15,14 +15,19 @@ interface Edits {
 }
 
 /** The window's pages. */
-export type TabName = 'keyboard' | 'devices' | 'trackball' | 'insights' | 'logs' | 'settings';
+export type TabName = 'keyboard' | 'devices' | 'trackball' | 'insights' | 'logs' | 'settings' | 'developer';
 
 /** What's on show. */
 interface Where {
   tab: TabName;
   layer: string;
   device: string | null;
+  /** which tab of the device's page */
+  part: Part;
 }
+
+/** `Haptic` is the second half of `Config`. */
+export type Part = 'Firmware' | 'Config' | 'Haptic' | 'Other';
 
 /** A keycode that's open in its menu. What's done there counts once the user says so, and is one step for Undo then. */
 export interface Making {
@@ -65,6 +70,9 @@ export interface State {
   making: Making | null;
   /** the one on the page of devices, by [`keyOf`], or `wled`, or `bare` for a new half. The keyboard if it's null */
   device: string | null;
+  part: Part;
+  /** a setting that the user wants to see, which is on one of the tabs */
+  sought: At | null;
   page: Look | null;
   /** why there's no page, or no newer one */
   trouble: string | null;
@@ -131,11 +139,9 @@ const keyboardsOf = (all: Board[]) => all.filter(({ product }) => product === 'k
 /** Whether it has to be said which keyboard something's about. */
 export const hasSeveral = (state: State) => keyboardsOf(boardsOf(state)).length > 1;
 
-/** With two keyboards it takes more than the word. */
-export function titleOf(board: Board, state: State): string {
-  if (board.product === 'pedals') return 'Pedals';
-  return hasSeveral(state) ? `Keyboard ${keyOf(board).slice(0, 8)}` : 'Keyboard';
-}
+/** With two keyboards it takes more than the name. */
+export const titleOf = (board: Board, state: State) =>
+  board.product === 'keyboard' && hasSeveral(state) ? `${board.name} (${keyOf(board).slice(0, 8)})` : board.name;
 
 /** Whether a pedal is in its bootloader and nothing will come of it. An install that runs or has failed has its own words. */
 export function isPedalStuck({ status }: State): boolean {
@@ -143,19 +149,28 @@ export function isPedalStuck({ status }: State): boolean {
   return !!status?.inBootloader && now?.product !== 'pedals' && !(ended?.product === 'pedals' && !ended.isDone);
 }
 
-/** What the page of devices is about: what's picked, as long as it's there. */
-export function deviceOf(state: State): Board | 'wled' | 'bare' | 'pedal' {
+/** The install that runs, or how the last one ended, and whether its board is in its bootloader, so it isn't in the list. */
+export function installOf(state: State) {
+  const { now = null, ended = null } = state.status?.install ?? {};
+  const run = now ?? ended;
+  return run && { now, ended: now ? null : ended, board: run.board, name: run.name, isAway: !boardsOf(state).some(({ id }) => id === run.board) };
+}
+
+/** What the page of devices is about: what's picked, as long as it's there. `install` is for a board in its bootloader. */
+export function deviceOf(state: State): Board | 'wled' | 'bare' | 'pedal' | 'install' {
   const { board, device } = state;
   const all = boardsOf(state);
   if (device === 'wled') return 'wled';
   if (device === 'bare' && state.status?.settings.firmware) return 'bare';
   if (device === 'pedal' && isPedalStuck(state)) return 'pedal';
+  const install = installOf(state);
+  if (install?.isAway && (device === install.board || (!device && !board))) return 'install';
   return all.find((one) => keyOf(one) === device) ?? all.find(({ id }) => id === board?.id) ?? all[0] ?? 'wled';
 }
 
 export class Store {
   #state: State = {
-    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, making: null, device: null,
+    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, making: null, device: null, part: 'Firmware', sought: null,
     page: null, trouble: null, wrong: null, about: null, told: 0, rolled: 0, canUndo: false, canRedo: false, isSaving: false,
     progress: 0, written: 0, notice: null, themes: null, draft: null, update: { newer: null, look: 'none yet' },
   };
@@ -352,8 +367,8 @@ export class Store {
   // ---- what's on show
 
   #where = (): Where => {
-    const { tab, layer, device } = this.#state;
-    return { tab, layer, device };
+    const { tab, layer, device, part } = this.#state;
+    return { tab, layer, device, part };
   };
 
   /** What the editor is for: what the user has opened on the boards, or the device on show if it has settings. */
@@ -372,7 +387,7 @@ export class Store {
     this.#stroke = null;
     const { page } = this.#state;
     const isOther = next.tab !== before.tab || next.device !== before.device;
-    this.#set({ ...next, open: null, wrong: null, ...(isOther && page && { page: { ...page, editor: null } }) });
+    this.#set({ ...next, open: null, wrong: null, sought: null, ...(isOther && page && { page: { ...page, editor: null } }) });
     const { status, board } = this.#state;
     const paged = next.tab === 'devices' && status?.boards.find((one) => one.product === 'keyboard' && one.id === next.device);
     if (paged) {
@@ -387,11 +402,16 @@ export class Store {
   show = (layer: string) => this.#go({ tab: 'keyboard', layer });
   /** The keyboard's page if it's null. */
   showDevice = (device: string | null) => this.#go({ tab: 'devices', device });
+  showPart = (part: Part) => this.#go({ part });
 
   /** Goes to what's at a place. */
   goTo = ({ layer, part, field, keycode, keyboard, template }: At) => {
     if (keycode) return this.openKeycode(keycode);
-    if (keyboard || template) return this.showDevice(keyboard === 'wled' ? 'wled' : null);
+    if (keyboard === 'wled') return this.showDevice('wled');
+    if (keyboard || template) {
+      this.#go({ tab: 'devices', device: null, part: template ? 'Firmware' : 'Config' });
+      return this.#set({ sought: keyboard ? { keyboard } : null });
+    }
     this.show(layer!);
     this.openEditor(part ? { part } : field === 'trackball' ? { ball: 'left' } : 'layer');
   };

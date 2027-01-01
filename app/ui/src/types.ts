@@ -22,6 +22,12 @@ export type Change = { at?: never } & Record<string, unknown>;
 
 export interface Board {
   product: 'keyboard' | 'pedals';
+  /** what it's called */
+  name: string;
+  /** the left and the right of it */
+  sides: [string, string];
+  /** the side that the cable is in */
+  usb: 'left' | 'right' | null;
   id: string | null;
   serial: string;
   version: string | null;
@@ -33,12 +39,12 @@ export interface Board {
   palette: { colours: string[]; isRainbow: boolean } | null;
   /** the trackballs that should be cleaned by now. Null for the pedals */
   trackballsDue: string[] | null;
-  /** whether its demo runs */
-  isDemo: boolean;
-  /** what it can show off, or null if it can't */
-  demos: { words: string; all: { which: string; title: string; words: string; canStart: boolean }[] } | null;
-  /** what there is to know about it */
-  facts: { title: string; words: string; isWrong: boolean }[];
+  /** which demo runs */
+  demo: string | null;
+  /** what it can show off, or null if it can't. `cannot` is why one can't be started */
+  demos: { all: { which: string; title: string; cannot: string | null }[] } | null;
+  /** what there is to know about each side */
+  facts: { title: string; left: string; right: string; isWrong: boolean }[];
 }
 
 /** How WLED is, or null before anything's known. */
@@ -47,10 +53,10 @@ export interface Health {
   why: string | null;
 }
 
-/** Whether macOS lets the service do something. */
 /** Whose every step is logged too. */
 export type Debug = 'off' | 'service' | 'keyboard' | 'all';
 
+/** Whether macOS lets the service do something. */
 export type Allowed = 'yes' | 'no' | 'not asked' | 'not running';
 
 /** A setup from before. */
@@ -200,6 +206,8 @@ export interface Build {
   words: string;
   /** where it's on the board now, if it is */
   isOn: string | null;
+  /** the board has a newer one */
+  isOlder: boolean;
   /** it's from a file that the user has opened */
   isOpened: boolean;
 }
@@ -209,6 +217,8 @@ export interface Remark {
   words: string;
   /** it can't be installed at all */
   stops: boolean;
+  /** the page says it already */
+  isKnown: boolean;
 }
 
 /** The install that runs, and how the last one ended, until the user has seen it. */
@@ -216,14 +226,20 @@ export interface Install {
   now: {
     board: string;
     product: Board['product'];
+    /** what the board is called, and the firmware's version */
+    name: string;
+    title: string | null;
     words: string;
+    steps: string[];
+    /** how many of them. The next one is where it's at */
+    done: number;
     /** it waits for the user to do something */
     isByHand: boolean;
     canCancel: boolean;
     /** `writingOther` says how far it is */
     isLong: boolean;
   } | null;
-  ended: { board: string; product: Board['product']; firmware: string; words: string; isDone: boolean; isBad: boolean } | null;
+  ended: { board: string; product: Board['product']; name: string; firmware: string; title: string; words: string; isDone: boolean; isBad: boolean } | null;
 }
 
 /** The build that runs, or the last one. */
@@ -231,6 +247,8 @@ export interface Building {
   product: Board['product'] | null;
   isRunning: boolean;
   trouble: string | null;
+  /** what was built */
+  version: string | null;
   lines: string[];
 }
 
@@ -280,6 +298,8 @@ export interface Status {
   wled: Health & { address: string | null };
   allowed: { site: Allowed; control: Allowed };
   copies: { trouble: string | null };
+  /** what a board can be */
+  products: { product: Board['product']; name: string }[];
   install: Install;
   building: Building;
   bare: Bare | null;
@@ -406,10 +426,10 @@ export interface Tab {
   fields: Field[];
 }
 
-/** Fields that belong together. `column` is where they go beside the picture of what's edited, empty if there's none. */
+/** Fields that belong together. `column` is where they go beside the picture of what's edited, or on the page of a device. */
 export interface Section {
   title: string;
-  column: 'left' | 'middle' | 'right' | '';
+  column: 'left' | 'middle' | 'right' | 'haptic' | 'hardware' | '';
   tabs: Tab[];
 }
 

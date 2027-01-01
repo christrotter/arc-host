@@ -36,7 +36,7 @@ export function stateOf(board: Board | undefined, { service, status }: State): C
 
 /** With two keyboards, whether it's the one in use. */
 export const useOf = (board: Board, state: State) =>
-  board.product !== 'keyboard' || !hasSeveral(state) ? '' : board.isActive ? ', in use' : ', not in use';
+  board.product !== 'keyboard' || !hasSeveral(state) ? '' : board.isActive ? 'Active' : 'Not active';
 
 /** `fine` is what there is to say when nothing's wrong with it. */
 export function healthOf({ state, why }: Health, fine: string): Condition {
@@ -46,13 +46,13 @@ export function healthOf({ state, why }: Health, fine: string): Condition {
 
 export function wledOf({ service, status }: State): Condition {
   if (service !== 'here' || !status) return { words: 'The service isn’t running', kind: '' };
-  return status.wled.address ? healthOf(status.wled, 'It answers') : { words: 'No address yet', kind: '' };
+  return status.wled.address ? healthOf(status.wled, 'Connected') : { words: 'Not set up', kind: '' };
 }
 
-/** A half with nothing on it. */
+/** A board with nothing on it. */
 export function bareOf({ status }: State): Condition {
   const now = status?.bare;
-  if (!now) return { words: 'For one with nothing on it', kind: '' };
-  if (now.isOver) return now.isBad ? { words: 'Not done', kind: 'trouble' } : { words: 'Done', kind: 'ready' };
-  return now.isByHand ? { words: 'Your turn', kind: 'warn' } : { words: 'Busy', kind: 'warn' };
+  if (!now) return { words: '', kind: '' };
+  if (now.isOver) return now.isBad ? { words: 'Install incomplete', kind: 'trouble' } : { words: 'Done', kind: 'ready' };
+  return now.isByHand ? { words: 'Action needed', kind: 'warn' } : { words: 'Installing', kind: 'warn' };
 }

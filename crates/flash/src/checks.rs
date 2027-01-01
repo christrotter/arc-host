@@ -94,8 +94,8 @@ impl Display for Remark {
             Remark::IsOlder => write!(f, "It's older than the firmware that's on the board."),
             Remark::ByHand => write!(
                 f,
-                "You'll start the bootloader yourself, as the firmware on the board can't. Click \"Install it\" first, and \
-                 start it only once this page says \"Your turn\"."
+                "You'll start the bootloader yourself, as the firmware on the board can't: only once the page says \"Action \
+                 needed\"."
             ),
             Remark::ByCable(why) => write!(f, "You'll move the USB cable to the other half: {why}."),
         }
@@ -103,6 +103,11 @@ impl Display for Remark {
 }
 
 impl Remark {
+    /// The page says so already, or will once it's time.
+    pub fn is_known(&self) -> bool {
+        matches!(self, Remark::IsOnIt | Remark::IsOlder | Remark::ByHand | Remark::ByCable(_))
+    }
+
     /// The build can't be put on the keyboard.
     pub fn stops(&self) -> bool {
         match self {

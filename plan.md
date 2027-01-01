@@ -47,7 +47,7 @@ This replaces home base and away.
 - **App layers are saved the same way.** In the old app they were saved on the computer first and then backed up to the keyboard.
 - **With the keyboard unplugged,** edits stay unsaved in the app and can be saved when it's back.
 - **Optional: "also keep a copy in this folder".** After each change, and on connecting, the service writes the keyboard's setup to a folder, for git history. It goes one way only: the app never reads the folder back unless asked to restore from it, and never commits.
-- **Backups:** the last 5 versions per board, in the app's own data folder. They're used only by Restore, never as a source, so an old copy can't overwrite the keyboard.
+- **Backups:** the last 25 versions per board, in the app's own data folder. They're used only by Restore, never as a source, so an old copy can't overwrite the keyboard.
 
 **Why this also means fewer conflicts:** the app sends a save as a list of changes ("`R_R1_C4` on NAV becomes Copy"), and the service applies them to what the keyboard holds now. Nothing merges whole files. A question comes up only if the same part was changed on another computer after this edit began.
 

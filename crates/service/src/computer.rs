@@ -1,6 +1,7 @@
 //! What the service asks this computer for. The OS layer has the answers, and a test has pretend ones.
 
 use std::io;
+use std::time::Duration;
 
 use model::Os;
 pub use os::{Allowed, App, May};
@@ -21,6 +22,8 @@ pub trait Computer: Send + Sync {
     fn ask(&self, what: May) -> Allowed;
     fn is_old_host_running(&self) -> bool;
     fn start_screensaver(&self) -> io::Result<()>;
+    /// The addresses of every WLED on the local network. It takes a few seconds.
+    fn find_wled(&self) -> io::Result<Vec<String>>;
 }
 
 /// The one that this runs on.
@@ -81,5 +84,9 @@ impl Computer for ThisComputer {
 
     fn start_screensaver(&self) -> io::Result<()> {
         os::start_screensaver()
+    }
+
+    fn find_wled(&self) -> io::Result<Vec<String>> {
+        os::find_on_network("_wled._tcp", Duration::from_secs(3))
     }
 }

@@ -91,6 +91,10 @@ impl Computer for Pretend {
         self.state().screensavers += 1;
         Ok(())
     }
+
+    fn find_wled(&self) -> io::Result<Vec<String>> {
+        Ok(vec!["wled-desk.local".into(), "wled-shelf.local".into()])
+    }
 }
 
 /// A computer with the service on it.

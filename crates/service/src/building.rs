@@ -28,6 +28,8 @@ pub struct Building {
     lines: Vec<String>,
     /// how it ended. `None` while it runs
     ended: Option<Result<()>>,
+    /// what was built
+    version: Option<String>,
     /// its process, which leads a group of its own
     process: Option<u32>,
     /// by the user, or with the service
@@ -61,6 +63,7 @@ impl Building {
             "product": self.product.map(as_json::product),
             "isRunning": is_running,
             "trouble": trouble,
+            "version": self.version,
             "lines": self.lines,
         })
     }
@@ -178,9 +181,11 @@ impl Parts {
         };
         self.log.write(level, &[Tag::Build], None, &text, &[]);
         self.log.build(level, &text);
+        let product = lock(&self.building).product;
+        let version = product.filter(|_| ended.is_ok()).and_then(|product| self.newest_built(product));
         {
             let mut building = lock(&self.building);
-            (building.ended, building.process) = (Some(ended), None);
+            (building.version, building.ended, building.process) = (version, Some(ended), None);
         }
         self.tell_building();
     }

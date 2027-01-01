@@ -13,10 +13,10 @@ const RECENT = 6;
 /** How long the pointer rests on one before it plays, in ms. */
 const REST = 130;
 
-export function HapticInput({ row, half, onSet }: { row: Row; half: string | null; onSet(value: string): void }) {
+export function HapticInput({ row, half, hasList = false, onSet }: { row: Row; half: string | null; hasList?: boolean; onSet(value: string): void }) {
   const { store, shell } = useHere();
   const { about, board, status } = useStore();
-  const [isOpen, setOpen] = useState(false);
+  const [isOpen, setOpen] = useState(hasList);
   /** all of them, and not only those with a star */
   const [isAll, setAll] = useState(false);
   const [at, setAt] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function HapticInput({ row, half, onSet }: { row: Row; half: string | nul
   const stars = status?.settings.app.stars ?? STARS;
   const every = all.flatMap(({ effects }) => effects);
   const named = (some: string[]) => some.flatMap((name) => every.find(({ value }) => value === name) ?? []);
-  const groups = [{ title: 'Starred', effects: named(stars) }, { title: 'Recent', effects: named(recent) }, ...(isAll ? all : [])]
+  const groups = [{ title: 'Starred', effects: named(stars) }, { title: 'Recent', effects: hasList ? [] : named(recent) }, ...(isAll ? all : [])]
     .filter(({ effects }) => effects.length > 0);
   // one that's in two groups is there twice
   const flat = groups.flatMap(({ effects }, group) => effects.map((effect) => ({ ...effect, key: `${group} ${effect.value}` })));
@@ -41,12 +41,12 @@ export function HapticInput({ row, half, onSet }: { row: Row; half: string | nul
     return () => clearTimeout(rest);
   }, [at, isOpen]);
   useEffect(() => {
-    if (isOpen) list.current?.focus();
+    if (isOpen && !hasList) list.current?.focus();
   }, [isOpen]);
 
   const pick = (effect: string) => {
     onSet(effect);
-    setOpen(false);
+    setOpen(hasList);
     store.set({ haptics: [effect, ...recent.filter((one) => one !== effect)].slice(0, RECENT) });
   };
   if (!isOpen) return <div><Button isSmall onClick={() => setOpen(true)}>{row.own === null ? 'Choose...' : 'Change...'}</Button></div>;
@@ -61,14 +61,14 @@ export function HapticInput({ row, half, onSet }: { row: Row; half: string | nul
           setAt(next.key);
           list.current?.querySelector(`[data-key="${next.key}"]`)?.scrollIntoView({ block: 'nearest' });
         } else if (event.key === 'Enter' && flat[now]) pick(flat[now].value);
-        else if (event.key === 'Escape') setOpen(false);
+        else if (event.key === 'Escape' && !hasList) setOpen(false);
         else return;
         event.preventDefault();
       }}
     >
       {groups.map(({ title, effects }, group) => (
         <div key={title}>
-          {title && <h4>{title}</h4>}
+          {title && groups.length > 1 && <h4>{title}</h4>}
           {effects.map(({ value, title: words }) => {
             const key = `${group} ${value}`;
             return (

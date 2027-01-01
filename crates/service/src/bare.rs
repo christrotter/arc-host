@@ -31,9 +31,9 @@ const FIRMWARE: u32 = 0x0801_0000;
 /// How much has to be empty: the bootloader's part, and the start of the firmware's.
 const LOOKED_AT: usize = 0x2_0000;
 const TOOL: &str = "tools/tinyuf2-build.py";
-const INTO: &str = "Plug the new half in. Hold its BOOT button, press and let go of reset, and let go of BOOT.";
+const INTO: &str = "Plug in the new half. Hold BOOT, press and release RESET, then release BOOT.";
 /// The chip listens on the cable between the halves as well.
-const OTHER_WAY: &str = " If nothing happens, unplug the cable between the halves and do it again.";
+const OTHER_WAY: &str = " If nothing happens, unplug the cable between the halves and try again.";
 const HINT: Duration = Duration::from_secs(10);
 const LOOK: Duration = Duration::from_secs(1);
 const RETURN: Duration = Duration::from_secs(10 * 60);
@@ -54,7 +54,8 @@ enum Step {
 }
 
 /// What there is to it, for the user to see how far it is.
-const STEPS: [&str; 5] = ["Get its bootloader", "BOOT and reset", "Look that it's empty", "Write it", "Reset"];
+const STEPS: [&str; 5] =
+    ["Build bootloader", "Connect", "Check that it's empty", "Flash bootloader and firmware", "Verify"];
 
 impl Step {
     /// Which of [`STEPS`] it's in. One that was stopped is where it was.
@@ -257,7 +258,7 @@ impl Parts {
             }
             bare.run += 1;
             bare.done = 0;
-            bare.now = Some((Step::Preparing, "Getting its bootloader from the firmware folder.".into()));
+            bare.now = Some((Step::Preparing, "".into()));
             bare.run
         };
         self.tell_bare();
@@ -298,7 +299,7 @@ impl Parts {
         };
         let (dfu, begun) = (Dfu { program, serial: &serial }, self.begun(&serial));
         let file = self.data.join("bare.bin");
-        self.bare_step(run, Step::Reading, "Looking whether there's nothing on it.")?;
+        self.bare_step(run, Step::Reading, "")?;
         let is_empty = dfu.read(START, LOOKED_AT, &file)?.iter().all(|byte| *byte == 0xFF);
         if !is_empty && !begun.is_file() {
             return Err("There's something on this half, so it isn't a new one. Nothing was written."
@@ -307,8 +308,7 @@ impl Parts {
         }
 
         let version = version(images.version);
-        let found = if is_empty { "There's nothing on it" } else { "It was begun before" };
-        self.bare_step(run, Step::Ready, format!("{found}. Its bootloader and firmware {version} can go on it now."))?;
+        self.bare_step(run, Step::Ready, format!("Ready for firmware {version}."))?;
         while self.bare_at(run)? == Step::Ready {
             sleep(Duration::from_millis(50));
         }
@@ -328,7 +328,7 @@ impl Parts {
         }
         self.log.write(Level::Info, &[Tag::Firmware], None, "a new half was written, and reads back right", &[]);
 
-        self.bare_step(run, Step::Reset, "It's written. Press reset, and not BOOT.")?;
+        self.bare_step(run, Step::Reset, "Press RESET, not BOOT.")?;
         let until = Instant::now() + RETURN / self.faster;
         let is_back = || {
             let boards = self.engine.boards();
@@ -343,7 +343,9 @@ impl Parts {
             self.bare_at(run)?;
         }
         _ = fs::remove_file(&begun);
-        Ok(format!("It runs {version}. If the other half is new too, unplug this one and do the same with that one."))
+        Ok(format!(
+            "Firmware {version} runs on it. If the other half is new too, unplug this one and do the same with that one."
+        ))
     }
 
     /// The user has said so.
@@ -352,7 +354,7 @@ impl Parts {
         if !matches!(bare.now, Some((Step::Ready, _))) {
             return Err("there's no half that's ready to be written".into());
         }
-        bare.now = Some((Step::Writing, "Writing it, and reading it back. Leave the cable in.".into()));
+        bare.now = Some((Step::Writing, "Leave the cable plugged in.".into()));
         Ok(())
     }
 

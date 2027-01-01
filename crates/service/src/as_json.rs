@@ -35,12 +35,18 @@ pub fn product(product: Product) -> &'static str {
 }
 
 /// An install that's under way.
-pub fn installing(now: &Installing) -> Value {
+pub fn installing(now: &Installing, title: Option<String>) -> Value {
     let is_by_hand = matches!(now.step, engine::Step::ByHand | engine::Step::Denied | engine::Step::MoveCable);
     json!({
         "board": now.board,
         "product": product(now.product),
+        "name": view::names(now.product).0,
+        // the firmware's version
+        "title": title,
         "words": now.to_string(),
+        "steps": now.way(),
+        // how many of them. The next one is where it's at
+        "done": now.at(),
         // the user has something to do
         "isByHand": is_by_hand,
         "canCancel": now.can_cancel(),
@@ -61,20 +67,23 @@ pub fn board(status: &Status) -> Value {
     };
     let version = status.ident.as_ref().map(|ident| ident.version);
     let facts = view::facts(&view::Said {
-        product: status.product,
         serial: &status.serial,
         ident: status.ident.as_ref(),
         halves: status.halves.as_ref(),
         builds: &status.builds,
-        storage: status.storage,
     });
+    let (name, sides) = view::names(status.product);
     json!({
         "product": product(status.product),
+        "name": name,
+        "sides": sides,
+        // the half that the cable is in
+        "usb": status.ident.as_ref().map(|ident| if ident.is_left { "left" } else { "right" }),
         "id": status.id,
         "serial": status.serial,
         "version": version.map(self::version),
         "facts": facts,
-        "demos": view::demos(status.product, status.ident.as_ref(), status.is_active),
+        "demos": view::demos(status.product, status.ident.as_ref()),
         "isActive": status.is_active,
         "stage": stage,
         "trouble": trouble,

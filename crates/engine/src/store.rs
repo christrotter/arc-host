@@ -20,7 +20,7 @@ use wire::storage::Meta;
 
 /// The copies of files that are kept, over all keyboards.
 const COPIES: usize = 200;
-const BACKUPS: usize = 5;
+const BACKUPS: usize = 25;
 
 pub struct Store {
     folder: PathBuf,
@@ -287,12 +287,14 @@ mod tests {
     fn only_the_last_versions_are_kept() {
         let store = store("backups");
         let files = |text: &str| BTreeMap::from([("layers.json".to_string(), text.as_bytes().to_vec())]);
-        for text in ["1", "1", "2", "3", "4", "5", "6", "5"] {
+        let all_texts: Vec<_> = (1..=30).map(|number| number.to_string()).collect();
+        for text in all_texts.iter().map(String::as_str).chain(["30", "29"]) {
             store.back_up("BOARD", &files(text)).unwrap();
         }
         let all = store.backups("BOARD");
         let texts: Vec<_> = all.iter().map(|backup| backup.files["layers.json"].clone()).collect();
-        assert_eq!(texts, ["3", "4", "5", "6", "5"].map(|text| text.as_bytes().to_vec()));
+        let last = all_texts[6..].iter().map(String::as_str).chain(["29"]);
+        assert_eq!(texts, last.map(|text| text.as_bytes().to_vec()).collect::<Vec<_>>());
         assert!(all.is_sorted_by_key(|backup| backup.time));
         assert_eq!(store.backups("OTHER"), []);
         fs::remove_dir_all(&store.folder).unwrap();

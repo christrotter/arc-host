@@ -50,7 +50,7 @@ macOS should ask for something only right after you do the step here.
 
 - [ ] **M10. Chrome's sites.** With Chrome open, go to the Settings page and click "Allow…" next to "Chrome". Allow it: the page says "Allowed". If you said no before, it opens System Settings instead, at the right list.
 - [ ] **M11. A site's layer.** Click "Add app layer", type a site such as `github.com`, change a key's led on its layer and save. In Chrome, the led changes when you go to that site and when you switch to its tab, and changes back on any other site.
-- [ ] **M12. The local network.** Only with a WLED strip. macOS asks once whether Arc Host may find devices on your network. Allow it: the strip shows the layer within a few seconds.
+- [ ] **M12. The local network.** Only with a WLED strip. macOS asks once whether Arc Host may find devices on your network. Allow it: the strip shows the layer within a few seconds. Then do A129: "Find WLED" finds the strip, and macOS doesn't ask a second time.
 - [ ] **M13. The meeting keys.** Only if your keyboard has them. On the Settings page, click "Allow…" next to "Accessibility", and allow it in System Settings. Back in the window it says "Allowed". Join a call in Zoom, Teams or Slack: the keys turn the microphone and the camera on and off, and their leds follow, also when you click in the app itself. On macOS 27.3 or later, write down each step that macOS shows you: that version hasn't been tried.
 - [ ] **M14. Google Meet.** Do M10 first, and in Chrome turn on View > Developer > Allow JavaScript from Apple Events. The meeting keys work in a call there too.
 

@@ -40,6 +40,8 @@ interface More {
   isFolded?: boolean;
   /** which rows are shown, if some of them are somewhere else */
   only?(row: Row): boolean;
+  /** the lists of haptics are there without a click */
+  isOpen?: boolean;
 }
 
 /** The way to take all of it away, for what can go. */
@@ -109,7 +111,7 @@ function useFeel(feel: Value) {
 }
 
 /** `isSaidNext`: the field after it says the same about why it can't be changed. */
-function FieldView({ field, isSaidNext, isFolded: isEach = false, only }: { field: Field; isSaidNext: boolean } & More) {
+function FieldView({ field, isSaidNext, isFolded: isEach = false, only, isOpen }: { field: Field; isSaidNext: boolean } & More) {
   const { store } = useHere();
   const { wrong } = useStore();
   const { at, title, rows, cannot, problem, isEdited } = field;
@@ -134,7 +136,7 @@ function FieldView({ field, isSaidNext, isFolded: isEach = false, only }: { fiel
         return (
           <RowView
             key={name} row={row} title={isOne ? title : row.title} isEdited={isOne && isEdited} isFixed={!!cannot} isWrong={isWrong}
-            {...(isFolded && row.input.type === 'keycode' && { fold })}
+            hasList={isOpen} {...(isFolded && row.input.type === 'keycode' && { fold })}
             onSet={(now, stroke) => {
               set(row, now, stroke);
               setOpen(null);
@@ -157,11 +159,13 @@ interface RowProps {
   isWrong?: boolean;
   /** for one that's closed until it's to be changed */
   fold?: { isOpen: boolean; onTurn(): void };
+  /** its list is there without a click */
+  hasList?: boolean;
   onSet(value: Value, stroke?: string): void;
 }
 
 /** What counts and where it's from, then the input. */
-function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet }: RowProps) {
+function RowView({ row, title, isEdited, isFixed, isWrong, fold, hasList, onSet }: RowProps) {
   const { input, own, words, from, clear } = row;
   const isText = ['text', 'lines', 'address', 'wled', 'name', 'matches'].includes(input.type);
   // picking what it would be anyway takes the setting away
@@ -171,14 +175,14 @@ function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet }: RowPro
       <div className="said">
         <span className={names({ what: true, edited: isEdited })}>{title}</span>
         {!isText && <b className={names({ words: true, below: own === null })}>{words}</b>}
-        {from && <span className="from">from {from}</span>}
+        {from && !hasList && <span className="from">from {from}</span>}
         <span className="grow" />
         {clear !== null && !isFixed && !isPlain && (
           <Button isSmall title={clear} onClick={() => onSet(null)}>Clear setting</Button>
         )}
         {fold && <Button isSmall isOn={fold.isOpen} data-fold="" aria-expanded={fold.isOpen} onClick={fold.onTurn}>Change</Button>}
       </div>
-      {!isFixed && (!fold || fold.isOpen) && <InputView row={row} title={title} isWrong={isWrong} onSet={onSet} />}
+      {!isFixed && (!fold || fold.isOpen) && <InputView row={row} title={title} isWrong={isWrong} hasList={hasList} onSet={onSet} />}
       <Notes row={row} onSet={onSet} />
     </div>
   );
@@ -198,9 +202,9 @@ export function Notes({ row: { note, warning, instead }, onSet }: { row: Row; on
   );
 }
 
-type InputProps = Pick<RowProps, 'row' | 'title' | 'isWrong' | 'onSet'>;
+type InputProps = Pick<RowProps, 'row' | 'title' | 'isWrong' | 'hasList' | 'onSet'>;
 
-export function InputView({ row, title, isWrong, onSet }: InputProps) {
+export function InputView({ row, title, isWrong, hasList, onSet }: InputProps) {
   const { store, shell } = useHere();
   const { input, own, now } = row;
   switch (input.type) {
@@ -213,7 +217,7 @@ export function InputView({ row, title, isWrong, onSet }: InputProps) {
     case 'colourOrOff':
       return <ColourInput row={row} led={null} hasOff onSet={onSet} />;
     case 'haptic':
-      return <HapticInput row={row} half={input.half} onSet={onSet} />;
+      return <HapticInput row={row} half={input.half} hasList={hasList} onSet={onSet} />;
     case 'choice': {
       const Options = input.options.length > MOST_SEGMENTS ? Chips : Segments;
       return <div><Options label={title} options={input.options} on={own} below={now} onPick={(value) => onSet(typeof value === 'boolean' && value === row.otherwise ? null : value)} /></div>;

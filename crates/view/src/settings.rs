@@ -11,15 +11,15 @@ use crate::editor::{
 /// What it's called where nothing around it says what it is.
 pub fn title(field: KeyboardField) -> &'static str {
     match field {
-        KeyboardField::HoldMode => "Keyboard, a key counts as held",
-        KeyboardField::Term => "Keyboard, held after",
-        KeyboardField::OneShot => "Keyboard, one-shot keys wait",
-        KeyboardField::RightCpi => "Keyboard, moving the pointer",
-        KeyboardField::LeftCpi => "Keyboard, scrolling with the left trackball",
-        KeyboardField::DragCpi => "Keyboard, scrolling with the right trackball",
+        KeyboardField::HoldMode => "Keyboard, permissive hold",
+        KeyboardField::Term => "Keyboard, tapping term",
+        KeyboardField::OneShot => "Keyboard, one-shot timeout",
+        KeyboardField::RightCpi => "Keyboard, pointer CPI",
+        KeyboardField::LeftCpi => "Keyboard, scroll CPI",
+        KeyboardField::DragCpi => "Keyboard, drag scroll CPI",
         KeyboardField::RecordMotion => "Keyboard, record trackball motion",
         KeyboardField::Haptic => "Keyboard, haptics",
-        KeyboardField::HapticMotor => "Keyboard, haptic motors",
+        KeyboardField::HapticMotor => "Keyboard, haptic motor",
         KeyboardField::Wled => "WLED's address",
     }
 }
@@ -28,14 +28,14 @@ pub fn title(field: KeyboardField) -> &'static str {
 fn short_title(field: KeyboardField) -> &'static str {
     match field {
         KeyboardField::HoldMode => "Permissive hold",
-        KeyboardField::Term => "Held after",
-        KeyboardField::OneShot => "One-shot keys wait",
-        KeyboardField::RightCpi => "Moving the pointer",
-        KeyboardField::LeftCpi => "Scrolling with the left one",
-        KeyboardField::DragCpi => "Scrolling with the right one",
+        KeyboardField::Term => "Tapping term",
+        KeyboardField::OneShot => "One-shot timeout",
+        KeyboardField::RightCpi => "Pointer CPI",
+        KeyboardField::LeftCpi => "Scroll CPI",
+        KeyboardField::DragCpi => "Drag scroll CPI",
         KeyboardField::RecordMotion => "Record trackball motion",
         KeyboardField::Haptic => "",
-        KeyboardField::HapticMotor => "Motors",
+        KeyboardField::HapticMotor => "Motor",
         KeyboardField::Wled => "Address",
     }
 }
@@ -78,22 +78,22 @@ fn motor_shapes(value: &Value) -> Vec<Shape> {
     };
     let values = match motor.kind {
         MotorKind::Lra => vec![
-            ("Voltage", number(0, "mV")),
+            ("Rated voltage", number(0, "mV")),
             ("Peak voltage", number(1, "mV")),
-            ("Resonance", number(2, "Hz")),
-            ("Brakes", choice(3, &["1×", "2×", "3×", "4×", "6×", "8×", "16×", "not at all"])),
-            ("Corrects itself", choice(4, &["gently", "medium", "strongly", "very strongly"])),
+            ("Resonance frequency", number(2, "Hz")),
+            ("Brake factor", choice(3, &["1×", "2×", "3×", "4×", "6×", "8×", "16×", "Off"])),
+            ("Loop gain", choice(4, &["Low", "Medium", "High", "Very high"])),
         ],
         MotorKind::Erm => vec![
-            ("Voltage", number(0, "mV")),
-            ("Spins up in", choice(1, &["40 to 60 ms", "60 to 80 ms", "100 to 140 ms", "over 140 ms"])),
-            ("Longer push at the start", number(2, "ms")),
-            ("Longer braking", number(3, "ms")),
+            ("Rated voltage", number(0, "mV")),
+            ("Rise time", choice(1, &["40-60 ms", "60-80 ms", "100-140 ms", "140+ ms"])),
+            ("Overdrive time offset", number(2, "ms")),
+            ("Brake time offset", number(3, "ms")),
         ],
     };
     let knobs = motor.kind.knobs().iter().zip(values);
     let values = knobs.map(|(knob, (title, input))| shape(&[name, knob.name], title, input, ""));
-    [shape(&[MOTOR], "Motor", Input::Choice { options: all }, "")].into_iter().chain(values).collect()
+    [shape(&[MOTOR], "", Input::Choice { options: all }, "")].into_iter().chain(values).collect()
 }
 
 /// `value` is what it's set to, which decides what there is to set for the motors.
@@ -107,7 +107,7 @@ pub fn shapes(field: KeyboardField, value: &Value) -> Vec<Shape> {
         KeyboardField::HoldMode => Input::Choice { options: hold_modes() },
         KeyboardField::Term => number(5, "ms"),
         KeyboardField::OneShot => number(50, "ms"),
-        KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => number(100, "CPI"),
+        KeyboardField::RightCpi | KeyboardField::LeftCpi | KeyboardField::DragCpi => number(100, ""),
         KeyboardField::RecordMotion => yes_or_no(),
         KeyboardField::Haptic => return haptic_shapes(),
         KeyboardField::HapticMotor => return motor_shapes(value),
@@ -138,61 +138,38 @@ impl View<'_> {
             () if field.needs_restart() && !self.has_settings => {
                 Some("The keyboard hasn't said what it's set to.".into())
             }
-            () if field == KeyboardField::HapticMotor && own_is_null => {
-                Some("Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones.".into())
-            }
-            () if field == KeyboardField::RecordMotion && own_is_null => {
-                Some("Its firmware can't. It can from 6.6 on, on both halves.".into())
-            }
+            () if field == KeyboardField::HapticMotor && own_is_null => Some("Requires firmware 5.50".into()),
+            () if field == KeyboardField::RecordMotion && own_is_null => Some("Requires firmware 6.6".into()),
             () => None,
         };
         Field { cannot, is_changed, feel, ..self.field(Place::Keyboard(field), short_title(field), rows) }
     }
 
     pub fn keyboard(&self) -> Editor {
-        let section = |title, fields: &[KeyboardField]| {
+        let section = |title, column, fields: &[KeyboardField]| {
             let fields = fields.iter().map(|field| self.setting(*field)).collect();
-            Section { title, column: "", tabs: vec![Tab { title: "", fields }] }
+            Section { title, column, tabs: vec![Tab { title: "", fields }] }
         };
         let mut sections = vec![
-            section("Keys", &[KeyboardField::HoldMode, KeyboardField::Term, KeyboardField::OneShot]),
+            section("Tapping", "", &[KeyboardField::Term, KeyboardField::OneShot, KeyboardField::HoldMode]),
             section(
-                "Trackballs",
+                "Trackball",
+                "",
                 &[KeyboardField::RightCpi, KeyboardField::LeftCpi, KeyboardField::DragCpi, KeyboardField::RecordMotion],
             ),
-            section("Haptics", &[KeyboardField::HapticMotor, KeyboardField::Haptic]),
+            section("Haptic", "haptic", &[KeyboardField::Haptic]),
+            section("Motor", "hardware", &[KeyboardField::HapticMotor]),
         ];
-        let last = sections[0].tabs[0].fields.last_mut().and_then(|field| field.rows.last_mut());
-        last.expect("they're listed above").note = Some(
-            "Each half has these for itself. The ones of the half with the cable count, and those are here.".into(),
-        );
         let record = sections[1].tabs[0].fields.last_mut().expect("they're listed above");
-        record.rows[0].note = record.cannot.is_none().then(|| {
-            "For the Trackball page. Only how far the balls roll and when a mouse button is pressed is kept, on this \
-             computer. Reset and backups leave this as it is."
-                .into()
-        });
         // Reset leaves it
         record.is_changed = false;
-        let motors = sections[2].tabs[0].fields.first_mut().expect("they're listed above");
-        motors.rows[0].note = motors.cannot.is_none().then(|| {
-            "Which kind is in the keyboard, on both halves. An LRA shakes and an ERM spins. Set to the wrong one, they \
-             hardly move. Reset and backups leave this as it is."
-                .into()
-        });
-        if motors.feel.is_some() {
-            motors.rows.last_mut().expect("they have values").note = Some(
-                "Each change plays on both halves at once, and keys feel like that for half a minute. Save to keep it. \
-                 To go back to a motor's own values, pick it above."
-                    .into(),
-            );
-        }
+        let motors = sections[3].tabs[0].fields.first_mut().expect("they're listed above");
         // Reset leaves them
         motors.is_changed = false;
         let is_changed = sections.iter().any(|section| section.tabs[0].fields.iter().any(|field| field.is_changed));
         Editor {
             title: "Settings".into(),
-            words: Some("They count where a layer or a keycode says nothing else.".into()),
+            words: None,
             sections,
             reset: is_changed.then(|| json!({"do": "reset", "at": {"keyboard": true}})),
             remove: None,

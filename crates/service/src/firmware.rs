@@ -50,6 +50,8 @@ pub struct Asked {
     product: Product,
     /// what the app calls the build
     firmware: String,
+    /// what the user calls it
+    title: String,
 }
 
 /// What the install that ran last came to.
@@ -178,26 +180,31 @@ impl Listed {
         }
     }
 
+    fn title(&self) -> String {
+        self.version.map_or_else(|| self.name.clone(), version)
+    }
+
     /// `builds` are what the halves of the board that it's for have now.
     fn json(&self, builds: &[Option<Build>; 2]) -> Value {
         let mut words: Vec<_> = built(&self.name).map(|time| format!("Built {time}")).into_iter().collect();
-        words.extend(self.is_known_good.then(|| "known to be good".into()));
+        words.extend(self.is_known_good.then(|| "tested".into()));
         let is_opened = matches!(self.from, From::Release(_));
         words.extend(is_opened.then(|| "from a file".into()));
         let on: Vec<_> = builds.iter().flatten().filter(|half| self.is_on(half)).collect();
         let part = if self.product == Product::Keyboard { "half" } else { "pedal" };
         let is_on = match on[..] {
             [] => None,
-            [_, _] => Some("On it now".into()),
+            [_, _] => Some("Installed".into()),
             [one] if builds.iter().flatten().count() == 1 && !one.is_left => Some(format!("On the right {part}")),
             [one] => Some(format!("On the {} {part}", if one.is_left { "left" } else { "right" })),
             _ => unreachable!("there are two halves"),
         };
         json!({
             "id": self.id,
-            "title": self.version.map_or_else(|| self.name.clone(), version),
+            "title": self.title(),
             "words": words.join(", "),
             "isOn": is_on,
+            "isOlder": builds.iter().flatten().any(|half| self.version.is_some_and(|version| version < half.version)),
             "isOpened": is_opened,
         })
     }
@@ -226,6 +233,12 @@ impl Parts {
         let opened = names(&self.opened(), &ending).into_iter().filter_map(release);
         let built = self.settings.firmware().map(|folder| in_archive(&folder, product));
         opened.chain(built.into_iter().flatten()).collect()
+    }
+
+    /// What the firmware folder has made last.
+    pub fn newest_built(&self, product: Product) -> Option<String> {
+        let all = self.firmware_for(product);
+        all.iter().find(|one| !matches!(one.from, From::Release(_)) && !one.is_known_good).map(Listed::title)
     }
 
     fn find_firmware(&self, product: Product, id: &str) -> Result<Listed> {
@@ -299,7 +312,10 @@ impl Parts {
     pub fn look_over(&self, board: &str, id: &str) -> Result<Value> {
         let firmware = self.find_firmware(self.product_of(board)?, id)?.firmware()?;
         let remarks = self.engine.look_over(board, &firmware)?;
-        Ok(remarks.iter().map(|one| json!({"words": one.to_string(), "stops": one.stops()})).collect())
+        Ok(remarks
+            .iter()
+            .map(|one| json!({"words": one.to_string(), "stops": one.stops(), "isKnown": one.is_known()}))
+            .collect())
     }
 
     fn asked_for(&self, board: &str) -> Option<Asked> {
@@ -323,7 +339,7 @@ impl Parts {
             let mut now = lock(&self.now);
             now.install_ended = None;
             now.installs.retain(|asked| asked.board != board);
-            now.installs.push(Asked { board: board.into(), product, firmware: id.into() });
+            now.installs.push(Asked { board: board.into(), product, firmware: id.into(), title: listed.title() });
         }
         self.log.write(Level::Info, &[Tag::Firmware], Some(board), &format!("{INSTALLS}{}", listed.name), &[]);
         self.installs.tell(Order { board: board.into(), firmware, accepted });
@@ -332,12 +348,17 @@ impl Parts {
 
     /// How an install goes, and how the last one went.
     pub fn install_json(&self) -> Value {
-        let now = self.engine.installing().map(|now| as_json::installing(&now));
+        let now = self.engine.installing().map(|now| {
+            let title = self.asked_for(&now.board).map(|asked| asked.title);
+            as_json::installing(&now, title)
+        });
         let ended = lock(&self.now).install_ended.clone().map(|Ended { asked, words, is_done, is_bad }| {
             json!({
                 "board": asked.board,
                 "product": as_json::product(asked.product),
+                "name": view::names(asked.product).0,
                 "firmware": asked.firmware,
+                "title": asked.title,
                 "words": words,
                 "isDone": is_done,
                 "isBad": is_bad,
@@ -365,7 +386,7 @@ pub fn run(parts: &Arc<Parts>, orders: Receiver<Order>) {
     for order in orders {
         let result = parts.engine.install(&order);
         let words = match &result {
-            Ok(()) => "All of it has the new firmware.".into(),
+            Ok(()) => String::new(),
             Err(why) => why.to_string(),
         };
         let is_bad = !matches!(result, Ok(()) | Err(Stopped::Cancelled { .. }));

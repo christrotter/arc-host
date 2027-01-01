@@ -15,13 +15,14 @@
 | Page | What's on it |
 |---|---|
 | Keyboard | the layers, the keyboard in 3D and the pedals. A click on a part opens its editor, which fills the page (`board-view.md`) |
-| Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
+| Devices | each board and WLED, and with a firmware folder a new board. A board has three tabs. Firmware (only with that folder): installing it (`firmware.md`), a template's update and the backups. Config: the keyboard's own settings, with its haptics on a second tab. Other: the demos, and what there is to know about each half |
 | Trackball | when each ball was cleaned, how far it has rolled since and when it's due, and under "Experiments" how much worse each rolls than when it was clean, on a graph, and what's recorded of each day (`trackball-care.md`). It's about the keyboard on show |
 | Insights | the scans of the keyboard on show, over an hour up to all there is: how many in a second, the longest one and what its storage took, with saves, firmware installs, errors and app layers marked. Zooming in goes down to single seconds, for as long as the log has them. uPlot draws it (`Timeline.tsx`), with colours read from the theme |
 | Logs | the service's logs, which go on as they're written |
 | Settings | three tabs. General: the service (start, stop, restart, and whether it starts at login), updates and permissions. Appearance: the theme, the mode and the palette. Data: the folders for backups and firmware, and how much there is of metrics and logs and may be |
+| Developer | only with a firmware folder: building firmware, and a new version of the template |
 
-⌘1 to ⌘6 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, Discard and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`).
+⌘1 to ⌘7 show them, ⌘, Settings, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, "Load previous save" and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`). "Load previous save" lists the last 25 (`Backups.tsx`). The one that's current drops what isn't saved, and another one makes unsaved changes.
 
 ## How it works
 
@@ -35,7 +36,7 @@
 - **A layer can be copied for another app,** a base layer too. The copy has everything but the label. What an app layer can't have is then listed as a problem, as anywhere else.
 - **The logs are read by the app itself,** from their folder, so they're there when the service isn't. It reads what's new once a second, only while the window can be seen, and draws only the lines in sight: a full log of 5 MB opens in about 60 ms.
 - **A log starts with its errors and warnings only.** The buttons for levels and tags are kept from one log to the next, but not once the user leaves the page, so a forgotten one hides nothing. No tag picked is All.
-- **To edit a setup as text,** let the service copy it to a folder (Settings), change a copy of those files, and bring that back with "From a folder…" (Devices).
+- **To edit a setup as text,** let the service copy it to a folder (Settings), change a copy of those files, and bring that back with "Load from folder…" (Settings, Data).
 - **If another computer changed the same thing,** the list of changes asks: "Keep mine" or "Use theirs". Saving waits for that.
 - **Closing the window hides it,** and it goes on following the keyboard.
 - **Quitting hides the window at once, and ends a little later:** after a save that's still running, and 0.7 s for WebKit, which writes what a page keeps up to half a second late. Without that, the last change was lost in 4 of 14 tries. Opening the app again meanwhile brings it back.

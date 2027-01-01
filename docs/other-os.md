@@ -31,6 +31,7 @@ The comment on each function in `crates/os/src/macos/` is its full promise. Read
 | `in_shell`, `end_group`, `installed` | building the firmware | `shell.rs` | |
 | `Stop`, `is_running`, `time` | small things | `process.rs` | |
 | `folders`, `computer_name`, `start_screensaver`, `OS` | small things | `mod.rs` | Windows' folders are in `plan.md` |
+| `find_on_network` | "Find WLED" | `mod.rs`, macOS's own `dns-sd` | "Finding WLED" below |
 | `Hid` | USB | `usb.rs`, not macOS's alone: it uses `hidapi` | hidapi has Windows and Linux too. Linux needs a udev rule before a user may open the board |
 | `Listener`, `Connection`, `SOCKET` | the service's API | `socket.rs`, a Unix socket | Linux: as it is. Windows: a named pipe |
 
@@ -74,3 +75,15 @@ One section for each feature that needs more than the table says. A new feature 
 **Linux** (suggested): PulseAudio's client library, which PipeWire answers too: subscribe to sinks and the server, and read the default sink. The slider is the volume over `PA_VOLUME_NORM`. It can be more than 100%, which is 255 here. With several channels, take the loudest, as `pavucontrol` does.
 
 **How to tell that it works.** A test next to the code compares it with what the OS says in another way (macOS's asks AppleScript). It only reads, and passes where there's no output, as on GitHub's computers. Then A86 to A89 in `docs/testing/any-os.md`, on a keyboard.
+
+### Finding WLED
+
+**What the person sees.** "Find WLED" next to the address on WLED's page (Devices). For 3 seconds it says "Searching...", then there's a button with the address of each strip on the local network. A click puts it in the field.
+
+**What the function promises.** `find_on_network("_wled._tcp", wait)` looks for `wait` and gives each address once, such as `wled-desk.local`. None is an empty list and not an error. The service asks for it, not the app's window, so the OS asks for its permission once, for the same program that talks to the strip.
+
+**How macOS does it.** WLED announces itself over Bonjour (mDNS) as `_wled._tcp`. `dns-sd -B` lists what's there until it's stopped, a line for each. The strip's name with `.local` behind it is its address, as WLED uses the same name for both.
+
+**For the others** (suggested). Windows 10 and later: `DnsServiceBrowse` in `dnsapi.dll`, and Windows itself resolves `.local` names. Linux: `avahi-browse -t -p _wled._tcp`, if Avahi runs.
+
+**How to tell that it works.** Check A129 in `docs/testing/any-os.md`, and for macOS's question M12 in `macos.md`.

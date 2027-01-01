@@ -9,7 +9,7 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 | 1. Global: what every page shares | closed 2026-12-27 |
 | 2. Keyboard, with its editors | closed 2026-12-28 |
 | 3. Keycodes | closed 2026-12-31, built the same night: the tab is gone, and the key's editor took over |
-| 4. Devices, with firmware | closed 2026-12-31 |
+| 4. Devices, with firmware | closed 2026-12-31, built the same night |
 | 5. Trackball | closed 2026-12-31 |
 | 6 and 7. Metrics: Insights and Logs | closed 2026-12-31 |
 | 8. Settings | closed 2026-12-31, built the same night |
@@ -230,7 +230,6 @@ The page, its editors, the marks, the words, and the tabs and Save buttons on ev
 
 **Decided, but not in it yet:**
 
-- "Load previous save" with the last 25 saves. The button is still "Discard".
 - Broken things that can't be saved (G5). Until then the count of problems stays, as nothing else would say so.
 - The icon for each device, and the bar with the keyboard's name (G16, G18).
 - Several keys at once (K7), and the right-click menu on a layer (K27). Copy and Delete are in the layer's settings.
@@ -391,7 +390,7 @@ The round's wording table was for the tab. Its drafts for the types and their se
 
 ## 4. Devices
 
-The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. None of it is built yet.
+The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. **It's built** (2026-12-31), except what needs firmware (more haptic settings, the cable's side on the keyboard's own screen) and editing a template on the Keyboard page. Installs have been tried on the pretend keyboard only.
 
 - **Far fewer words, with QMK's own terms as the start** (D2, D8). It's the main remark on this page: descriptions go wherever the control says enough.
 - **Three tabs: Firmware, Config, Other** (D1). Firmware is the first, as that's what the page is mostly for. Backups are under it. Config was "Settings", and Other was "About", with the demos in it.

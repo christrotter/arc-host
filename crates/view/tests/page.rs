@@ -362,7 +362,7 @@ fn the_keyboards_own_settings() {
         (field, page["editor"]["reset"].clone())
     };
     let (field, _) = motors(&case, &[]);
-    assert_eq!(field["cannot"], "Its firmware is for LRA motors only. From 5.50 on it can be set to ERM ones.");
+    assert_eq!(field["cannot"], "Requires firmware 5.50");
     case.setup.keyboard.haptic_motor = Some(HapticMotor::only(MotorKind::Lra));
     let (field, _) = motors(&case, &[]);
     assert_eq!((&field["cannot"], &field["rows"][0]["words"]), (&Value::Null, &json!("LRA")));
@@ -381,7 +381,7 @@ fn the_keyboards_own_settings() {
         let field = fields(&page["editor"]).iter().find(is_it).unwrap().clone();
         (field["cannot"].clone(), field["rows"][0]["words"].clone(), page["editor"]["reset"].clone())
     };
-    assert_eq!(record(&case, &[]).0, "Its firmware can't. It can from 6.6 on, on both halves.");
+    assert_eq!(record(&case, &[]).0, "Requires firmware 6.6");
     case.setup.keyboard.record_motion = Some(false);
     assert_eq!(record(&case, &[]), (Value::Null, json!("Off"), Value::Null));
     let on = case.edit(vec![], json!({"do": "set", "at": {"keyboard": "recordMotion"}, "now": true}));
@@ -400,18 +400,18 @@ fn the_keyboards_own_settings() {
         options.iter().map(|option| option["title"].clone()).collect()
     };
     let (field, _) = motors(&case, &[]);
-    assert_eq!(words(&field), ["Vybronics VG0832012 (LRA)", "1800 mV", "1850 mV", "235 Hz", "4×", "medium"]);
+    assert_eq!(words(&field), ["Vybronics VG0832012 (LRA)", "1800 mV", "1850 mV", "235 Hz", "4×", "Medium"]);
     assert_eq!(titles(&field).len(), 2);
     let softer = set(&case, vec![], &["vg0832012", "rated"], json!(1_500));
     let (field, reset) = motors(&case, &softer);
     assert_eq!(words(&field)[..3], ["Custom LRA", "1500 mV", "1850 mV"]);
     assert_eq!((titles(&field).len(), &field["feel"]["lra"]["rated"], reset), (3, &json!(1_500), Value::Null));
     let braked = set(&case, softer.clone(), &["lra", "brake"], json!(7));
-    assert_eq!(words(&motors(&case, &braked).0)[4], "not at all");
+    assert_eq!(words(&motors(&case, &braked).0)[4], "Off");
     assert_eq!(set(&case, softer.clone(), &["motor"], json!("vg0832012")), [], "its own values are back");
     let coin = set(&case, softer, &["motor"], json!("coin10mm"));
     let said_coin = words(&motors(&case, &coin).0);
-    assert_eq!(said_coin, ["10 mm coin, 3 V (ERM)", "3000 mV", "60 to 80 ms", "0 ms", "0 ms"]);
+    assert_eq!(said_coin, ["10 mm coin, 3 V (ERM)", "3000 mV", "60-80 ms", "0 ms", "0 ms"]);
     let longer = set(&case, coin, &["coin10mm", "braking"], json!(-15));
     assert_eq!(words(&motors(&case, &longer).0)[4], "-15 ms");
     let case = case;
@@ -430,12 +430,12 @@ fn the_keyboards_own_settings() {
     let before = rows(&[], "keyboard");
     let all: Vec<_> = before.iter().map(|(_, row)| said(row)).collect();
     let expected = [
-        "Off from the firmware",
         "225 ms from the firmware",
         "2000 ms from the firmware",
-        "500 CPI from the firmware",
-        "100 CPI from the firmware",
-        "100 CPI from the firmware",
+        "Off from the firmware",
+        "500 from the firmware",
+        "100 from the firmware",
+        "100 from the firmware",
         "sharp click, 100% from the firmware",
         "Press from the firmware",
         "sharp click, 100% from the firmware",
@@ -511,7 +511,7 @@ fn what_a_later_template_would_bring() {
     assert_eq!((&version["title"], &version["was"], edits.len()), (&json!("Template"), &json!(name), 3));
 
     // another one, or an earlier one, isn't an upgrade
-    for (id, version, says) in [("other", "1.10.0", "another one"), (&template.id, "1.8.0", "an earlier one")] {
+    for (id, version, says) in [("other", "1.10.0", "another template"), (&template.id, "1.8.0", "an older template")] {
         case.newest.as_mut().unwrap().template = Some(model::Template { id: id.into(), version: version.into() });
         let made = made(&case, &[]);
         assert!(made["upgrade"].is_null() && made["note"].as_str().unwrap().contains(says), "{made}");
@@ -545,41 +545,22 @@ fn what_a_board_says_about_itself() {
     let halves = Halves { this: "RIGHT".into(), other: Some("LEFT".into()), this_is_left: false };
     let facts = |product, patch, halves: Option<&Halves>| {
         let (ident, builds) = (ident(product, false), [Some(build(false, 0)), halves.map(|_| build(true, patch))]);
-        let said = view::Said {
-            product,
-            serial: "RIGHT",
-            ident: Some(&ident),
-            halves,
-            builds: &builds,
-            storage: Some((12, 1024)),
-        };
+        let said = view::Said { serial: "RIGHT", ident: Some(&ident), halves, builds: &builds };
         let all = view::facts(&said).into_iter();
-        all.map(|fact| (fact.title, fact.words, fact.is_wrong)).collect::<Vec<_>>()
+        all.map(|fact| (fact.title, fact.left, fact.right, fact.is_wrong)).collect::<Vec<_>>()
     };
-    let fact = |title: &str, words: &str| (title.to_string(), words.to_string(), false);
-    let expected = [
-        fact("Firmware", "5.48.0"),
-        fact("Plugged in", "its right half"),
-        fact("Left half", "serial LEFT"),
-        fact("Firmware on it, left half", "crc 00c0ffee, 3 KB, QMK abc123"),
-        fact("Right half", "serial RIGHT"),
-        fact("Firmware on it, right half", "crc 00c0ffee, 3 KB, QMK abc123"),
-        fact("Storage", "12 of 1024 KB used"),
-        fact("Features, with their versions", "app layers 6"),
-    ];
+    let fact = |title, left: &str, right: &str| (title, left.to_string(), right.to_string(), false);
+    let expected =
+        [fact("Firmware", "5.48.0", "5.48.0"), fact("Serial", "LEFT", "RIGHT"), fact("USB", "", "Connected")];
     assert_eq!(facts(Product::Keyboard, 0, Some(&halves)), expected);
     let other = &facts(Product::Keyboard, 1, Some(&halves))[0];
-    assert_eq!((other.1.as_str(), other.2), ("5.48.0, but 5.48.1 on its left half", true));
+    assert_eq!((other.1.as_str(), other.2.as_str(), other.3), ("5.48.1", "5.48.0", true));
     let pedals = facts(Product::Pedals, 0, None);
-    assert_eq!((&pedals[1], &pedals[2]), (&fact("Plugged in", "its right foot"), &fact("Left foot", "not seen yet")));
-    let none = view::Said {
-        product: Product::Pedals,
-        serial: "X",
-        ident: None,
-        halves: None,
-        builds: &[None, None],
-        storage: None,
-    };
+    assert_eq!(
+        (&pedals[0], &pedals[1]),
+        (&fact("Firmware", "Not detected", "5.48.0"), &fact("Serial", "Not detected", "RIGHT"))
+    );
+    let none = view::Said { serial: "X", ident: None, halves: None, builds: &[None, None] };
     assert_eq!(view::facts(&none).len(), 1);
 }
 

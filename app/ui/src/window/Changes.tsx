@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { useHere, useStore } from '../context.ts';
 import { Button, Popover, names } from '../controls.tsx';
 import type { At, Look } from '../types.ts';
+import { Saves } from './Backups.tsx';
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -44,22 +45,22 @@ export function Changes({ left, right, isSpare }: Props) {
       <div className="about">{left}</div>
       <div className="saving" role="group" aria-label="Changes">
         {making ? <span /> : edits.length > 0 ? (
-          <Menu title="Unsaved changes" label={countEdits(edits.length, refused.length)} className={names({ bad: refused.length > 0 })}>
+          <Menu look="plain" title="Unsaved changes" label={countEdits(edits.length, refused.length)} className={names({ bad: refused.length > 0 })}>
             {(close) => <Edits page={page!} onGo={(at) => (close(), store.goTo(at))} />}
           </Menu>
         ) : (
           <span className="notice">{page && 'Saved.'}</span>
         )}
         {!making && problems.length > 0 && (
-          <Menu title="Problems" label={count(problems.length, 'problem')} className="bad">
+          <Menu look="plain" title="Problems" label={count(problems.length, 'problem')} className="bad">
             {(close) => <Problems page={page!} onGo={(at) => (close(), store.goTo(at))} />}
           </Menu>
         )}
         <Button disabled={!canUndo} title="⌘Z" onClick={store.undo}>Undo</Button>
         <Button disabled={!canRedo} title="⇧⌘Z or ⌘Y" onClick={store.redo}>Redo</Button>
-        <Button disabled={edits.length === 0 || !!making} onClick={store.discard}>
-          Discard
-        </Button>
+        <Menu title="Load previous save" label="Load previous save" disabled={!!making || !isThere}>
+          {(close) => <Saves board={state.board?.id ?? null} hasChanges={edits.length > 0} onDone={close} />}
+        </Menu>
         <Button
           look="main-one" disabled={edits.length === 0 || !!making || refused.length > 0 || isSaving || !!why} onClick={store.save}
           title={why ?? (restarts ? '⌘S. Keyboard unavailable during restart...' : '⌘S')}
@@ -77,17 +78,19 @@ interface MenuProps {
   title: string;
   label: string;
   className?: string;
+  look?: 'plain';
+  disabled?: boolean;
   children(close: () => void): ReactNode;
 }
 
 /** A button with a box under it. */
-function Menu({ title, label, className, children }: MenuProps) {
+function Menu({ title, label, className, look, disabled, children }: MenuProps) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const close = () => setAnchor(null);
   return (
     <>
       <Button
-        look="plain" className={className} isOn={!!anchor} aria-expanded={!!anchor} data-menu={title}
+        look={look} disabled={disabled} className={className} isOn={!!anchor} aria-expanded={!!anchor} data-menu={title}
         onClick={({ currentTarget }) => setAnchor(anchor ? null : currentTarget.getBoundingClientRect())}
       >
         {label}

@@ -74,6 +74,8 @@ pub struct Installing {
     /// the half that it's about, or that the cable has to go to
     pub is_left: Option<bool>,
     pub step: Step,
+    /// the half that it began with
+    first: Option<bool>,
     /// the user wants it to stop
     is_cancelled: bool,
 }
@@ -114,6 +116,35 @@ impl Installing {
         matches!(self.step, Step::Starting | Step::ByHand | Step::Denied | Step::MoveCable)
     }
 
+    /// Its steps, for the user to see how far it is. The pedals' two come after each other, and a keyboard does its other
+    /// half itself, if it can.
+    pub fn way(&self) -> Vec<String> {
+        let is_keyboard = self.product == Product::Keyboard;
+        let (what, first) = (if is_keyboard { "half" } else { "foot" }, self.first.unwrap_or(true));
+        let on = |title: &str, is_left: bool| format!("{title}, {} {what}", if is_left { "left" } else { "right" });
+        let mut all = vec!["Back up settings".to_string(), on("Bootloader", first), on("Flash", first)];
+        all.extend((!is_keyboard).then(|| on("Bootloader", !first)));
+        all.extend([on("Flash", !first), "Verify".into()]);
+        // they have no settings of their own
+        all.drain(..usize::from(!is_keyboard));
+        all
+    }
+
+    /// How many of them are done.
+    pub fn at(&self) -> usize {
+        let is_second = self.is_left.is_some() && self.is_left != self.first;
+        match (self.product, self.step) {
+            (Product::Keyboard, _) if is_second => 3,
+            (Product::Keyboard, Step::Checking) => 0,
+            (Product::Keyboard, Step::Starting | Step::ByHand | Step::Denied) => 1,
+            (Product::Keyboard, _) => 2,
+            (Product::Pedals, Step::Checking | Step::Starting | Step::ByHand | Step::Denied) => {
+                2 * usize::from(is_second)
+            }
+            (Product::Pedals, _) => 1 + 2 * usize::from(is_second),
+        }
+    }
+
     fn half(&self) -> String {
         let what = if self.product == Product::Keyboard { "half" } else { "pedal" };
         match self.is_left {
@@ -131,26 +162,16 @@ impl Display for Installing {
         match self.step {
             Step::Checking => write!(f, "Checking {half}, and keeping what it's set to."),
             Step::Starting => write!(f, "Starting the bootloader of {half}."),
-            Step::ByHand if is_keyboard => write!(
-                f,
-                "Start the bootloader of {half} yourself: double-tap its reset button, or hold its first thumb key while \
-                 you plug it in."
-            ),
-            Step::ByHand => write!(
-                f,
-                "Start the bootloader of {half} yourself: double-press its boot button, or hold its left pedal while you \
-                 plug it in."
-            ),
-            Step::Denied => write!(
-                f,
-                "The computer doesn't let this app use the bootloader's drive. Allow it to use removable volumes, and \
-                 it goes on."
-            ),
+            Step::ByHand if is_keyboard => {
+                write!(f, "Double-press RESET on {half}, or hold its first thumb key while you plug it in.")
+            }
+            Step::ByHand => write!(f, "Double-press BOOT on {half}, or hold its left pedal while you plug it in."),
+            Step::Denied => write!(f, "Allow Arc Host to use removable volumes."),
             Step::Copying => write!(f, "Copying the firmware to {half}. Leave the cable in."),
             Step::Returning => write!(f, "Waiting for {half} to start with it. Leave the cable in."),
             Step::Settings => write!(f, "Checking that {half} is set as it was. Leave the cable in."),
             Step::OtherHalf => write!(f, "The keyboard writes the firmware of {half}. Leave the cable in."),
-            Step::MoveCable => write!(f, "Now plug the USB cable into {half}."),
+            Step::MoveCable => write!(f, "Plug the USB cable into {half}."),
         }
     }
 }
@@ -318,6 +339,7 @@ impl Shared {
             product,
             is_left: None,
             step: Step::Checking,
+            first: None,
             is_cancelled: false,
         };
         let is_free = self.change(|desk| {
@@ -390,6 +412,7 @@ impl Run<'_> {
         let now = self.shared.change(|desk| {
             let installing = desk.installing.as_mut().filter(|now| (now.step, now.is_left) != (step, is_left))?;
             (installing.step, installing.is_left) = (step, is_left);
+            installing.first = installing.first.or(is_left);
             Some(installing.clone())
         });
         if let Some(now) = now {

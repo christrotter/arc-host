@@ -153,17 +153,25 @@ fn answer(parts: &Arc<Parts>, request: &Value) -> Result<Value, Value> {
             let is_on = request["on"].as_bool().ok_or_else(|| error("it doesn't say whether it's on"))?;
             let demo = match request["which"].as_str() {
                 _ if !is_on => None,
-                None | Some("animations") => Some(Demo::Animations),
-                Some("wave") => Some(Demo::Wave),
+                None | Some("animations") => Some((Demo::Animations, "animations")),
+                Some("wave") => Some((Demo::Wave, "wave")),
                 Some(_) => return Err(error("there's no such demo")),
             };
-            engine.demo(board()?, demo).map(|()| Value::Null).map_err(error)
+            if let Some((_, which)) = demo {
+                // before it says that it does, as that's what the app shows
+                lock(&parts.now).demos_asked.insert(board()?.into(), which);
+            }
+            engine.demo(board()?, demo.map(|(demo, _)| demo)).map(|()| Value::Null).map_err(error)
         }
         "wled" => {
             let tested = lights::test(text(request, "address")?).map_err(error)?;
             let mut out = as_json::wled(&tested.health);
             out["words"] = json!(tested.words);
             Ok(out)
+        }
+        "findWled" => {
+            let found = parts.computer.find_wled();
+            found.map(|all| json!(all)).map_err(|why| error(format!("couldn't look for it: {why}")))
         }
         "recent" => Ok(parts.recent()),
         "note" => {

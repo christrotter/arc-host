@@ -125,6 +125,10 @@ for (const mode of ['light', 'dark']) {
     if (page === 'Logs') await click('Info');
     if (page === 'Insights') await until('.timeline canvas');
     await seen(page.toLowerCase());
+    if (page === 'Devices') {
+      await click('Haptic');
+      await seen('haptic');
+    }
     if (page === 'Trackball') {
       await click('Experiments');
       await until('.graph .series');

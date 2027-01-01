@@ -190,8 +190,16 @@ function Notes({ text }: { text: string }) {
 /** Nothing's read back from the backups, unless the user loads one on the keyboard's page. */
 function Folders() {
   const { store, shell } = useHere();
+  const { board } = useStore();
   const { settings, copies } = useStore().status!;
   const tell = (why: unknown) => store.tell(String(why));
+  const load = async () => {
+    const folder = await shell.folder('Choose a folder with a backup').catch(tell);
+    if (!folder) return;
+    const why = await store.tryEdit({ do: 'restore', folder });
+    if (why) store.tell(why);
+    else if (store.get().page?.edits.length === 0) store.tell('The keyboard has all of it already.', false);
+  };
   const row = (name: 'folder' | 'firmware', title: string, asks: string, trouble?: string | null) => {
     const path = settings[name];
     const choose = () => shell.folder(asks).then((picked) => picked && store.change({ [name]: picked }), tell);
@@ -213,6 +221,7 @@ function Folders() {
         {row('folder', 'Backups', 'Choose a folder for backups', copies.trouble)}
         {row('firmware', 'Firmware', 'Choose the folder with the keyboard’s firmware')}
       </ul>
+      <div className="inline"><Button disabled={!board || !store.isThere()} onClick={() => void load()}>Load from folder…</Button></div>
     </Block>
   );
 }

@@ -120,6 +120,8 @@ struct Now {
     palettes: BTreeMap<String, Palette>,
     /// those whose demo runs
     demos: BTreeSet<String>,
+    /// which one was asked for last, by the keyboard's id
+    demos_asked: BTreeMap<String, &'static str>,
     /// the last of each kind that a keyboard said, while that's logged
     said: HashMap<(String, Discriminant<Signal>), Signal>,
     meeting: Meeting,
@@ -198,7 +200,8 @@ impl Parts {
             board["palette"] = json!(status.id.as_ref().and_then(|id| now.palettes.get(id)).map(as_json::palette));
             let keyboard = status.id.as_ref().filter(|_| status.product == Product::Keyboard);
             board["trackballsDue"] = json!(keyboard.map(|id| self.trackballs.due(id, &today, reminder)));
-            board["isDemo"] = json!(status.id.as_ref().is_some_and(|id| now.demos.contains(id)));
+            let demo = status.id.as_ref().filter(|id| now.demos.contains(*id));
+            board["demo"] = json!(demo.map(|id| now.demos_asked.get(id).copied().unwrap_or("animations")));
             board
         };
         let boards: Vec<_> = statuses.iter().map(board).collect();
@@ -219,6 +222,8 @@ impl Parts {
 
     fn status(&self) -> Value {
         let mut out = self.boards();
+        let products = [Product::Keyboard, Product::Pedals]
+            .map(|product| json!({"product": as_json::product(product), "name": view::names(product).0}));
         let more = json!({
             "version": env!("CARGO_PKG_VERSION"),
             "build": self.build,
@@ -228,6 +233,8 @@ impl Parts {
                 "site": as_json::allowed(self.computer.allows(May::ReadSite)),
                 "control": as_json::allowed(self.computer.allows(May::Control)),
             },
+            // what a board can be, also without one
+            "products": products,
             "install": self.install_json(),
             "building": lock(&self.building).json(),
             "bare": lock(&self.bare).json(),

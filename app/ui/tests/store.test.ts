@@ -401,6 +401,22 @@ test('a pedal in its bootloader is on the page of devices, unless an install has
   assert.equal((deviceOf(store.get()) as { id: string }).id, 'K1');
 });
 
+test('an install has the page of its board, also while that is in its bootloader', async () => {
+  const { service, store } = await begin();
+  const pedals = { product: 'pedals', id: 'P9', serial: 'P1', isActive: true, stage: 'ready', appLayer: null };
+  service.heard({ event: 'boards', ...service.status(pedals) });
+  store.showDevice('P9');
+  service.heard({ event: 'install', install: { now: { board: 'P9', product: 'pedals' }, ended: null } });
+  assert.equal((deviceOf(store.get()) as { id: string }).id, 'P9');
+  service.heard({ event: 'boards', ...service.status() });
+  service.heard({ event: 'install', install: { now: null, ended: { board: 'P9', product: 'pedals', isDone: false } } });
+  assert.equal(deviceOf(store.get()), 'install');
+  store.showDevice('K1');
+  assert.equal((deviceOf(store.get()) as { id: string }).id, 'K1');
+  store.showDevice('P9');
+  assert.equal(deviceOf(store.get()), 'install');
+});
+
 test('each device has a page of its own, and Undo goes back to the one that the edit was on', async () => {
   const { service, store, text, type } = await begin();
   const pedals = { product: 'pedals', id: null, serial: 'P1', isActive: true, stage: 'starting', appLayer: null };
@@ -435,7 +451,7 @@ test('each device has a page of its own, and Undo goes back to the one that the 
   store.goTo({ keyboard: 'wled' });
   assert.deepEqual([store.get().tab, store.get().device], ['devices', 'wled']);
   store.goTo({ keyboard: true });
-  assert.equal(store.get().device, null);
+  assert.deepEqual([store.get().device, store.get().part, store.get().sought], [null, 'Config', { keyboard: true }]);
   // one that's unplugged stays, and what was picked and has gone makes way for it
   store.showDevice('P9');
   service.heard({ event: 'boards', boards: [], away: null, picked: null });

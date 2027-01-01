@@ -57,6 +57,10 @@ impl Computer for Empty {
     fn start_screensaver(&self) -> io::Result<()> {
         Ok(())
     }
+
+    fn find_wled(&self) -> io::Result<Vec<String>> {
+        Ok(vec![])
+    }
 }
 
 struct Machine {

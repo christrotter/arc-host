@@ -1,17 +1,17 @@
-// The boards and WLED: how each one is, what it's set to, and what there was before.
+// The boards and WLED: each one's firmware, what it's set to, and what there is to know about it.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { useAnswer, useHere, useStore } from '../context.ts';
+import { useHere, useStore } from '../context.ts';
 import { Button, names } from '../controls.tsx';
 import { Reset, Sections } from '../editor/Fields.tsx';
-import { boardsOf, deviceOf, hasSeveral, isPedalStuck, keyOf, titleOf, type State } from '../store.ts';
-import type { At, Backup, Board, Editor, Template as Made } from '../types.ts';
-import { alone } from '../words.ts';
+import { type Part, type State, boardsOf, deviceOf, hasSeveral, installOf, isPedalStuck, keyOf, titleOf } from '../store.ts';
+import type { At, Board, Build, Editor, Row, Template as Made } from '../types.ts';
+import { Backups } from './Backups.tsx';
 import { bareOf, stateOf, useOf, wledOf } from './conditions.ts';
-import { Builder, Firmware, Installing, NewTemplate } from './Firmware.tsx';
-import { NewHalf } from './NewHalf.tsx';
-import { Block, Page } from './Page.tsx';
+import { Ask, Firmware, Installing } from './Firmware.tsx';
+import { NewBoard } from './NewBoard.tsx';
+import { Block, Page, Tabs } from './Page.tsx';
 import { Item, Side } from './Side.tsx';
 
 /** One that has been unplugged is still on show, with what it said last. */
@@ -21,24 +21,31 @@ const conditionOf = (board: Board, state: State) => stateOf(isThere(board, state
 
 const Dot = ({ kind }: { kind: string }) => <span className={names({ picture: true, dot: true, [kind]: kind })} />;
 
+const STUCK = { words: 'In bootloader', kind: 'warn' };
+
 export function DeviceList() {
   const { store } = useHere();
   const state = useStore();
   const on = deviceOf(state);
-  const all = boardsOf(state);
   const wled = wledOf(state);
+  const install = installOf(state);
   return (
     <Side label="Devices" on={typeof on === 'string' ? on : keyOf(on)}>
-      {all.map((board) => {
+      {boardsOf(state).map((board) => {
         const { words, kind } = conditionOf(board, state);
-        const use = useOf(board, state);
         return (
           <Item
-            key={keyOf(board)} id={keyOf(board)} title={titleOf(board, state)} words={words + use} isOn={board === on}
-            picture={<Dot kind={kind} />} onShow={() => store.showDevice(keyOf(board))}
+            key={keyOf(board)} id={keyOf(board)} title={titleOf(board, state)} words={(kind === 'ready' && useOf(board, state)) || words}
+            isOn={board === on} picture={<Dot kind={kind} />} onShow={() => store.showDevice(keyOf(board))}
           />
         );
       })}
+      {install?.isAway && (
+        <Item
+          id="install" title={install.name} words={STUCK.words} isOn={on === 'install'} picture={<Dot kind={STUCK.kind} />}
+          onShow={() => store.showDevice(install.board)}
+        />
+      )}
       {isPedalStuck(state) && (
         <Item
           id="pedal" title="Pedals" words={STUCK.words} isOn={on === 'pedal'} picture={<Dot kind={STUCK.kind} />}
@@ -51,7 +58,7 @@ export function DeviceList() {
       />
       {state.status?.settings.firmware && (
         <Item
-          id="bare" title="New half" words={bareOf(state).words} isOn={on === 'bare'} picture={<Dot kind={bareOf(state).kind} />}
+          id="bare" title="New board" words={bareOf(state).words} isOn={on === 'bare'} picture={<Dot kind={bareOf(state).kind} />}
           onShow={() => store.showDevice('bare')}
         />
       )}
@@ -60,137 +67,109 @@ export function DeviceList() {
 }
 
 export function DevicePage() {
-  const on = deviceOf(useStore());
-  if (on === 'bare') return <NewHalf />;
+  const state = useStore();
+  const on = deviceOf(state);
+  const install = installOf(state);
+  /** what the user is asked about, after the first click */
+  const [asking, setAsking] = useState<{ board: string; build: Pick<Build, 'id' | 'title' | 'isOlder'> } | null>(null);
+  const id = on === 'install' ? install!.board : typeof on === 'string' ? null : on.id;
+  // whoever goes on to another one has thought better of it
+  useEffect(() => setAsking(null), [id]);
+  if (on === 'bare') return <NewBoard />;
   if (on === 'pedal') return <StuckPedal />;
-  return on === 'wled' ? <Wled /> : <BoardPage key={keyOf(on)} board={on} />;
+  if (on === 'wled') return <Wled />;
+  const name = on === 'install' ? install!.name : titleOf(on, state);
+  if (id && state.service === 'here') {
+    if (asking?.board === id && !install?.now) return <Page title={name}><Ask {...asking} name={name} onClose={() => setAsking(null)} /></Page>;
+    if (install?.board === id) return <Page title={name}><Installing onAgain={(build) => setAsking({ board: id, build })} /></Page>;
+  }
+  if (on === 'install') return <Page title={name} state={STUCK}>{null}</Page>;
+  return <BoardPage key={keyOf(on)} board={on} onInstall={(build) => setAsking({ board: id!, build })} />;
 }
-
-const STUCK = { words: 'In the bootloader', kind: 'warn' };
 
 /** The user has started it too early: an install only takes one that's begun after it. */
-function StuckPedal() {
-  return (
-    <Page title="Pedals" state={STUCK}>
-      <p>
-        One of the pedals is in its bootloader, but nothing is being installed. Unplug the pedals and plug them in again: they come back as
-        they were.
-      </p>
-      <p className="note">
-        To install firmware, click “Install…” on their page first. If you have to start the bootloader yourself, it says “Your turn” when
-        it’s time.
-      </p>
-    </Page>
-  );
-}
+const StuckPedal = () => <Page title="Pedals" state={STUCK}><p>Unplug the pedals and plug them back in.</p></Page>;
 
-function BoardPage({ board }: { board: Board }) {
+function BoardPage({ board, onInstall }: { board: Board; onInstall(build: Build): void }) {
   const { store, shell } = useHere();
   const state = useStore();
-  const { page } = state;
+  const { page, part } = state;
   const isKeyboard = board.product === 'keyboard';
-  const isOnShow = board.id !== null && board.id === state.board?.id;
-  const isSpare = isKeyboard && hasSeveral(state) && isThere(board, state) && !board.isActive;
-  const canAsk = isOnShow && state.service === 'here';
+  const isHere = isThere(board, state);
+  const isSpare = isKeyboard && hasSeveral(state) && isHere && !board.isActive;
+  const canAsk = board.id !== null && board.id === state.board?.id && state.service === 'here';
+  const hasFirmware = !!state.status?.settings.firmware;
+  const tabs: Part[] = [...(hasFirmware ? ['Firmware' as const] : []), ...(isKeyboard ? ['Config' as const] : []), 'Other'];
+  const wanted = part === 'Haptic' ? 'Config' : part;
+  const on = tabs.includes(wanted) ? wanted : tabs[0]!;
   const pick = () => shell.ask({ do: 'pick', board: board.id }).catch((why: Error) => store.tell(why.message));
+  const condition = conditionOf(board, state);
+  // it's made from what comes with the firmware, so it's there without the folder too
+  const template = on === tabs[0] && canAsk && page?.template?.upgrade && <Template key={page.template.upgrade.to} upgrade={page.template.upgrade} />;
   return (
     <Page
-      title={titleOf(board, state)} state={conditionOf(board, state)}
-      more={isSpare && board.id && <Button onClick={pick}>Use this one</Button>}
+      title={tabs.length === 1 ? titleOf(board, state) : undefined} tabs={tabs.length > 1 && <Tabs all={tabs} on={on} onPick={store.showPart} />}
+      state={condition.kind === 'ready' ? undefined : condition}
+      more={isSpare && board.id && <Button onClick={pick}>Use this keyboard</Button>}
     >
-      <Installing board={board} />
-      {isSpare && (
-        <p className="note">
-          Another keyboard is in use, so this one gets no app layers. You can still change and save everything on it. The Keyboard and
-          Keycodes pages show this one now.
-        </p>
-      )}
-      {!isKeyboard && (
-        <p className="note">What each pedal does, and its led, is on the Keyboard page with every layer. There’s nothing to set for the pedals as a whole.</p>
-      )}
-      {canAsk && page?.editor && <Settings editor={page.editor} restarts={page.restarts} />}
-      {canAsk && <Backups board={board} />}
-      {canAsk && page?.template && (
-        <Template key={page.template.upgrade?.to} template={page.template} isEdited={page.edits.some(({ at }) => at.template)} />
-      )}
-      {canAsk && isThere(board, state) && <Demo board={board} />}
-      {isThere(board, state) && board.id && <Firmware board={board} />}
-      {state.status?.settings.firmware && <Builder product={board.product} />}
-      {canAsk && isKeyboard && state.status?.settings.firmware && <NewTemplate board={board} />}
-      <Block title="About it">
-        <dl className="facts">
-          {board.facts.map(({ title, words, isWrong }) => (
-            <div key={title}><dt>{title}</dt><dd className={names({ bad: isWrong })}>{words}</dd></div>
-          ))}
-        </dl>
-      </Block>
+      {on === 'Firmware' && isHere && board.id && <Firmware board={board} onInstall={onInstall} />}
+      {template}
+      {on === 'Firmware' && canAsk && <Backups board={board} />}
+      {on === 'Config' && canAsk && page?.editor && <Config board={board} editor={page.editor} isHaptic={part === 'Haptic'} />}
+      {on === 'Other' && <Other board={board} canShow={canAsk && isHere} />}
     </Page>
-  );
-}
-
-function Settings({ editor, restarts }: { editor: Editor; restarts: boolean }) {
-  return (
-    <Block title={editor.title} words={editor.words} more={<Reset editor={editor} />}>
-      <Sections editor={editor} />
-      {restarts && <p className="note">The keyboard starts again when this is saved, and can’t type for a few seconds then.</p>}
-    </Block>
-  );
-}
-
-const moment = new Intl.DateTimeFormat(undefined, {
-  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
-});
-
-const UNSAVED = 'It isn’t saved yet: what it changes is in the bar at the bottom.';
-
-/** What a setup from before would change. */
-function differences(changes: number | null) {
-  if (changes === null) return 'can’t be read';
-  if (changes === 0) return 'as it is now';
-  return changes === 1 ? '1 thing is different' : `${changes} things are different`;
-}
-
-/** Bringing one back only makes changes: they're saved like any others. */
-function Backups({ board }: { board: Board }) {
-  const { store, shell } = useHere();
-  const { told, page } = useStore();
-  const all = useAnswer<Backup[]>({ do: 'backups', board: board.id }, told);
-  /** why the last one can't be brought back, or whether that left something to save */
-  const [last, setLast] = useState<{ why: string } | 'same' | 'changes' | null>(null);
-  const restore = async (what: { time: number } | { folder: string }) => {
-    const why = await store.tryEdit({ do: 'restore', ...what });
-    setLast(why !== null ? { why } : store.get().page?.edits.length === 0 ? 'same' : 'changes');
-  };
-  const choose = async () => {
-    const folder = await shell.folder('Pick a folder with a setup in it').catch((why: unknown) => void store.tell(String(why)));
-    if (folder) await restore({ folder });
-  };
-  return (
-    <Block
-      title="Backups" words="The last 5 setups that this computer has seen on it"
-      more={<Button isSmall onClick={choose}>From a folder…</Button>}
-    >
-      <ul className="rows">
-        {all?.toReversed().map(({ time, changes }) => (
-          <li key={time}>
-            <span className="what">{moment.format(time * 1000)}</span>
-            <span className="note">{board.stage === 'ready' && differences(changes)}</span>
-            {!!changes && <Button isSmall onClick={() => void restore({ time })}>Bring it back</Button>}
-          </li>
-        ))}
-        {all?.length === 0 && <li className="note">None yet.</li>}
-      </ul>
-      {last === 'same' && <p className="note" role="status">The keyboard has all of that already.</p>}
-      {last === 'changes' && !!page?.edits.length && <p className="note" role="status">{UNSAVED}</p>}
-      {last && typeof last === 'object' && <p className="bad" role="status">{alone(last.why)}</p>}
-    </Block>
   );
 }
 
 const nameOf = (at: At) => JSON.stringify(at);
 
-/** What the setup was made from. The firmware can come with a later version of that. */
-function Template({ template: { from, note, upgrade }, isEdited }: { template: Made; isEdited: boolean }) {
+function Config({ board, editor, isHaptic }: { board: Board; editor: Editor; isHaptic: boolean }) {
+  const { store } = useHere();
+  const { sought } = useStore();
+  const { sections } = editor;
+  // from the list of changes: it's on one of the two
+  useEffect(() => {
+    const at = sought && nameOf(sought);
+    const its = at && sections.find(({ tabs }) => tabs.some(({ fields }) => fields.some((field) => nameOf(field.at) === at)));
+    if (its) store.showPart(its.column ? 'Haptic' : 'Config');
+  }, [sought, sections, store]);
+  const inColumn = (column: string) => sections.filter((one) => one.column === column);
+  const isOfHaptic = ({ input }: Row) => input.type === 'haptic';
+  const box = (section: (typeof sections)[number], only?: (row: Row) => boolean) => (
+    <Block key={section.title} title={section.title}><Sections editor={{ sections: [{ ...section, title: '' }] }} only={only} /></Block>
+  );
+  return (
+    <>
+      <div className="heads">
+        <Tabs all={['General', 'Haptic']} on={isHaptic ? 'Haptic' : 'General'} onPick={(tab) => store.showPart(tab === 'Haptic' ? 'Haptic' : 'Config')} />
+        <Reset editor={editor} />
+      </div>
+      {!isHaptic && (
+        <>
+          {board.usb === 'left' && <p className="prompt">USB is on the left half. Use the right half for best trackball performance.</p>}
+          <div className="side-by-side">{inColumn('').map((section) => box(section))}</div>
+        </>
+      )}
+      {isHaptic && (
+        <>
+          <div className="haptics"><Sections editor={{ sections: inColumn('haptic').map((section) => ({ ...section, title: '' })) }} only={isOfHaptic} isOpen /></div>
+          <div className="side-by-side">{inColumn('haptic').map((section) => box({ ...section, title: 'Feedback' }, (row) => !isOfHaptic(row)))}</div>
+          <h2 className="part">Hardware</h2>
+          <div className="side-by-side">
+            {inColumn('hardware').map((section) => (
+              <section key={section.title} className="box" aria-label={section.title}><Sections editor={{ sections: [{ ...section, title: '' }] }} /></section>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const settings = (count: number) => (count === 1 ? '1 setting changes' : `${count} settings change`);
+
+/** The firmware has a later version of what the setup was made from. */
+function Template({ upgrade: { to, count, clashes, notes } }: { upgrade: NonNullable<Made['upgrade']> }) {
   const { store } = useHere();
   /** what the later version is to have its way with, of what the user has changed as well */
   const [taken, setTaken] = useState<At[]>([]);
@@ -199,23 +178,20 @@ function Template({ template: { from, note, upgrade }, isEdited }: { template: M
     setTaken([...taken.filter((one) => nameOf(one) !== nameOf(at)), ...(isTaken ? [at] : [])]);
   return (
     <Block
-      title="Template" words={from ? `Your setup was made from ${from}` : 'Your setup doesn’t say what it was made from'}
-      more={upgrade && <Button isSmall onClick={() => store.edit({ do: 'upgrade', take: taken })}>Upgrade to {upgrade.to}</Button>}
+      title="Template" words={[`${to} available`, count > 0 && settings(count)].filter(Boolean).join('. ')}
+      more={<Button isSmall onClick={() => store.edit({ do: 'upgrade', take: taken })}>Update</Button>}
     >
-      {note && <p className="note">{note}</p>}
-      {isEdited && <p className="note">{UNSAVED}</p>}
-      {upgrade && <p>{comesAlong(upgrade.count)}</p>}
-      {upgrade?.notes.map((text) => <p key={text} className="note">{text}</p>)}
-      {upgrade && upgrade.clashes.length > 0 && (
+      {notes.map((text) => <p key={text} className="note">{text}</p>)}
+      {clashes.length > 0 && (
         <>
-          <p>{upgrade.clashes.length === 1 ? 'You’ve changed this one as well.' : `You’ve changed these ${upgrade.clashes.length} as well.`} Say which one stays:</p>
+          <p>You changed {clashes.length}{count > 0 && ' more'}. Keep yours or use new:</p>
           <ul className="clashes">
-            {upgrade.clashes.map(({ at, title, ours, theirs }) => (
+            {clashes.map(({ at, title, ours, theirs }) => (
               <li key={nameOf(at)}>
                 <b>{title}</b>
                 <div className="choices" role="radiogroup" aria-label={title}>
                   <Kept title="Yours" words={ours} isOn={!all.includes(nameOf(at))} onPick={() => turn(at, false)} />
-                  <Kept title="The new one" words={theirs} isOn={all.includes(nameOf(at))} onPick={() => turn(at, true)} />
+                  <Kept title="New" words={theirs} isOn={all.includes(nameOf(at))} onPick={() => turn(at, true)} />
                 </div>
               </li>
             ))}
@@ -226,10 +202,6 @@ function Template({ template: { from, note, upgrade }, isEdited }: { template: M
   );
 }
 
-const comesAlong = (count: number) =>
-  count === 0 ? 'Its firmware has a later version.'
-    : `Its firmware has a later version. ${count === 1 ? '1 thing that you haven’t touched comes' : `${count} things that you haven’t touched come`} along.`;
-
 function Kept({ title, words, isOn, onPick }: { title: string; words: string; isOn: boolean; onPick(): void }) {
   return (
     <button type="button" role="radio" aria-checked={isOn} className={names({ choice: true, on: isOn })} onClick={onPick}>
@@ -239,50 +211,53 @@ function Kept({ title, words, isOn, onPick }: { title: string; words: string; is
   );
 }
 
-function Demo({ board }: { board: Board }) {
+function Other({ board, canShow }: { board: Board; canShow: boolean }) {
   const { store, shell } = useHere();
-  const turn = (how: { on: boolean; which?: string }) =>
-    void shell.ask({ do: 'demo', board: board.id, ...how }).catch((why: Error) => store.tell(why.message));
-  if (!board.demos) return null;
+  const turn = (which: string, on: boolean) =>
+    void shell.ask({ do: 'demo', board: board.id, on, ...(on && { which }) }).catch((why: Error) => store.tell(why.message));
   return (
-    <Block
-      title="Demo" words={board.demos.words}
-      more={board.isDemo && <Button isSmall onClick={() => turn({ on: false })}>Stop it</Button>}
-    >
-      <ul className="rows">
-        {board.demos.all.map(({ which, title, words, canStart }) => (
-          <li key={which}>
-            <span className="what">{title}</span>
-            <span className="note">{words}</span>
-            <Button
-              isSmall disabled={!canStart || board.stage !== 'ready'} aria-label={`Start it: ${title}`}
-              onClick={() => turn({ on: true, which })}
-            >
-              Start it
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </Block>
+    <>
+      {board.product === 'pedals' && (
+        <p className="note">What each pedal does, and its led, is on the Keyboard page with every layer. There’s nothing to set for the pedals as a whole.</p>
+      )}
+      {canShow && board.demos && (
+        <Block title="Demo">
+          <div className="inline">
+            {board.demos.all.map(({ which, title, cannot: why }) => (
+              <span key={which} className="inline">
+                <Button
+                  isOn={board.demo === which} aria-pressed={board.demo === which} disabled={!!why || board.stage !== 'ready'}
+                  onClick={() => turn(which, board.demo !== which)}
+                >
+                  {title}
+                </Button>
+                {why && <span className="note">{why}</span>}
+              </span>
+            ))}
+          </div>
+        </Block>
+      )}
+      <Block title="About">
+        <table className="about-board">
+          <thead><tr><th />{board.sides.map((side) => <th key={side}>{side}</th>)}</tr></thead>
+          <tbody>
+            {board.facts.map(({ title, left, right, isWrong }) => (
+              <tr key={title} className={names({ bad: isWrong })}><th>{title}</th><td>{left}</td><td>{right}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </Block>
+    </>
   );
 }
 
 function Wled() {
   const state = useStore();
-  const { page, board } = state;
-  const isSpare = !!board && hasSeveral(state) && !board.isActive;
+  const { page } = state;
+  const wled = wledOf(state);
   return (
-    <Page title="WLED" state={wledOf(state)}>
-      <Installing board={null} />
-      {state.service === 'here' && page?.editor && (
-        <Block title="Where it is" words={`${board && hasSeveral(state) ? titleOf(board, state) : 'The keyboard'} keeps this, so every computer finds it`}>
-          <Sections editor={page.editor} />
-          {isSpare && <p className="note">That keyboard isn’t in use. The strip goes by the one that is.</p>}
-        </Block>
-      )}
-      <p className="note">
-        A strip with WLED shows the layer that’s on, the meeting keys and the trackball’s modes, and sleeps when the keyboard does.
-      </p>
+    <Page title="WLED" state={wled}>
+      {state.service === 'here' && page?.editor && <section className="box" aria-label="Address"><Sections editor={page.editor} /></section>}
     </Page>
   );
 }

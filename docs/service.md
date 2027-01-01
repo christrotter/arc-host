@@ -91,7 +91,7 @@ Both come from the firmware, and the old host has them too. The second is only t
 |---|---|
 | `settings.json` | what `arc settings` shows |
 | `boards.json` | the keyboard that's picked, the last one in use, and what the pedals said about themselves |
-| `backups/<board>/` | the last 5 setups of each keyboard, for Restore. `keyboard.json` in there is made by the service, and has the keyboard's own settings |
+| `backups/<board>/` | the last 25 setups of each keyboard, for Restore. `keyboard.json` in there is made by the service, and has the keyboard's own settings |
 | `templates/` | each version of a template that a keyboard came with, to tell the user's changes from those of a later one |
 | `copies/` | files that keyboards have, by their crc |
 | `firmware/` | the firmware files that the user has opened |
@@ -170,12 +170,13 @@ A Unix socket that only this user can open. A request is a JSON object on one li
 | `keycode` | `board`, and `text`, or `key` and `held` | the keycode for what the user typed or pressed |
 | `play` | `board`, `effect`, and maybe `half` | nothing. The keyboard plays that haptic |
 | `play` | `board`, `motor`, as the setting has it | nothing. Both halves play the keys' haptic as such a motor would, and keys do for 30 s. From firmware 6.3 |
-| `demo` | `board`, `on`, and `which` (`animations`, which it is without one, or `wave`) | nothing. The keyboard shows that until a key is pressed: its animations in turn, or a rainbow over every led (from firmware 6.12). One that isn't in use does it alone, without the pedals and WLED. A board's `demos` has what it can show, in words. Before 6.12 nothing happens while the keyboard sleeps |
+| `demo` | `board`, `on`, and `which` (`animations`, which it is without one, or `wave`) | nothing. The keyboard shows that until a key is pressed: its animations in turn, or a rainbow over every led (from firmware 6.12). One that isn't in use does it alone, without the pedals and WLED. A board's `demos` has what it can show, and why one can't be started, and `demo` which one runs. Before 6.12 nothing happens while the keyboard sleeps |
 | `wled` | `address` | how the WLED there is: `state` (`fine`, `warning` or `trouble`), `why`, and `words` about it. Nothing is saved |
+| `findWled` | | the addresses of every WLED on the local network, such as `wled-desk.local`. It takes 3 s |
 | `recent` | | the last 40 apps and sites that were in front |
 | `note` | `text`, and `level` (`error` or `info`), `error` without one | nothing. It's in the log, as the app's |
 
-- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `flashing`, `writingOther`, `trouble`), `isDemo`, `trackballsDue` (what they're called, null for the pedals), and `facts` to show about it.
+- **A board** is its id. `status` gives that and the serial, its `stage` (`starting`, `loading`, `ready`, `restarting`, `flashing`, `writingOther`, `trouble`), its `name`, what its two `sides` are called, the side that the cable is in (`usb`), `demo`, `trackballsDue` (what they're called, null for the pedals), and `facts` about each side. `products` has the name of each kind, also without one plugged in.
 - **A change** is `{"layer": "_NAV", "part": "R_R1_C4", "field": "key", "was": null, "now": "KC_F9"}`. Without `part` it's the layer's own field, and without `field` the whole app layer. `{"keycode": NAME}` and `{"animation": NAME}` work the same way, `{"keyboard": NAME}` is one of the keyboard's own settings, and `{"template": true}` is what the setup was made from. `was` is what the app showed when the edit began.
 - **`look` is one step of the app's editing.** `edit` is what the user did, such as `{"do": "set", "at": PLACE, "path": …, "now": …}`; `crates/wire/src/files/edits.rs` has them all. `saved` is what has been saved since the app got its list, and `isSaving` says that a save is running. Without that, changes that the keyboard has already are left out of the answer's list. `open` is what the editor is for: `"layer"`, `{"part": NAME}`, `{"ball": "left"}`, `"keyboard"` for its own settings or `"wled"`. With `keycode` the answer has that one's editor too, next to what's open. An edit `{"do": "new", "typed": …}` makes one, under a name that the core finds, and the answer has it. The answer is `Look` in `app/ui/src/types.ts`. In it, a section's `column` says where in the editor it goes, a row's `otherwise` is what it would be without a value of its own, and `screen` is what the keyboard's screen calls the layer.
 - **Bringing back a backup and upgrading a template are edits too,** `restore` (with `time` or `folder`) and `upgrade` (with `take`: the places where the template wins over the user). What they change is unsaved until the user saves it.
@@ -188,16 +189,16 @@ For firmware, which `firmware.md` is about:
 
 | `do` | With | Answers |
 |---|---|---|
-| `firmware` | `board`, or nothing for a new half | what can go on it: `id`, `title`, `words`, `isOn` and `isOpened` |
+| `firmware` | `board`, or nothing for a new board | what can go on it: `id`, `title`, `words`, `isOn`, `isOlder` (than what the board has) and `isOpened` (from a file) |
 | `openFirmware` | `text`, of a firmware file | its `id`. It's kept from then on, until `forgetFirmware` |
-| `makeRelease` | `firmware` | a firmware file's `name` and `text` |
-| `lookOver` | `board`, `firmware` | what the user should know first: `words`, and whether it `stops` the install |
-| `install` | `board`, `firmware`, `accepted`: the words that the user was shown | nothing, and it begins. `install` in `status` says how it goes, and how it `ended` |
+| `makeRelease` | `firmware` | a firmware file's `name` and `text`. The app has no button for these two any more |
+| `lookOver` | `board`, `firmware` | what the user should know first: `words`, whether it `stops` the install, and `isKnown` if the page says it already |
+| `install` | `board`, `firmware`, `accepted`: the words that the user was shown | nothing, and it begins. `install` in `status` says how it goes, with its `steps` and how many are `done`, and how it `ended` |
 | `stopInstall` | | nothing. If none runs, the user has seen how the last one ended |
-| `build` | maybe `pedals` | nothing, and it begins. `building` in `status` says how it goes. `stopBuild` ends it |
+| `build` | maybe `pedals` | nothing, and it begins. `building` in `status` says how it goes, and which `version` it made. `stopBuild` ends it |
 | `template` | | the template's `version`, and what the `next` one can be |
 | `releaseTemplate` | `board`, `kind` (`patch`, `minor`, `major`), `note` | the new `version` |
-| `bare` | `firmware` | nothing, and it waits for a new half. `bare` in `status` says how it goes. `writeBare` writes it, `stopBare` ends it |
+| `bare` | `firmware` | nothing, and it waits for a new board. `bare` in `status` says how it goes. `writeBare` writes it, `stopBare` ends it |
 
 ## The command line
 

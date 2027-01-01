@@ -654,22 +654,12 @@ ol {
   min-width: 0;
 }
 
-/* an install: what it does now, or how the last one ended */
+/* something new to install, over the rest of the box */
 .install {
   margin-bottom: 14px;
   padding: 10px 12px;
   border: var(--border) solid var(--line);
   border-radius: var(--radius);
-}
-
-.install.by-hand {
-  border-color: var(--accent);
-}
-
-.install progress {
-  width: 100%;
-  margin-top: 8px;
-  accent-color: var(--accent);
 }
 
 .notes {
@@ -679,52 +669,165 @@ ol {
   user-select: text;
 }
 
-.way {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 10px;
+/* what has the page to itself: an install, and the question before it */
+.running {
+  display: grid;
+  gap: 14px;
+  width: min(460px, 100%);
+  margin: 6vh auto 0;
+  justify-self: center;
+}
+
+.running h1 {
+  font-size: calc(var(--title-size) * 1.35);
+  font-weight: var(--bold);
+  text-align: center;
+}
+
+.running ol {
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.running ol li {
+  position: relative;
+  padding: 5px 0 5px 28px;
   color: var(--secondary);
 }
 
-/* a bar over each: grey until it's done */
-.way li {
-  flex: 1;
-  padding-top: 5px;
-  border-top: 4px solid var(--line);
-  font-size: var(--small-size);
+.running ol li::before {
+  content: '○';
+  position: absolute;
+  left: 6px;
 }
 
-.way li.done {
-  border-color: var(--good);
+.running li.done::before {
+  content: '✓';
+  color: var(--good);
 }
 
-.way li.at {
-  border-color: var(--accent);
-  color: inherit;
+.running li.at {
+  color: var(--text);
   font-weight: var(--bold);
 }
 
-.way li.bad {
-  border-color: var(--danger);
+.running li.at::before {
+  content: '●';
+  color: var(--accent);
 }
 
-.install .line-up,
-.asked .line-up {
-  margin-top: 8px;
+.running li.at.bad::before {
+  content: '✕';
+  color: var(--danger);
 }
 
-.rows li > .asked {
-  flex: 1 0 100%;
-  padding: 2px 0 8px;
+.running progress {
+  width: 100%;
+  accent-color: var(--accent);
 }
 
-.asked li {
+.running .ends {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.remarks li {
   display: list-item;
-  min-height: 0;
   margin-left: 18px;
   list-style: disc;
+}
+
+/* what the user has to do, or should know */
+.prompt {
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
+  border: var(--border) solid var(--warn);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn) 14%, var(--panel));
+}
+
+.button.careful:not(:disabled) {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 30%, var(--button));
+  color: var(--text);
+}
+
+/* the page of a device */
+
+.things > :is(.side-by-side, .haptics, .heads, .prompt) {
+  width: 100%;
+}
+
+.side-by-side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.heads {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.things > .part {
+  margin-top: 6px;
+  color: var(--secondary);
+}
+
+.haptics .field {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.haptics .field .row {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.lines > li > .segments {
+  justify-self: start;
+}
+
+.inline > select {
+  width: auto;
+}
+
+.lines.tall li {
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+}
+
+.lines.tall {
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.about-board {
+  border-collapse: collapse;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.about-board :is(th, td) {
+  padding: 4px 28px 4px 0;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.about-board th {
+  color: var(--secondary);
+}
+
+.saves .button {
+  width: 100%;
+  text-align: left;
 }
 
 .output {

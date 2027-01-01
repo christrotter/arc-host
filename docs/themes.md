@@ -115,7 +115,7 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 
 | Class | What it is |
 |---|---|
-| `.window` | all of it. In it `.top`, `.side` (the list), `.main` (the page) and `.changes` (Undo, Redo, Discard and Save, at the top of the page) |
+| `.window` | all of it. In it `.top`, `.side` (the list), `.main` (the page) and `.changes` (Undo, Redo, "Load previous save" and Save, at the top of the page) |
 | `.item`, `.item.on` | a line in the list, and the one that's picked. In it `.title`, `.words`, `.picture`, `.sign` |
 | `.button`, and with it `.main-one`, `.danger`, `.small`, `.plain`, `.on` | buttons |
 | `.segments`, with `button.on` | a choice in one row. The pages at the top are `.segments.tabs` |

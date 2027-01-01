@@ -180,8 +180,6 @@ pub fn build(is_shown: bool) -> tauri::Result<App> {
             commands::app,
             commands::point,
             commands::folder,
-            commands::open_firmware,
-            commands::save_firmware,
             commands::reveal,
             commands::build,
             commands::update,

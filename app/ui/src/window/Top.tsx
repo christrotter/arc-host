@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button, Segments, names } from '../controls.tsx';
-import { type TabName, hasSeveral, keyOf } from '../store.ts';
+import { type State, type TabName, hasSeveral, keyOf } from '../store.ts';
 import { stateOf, useOf } from './conditions.ts';
 import { withDue } from './days.ts';
 
 /** The window's pages: ⌘1 is the first. */
-export const TABS: { value: TabName; title: string }[] = [
+const TABS: { value: TabName; title: string }[] = [
   { value: 'keyboard', title: 'Keyboard' },
   { value: 'devices', title: 'Devices' },
   { value: 'trackball', title: 'Trackball' },
@@ -15,6 +15,10 @@ export const TABS: { value: TabName; title: string }[] = [
   { value: 'logs', title: 'Logs' },
   { value: 'settings', title: 'Settings' },
 ];
+
+/** One more for whoever has the firmware's folder. */
+export const tabsOf = ({ status }: State) =>
+  status?.settings.firmware ? [...TABS, { value: 'developer' as const, title: 'Developer' }] : TABS;
 
 /** The bar that the window is moved by. */
 export function Top() {
@@ -26,7 +30,7 @@ export function Top() {
   const now = withDue(well, shown);
   const { kind } = now;
   // nobody should change one keyboard and think that it's the other
-  const words = board && hasSeveral(state) ? `${keyOf(board).slice(0, 8)}${useOf(board, state)}: ${now.words}` : now.words;
+  const words = board && hasSeveral(state) ? `${keyOf(board).slice(0, 8)}, ${useOf(board, state).toLowerCase()}: ${now.words}` : now.words;
   // the menu bar's icon is about the one that the user types on
   const inUse = status?.boards.find((one) => one.product === 'keyboard' && one.isActive);
   const trayIs = inUse ? stateOf(inUse, state) : well;
@@ -45,7 +49,7 @@ export function Top() {
         )}
         {update.newer && <Button isSmall onClick={() => store.openTab('settings')}>Update to {update.newer.version}</Button>}
       </span>
-      <Segments isTabs label="Pages" options={TABS} on={tab} onPick={store.openTab} />
+      <Segments isTabs label="Pages" options={tabsOf(state)} on={tab} onPick={store.openTab} />
       <span className="grow" data-tauri-drag-region />
     </header>
   );

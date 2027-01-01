@@ -64,10 +64,6 @@ export interface Shell {
   point(): Promise<App | null>;
   /** Lets the user pick a folder. Null if they don't. `what` says what it's for. */
   folder(what: string): Promise<string | null>;
-  /** Lets the user pick a file with firmware, which is there to be installed from then on. Null if they don't. */
-  openFirmware(): Promise<{ id: string } | null>;
-  /** Writes a build to a file for another computer, in a folder that the user picks. It gives where. Null if they don't. */
-  saveFirmware(id: string): Promise<string | null>;
   /** Shows where a file or a folder is on the computer. */
   reveal(path: string): Promise<void>;
   /** When this app was built, and from what. Null if it isn't an installed one. */
@@ -124,8 +120,6 @@ export function tauriShell(): Shell {
     app: (of) => call('app', of),
     point: () => call('point'),
     folder: (what) => call('folder', { what }),
-    openFirmware: () => call<{ id: string } | null>('open_firmware').catch(failed),
-    saveFirmware: (firmware) => call<string | null>('save_firmware', { firmware }).catch(failed),
     reveal: (path) => call('reveal', { path }),
     build: () => call('build'),
     update: () => call('update'),

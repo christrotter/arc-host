@@ -41,13 +41,13 @@ fn a_build_goes_on_the_keyboard() {
     let list = machine.ok(json!({"do": "firmware", "board": id}));
     assert_eq!(titles(&list), [("5.49.0".into(), false), ("5.48.0".into(), false)]);
     assert_eq!(list[0]["words"], "Built 2026-12-24, 10:00");
-    assert_eq!(
-        (&list[1]["words"], &list[1]["isOn"]),
-        (&json!("Built 2026-12-20, 09:00, known to be good"), &json!(null))
-    );
+    assert_eq!((&list[1]["words"], &list[1]["isOn"]), (&json!("Built 2026-12-20, 09:00, tested"), &json!(null)));
     // the older one has something to say
     let remarks = machine.ok(json!({"do": "lookOver", "board": id, "firmware": list[1]["id"]}));
-    assert_eq!(remarks[0], json!({"words": "It's older than the firmware that's on the board.", "stops": false}));
+    assert_eq!(
+        remarks[0],
+        json!({"words": "It's older than the firmware that's on the board.", "stops": false, "isKnown": true})
+    );
 
     wait_until("WLED is known", || machine.status()["wled"]["state"] == "fine");
     let mut client = machine.client();
@@ -59,13 +59,15 @@ fn a_build_goes_on_the_keyboard() {
         if !now["ended"].is_null() {
             break now["ended"].clone();
         }
+        let (steps, done) = (now["now"]["steps"].as_array().map_or(0, Vec::len), now["now"]["done"].as_u64());
+        assert!(now["now"].is_null() || done.unwrap() < steps as u64, "{now}");
         heard.extend(now["now"]["words"].as_str().map(String::from));
     };
     assert_eq!(
         ended,
         json!({
-            "board": id, "product": "keyboard", "firmware": list[0]["id"], "words": "All of it has the new firmware.",
-            "isDone": true, "isBad": false,
+            "board": id, "product": "keyboard", "name": "ArcBoard mk22", "firmware": list[0]["id"],
+            "title": "5.49.0", "words": "", "isDone": true, "isBad": false,
         })
     );
     // it's told how it stands by then, so a step that's this fast can be over already. The log has them all
@@ -76,7 +78,7 @@ fn a_build_goes_on_the_keyboard() {
         bench.keyboard(keyboard, |keyboard| (keyboard.firmware.version, keyboard.other_version)),
         ([5, 49, 0], Some([5, 49, 0]))
     );
-    wait_until("the list says so", || machine.ok(json!({"do": "firmware", "board": id}))[0]["isOn"] == "On it now");
+    wait_until("the list says so", || machine.ok(json!({"do": "firmware", "board": id}))[0]["isOn"] == "Installed");
     wait_until("the strip shows the meeting keys again", || wled.segment(4)["fx"] == 0);
     assert_eq!(machine.has_logged("the user installs"), 1);
 }
@@ -215,26 +217,29 @@ fn a_half_with_nothing_on_it_gets_a_bootloader_and_firmware() {
 
     begin();
     assert!(machine.ask(json!({"do": "bare", "firmware": build}))["error"].is_string(), "one at a time");
-    wait_for_words(&machine, "Hold its BOOT button");
+    wait_for_words(&machine, "Hold BOOT");
     wait_for_words(&machine, "unplug the cable between the halves");
     // it's written only once the user says so
     let new = sim::made_up::keyboard(7, Times::faster(FAST));
     let serial = flash::dfu_serial(&new.serial()).unwrap();
     firmware_folder::plug_bare_half(&folder, &serial).unwrap();
-    wait_for_words(&machine, "There's nothing on it. Its bootloader and firmware 5.49.0 can go on it now.");
+    wait_for_words(&machine, "Ready for firmware 5.49.0.");
     assert!(fs::read(&chip).unwrap().iter().all(|byte| *byte == 0xFF));
     fs::write(folder.join("fails"), "").unwrap();
     machine.ok(json!({"do": "writeBare"}));
     wait_for_words(&machine, "It wasn't written: Error during download. It's still there to be written");
     let failed = bare(&machine);
-    assert_eq!((&failed["isBad"], &failed["steps"][3], &failed["done"]), (&json!(true), &json!("Write it"), &json!(3)));
+    assert_eq!(
+        (&failed["isBad"], &failed["steps"][3], &failed["done"]),
+        (&json!(true), &json!("Flash bootloader and firmware"), &json!(3))
+    );
 
     // it isn't empty any more, but it was begun here
     fs::remove_file(folder.join("fails")).unwrap();
     begin();
-    wait_for_words(&machine, "It was begun before");
+    wait_for_words(&machine, "Ready for firmware");
     machine.ok(json!({"do": "writeBare"}));
-    wait_for_words(&machine, "Press reset");
+    wait_for_words(&machine, "Press RESET");
     let (flash, (_, firmware)) = (fs::read(&chip).unwrap(), firmware_folder::keyboard_build([5, 49, 0]));
     assert!(flash.starts_with(firmware_folder::BOOTLOADER) && flash[0x1_0000..].starts_with(&firmware));
 
@@ -242,7 +247,7 @@ fn a_half_with_nothing_on_it_gets_a_bootloader_and_firmware() {
     let new = bench.add_keyboard(new);
     bench.keyboard(new, |keyboard| keyboard.firmware.version = [5, 49, 0]);
     bench.plug(new, machine.number);
-    wait_for_words(&machine, "It runs 5.49.0.");
+    wait_for_words(&machine, "Firmware 5.49.0 runs on it.");
     machine.ok(json!({"do": "stopBare"}));
     assert_eq!(bare(&machine), Value::Null);
 }

@@ -9,7 +9,7 @@ use wire::files::{Change, Refused, Templates, keycode_name, place_json, when_jso
 
 use crate::device::Made;
 use crate::editor::{Editor, Open, View};
-use crate::keycodes::{self, Keycodes};
+use crate::keycodes;
 use crate::stack::{LEDS, Led, Stack};
 use crate::words;
 
@@ -30,10 +30,8 @@ pub struct Look {
     /// the lights between the pedals
     pub posts: Led,
     pub editor: Option<Editor>,
-    /// the list of them, on their page
-    pub keycodes: Option<Keycodes>,
-    /// and the one that the editor is for
-    pub keycode: Option<String>,
+    /// the one that's open to be changed, next to that
+    pub keycode: Option<keycodes::Made>,
     /// what the setup was made from, next to the keyboard's settings
     pub template: Option<Made>,
     pub edits: Vec<Edit>,
@@ -142,12 +140,11 @@ fn in_order<'a>(look: &Lookup<'a>) -> Vec<&'a Layer> {
 }
 
 /// What's on show besides the layer.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Page {
-    /// maybe with something open
-    Layer(Option<Open>),
-    /// the list of keycodes, maybe with one of them
-    Keycodes(Option<String>),
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Page {
+    pub open: Option<Open>,
+    /// a keycode that's being changed
+    pub keycode: Option<String>,
 }
 
 /// The page for a layer, or for the bottom one if that's gone.
@@ -195,14 +192,6 @@ pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
         why: why.clone(),
         is_there: is_there(at),
     };
-    let (editor, keycodes, keycode) = match page {
-        Page::Layer(open) => (open.map(|open| view.editor(open)), None, None),
-        Page::Keycodes(name) => {
-            let editor = name.as_ref().and_then(|name| keycodes::editor(&view, name));
-            let keycode = name.clone().filter(|_| editor.is_some());
-            (editor, Some(keycodes::list(&view)), keycode)
-        }
-    };
     Ok(Look {
         layer: shown.name.clone(),
         title: words::layer(shown),
@@ -215,10 +204,9 @@ pub fn look(now: &Now, layer: &str, page: &Page) -> Result<Look, String> {
         },
         fins: view.fins(),
         posts: view.posts(),
-        editor,
-        keycodes,
-        keycode,
-        template: (*page == Page::Layer(Some(Open::Keyboard))).then(|| view.made()),
+        editor: page.open.map(|open| view.editor(open)),
+        keycode: page.keycode.as_ref().and_then(|name| keycodes::made(&view, name)),
+        template: (page.open == Some(Open::Keyboard)).then(|| view.made()),
         restarts: changes.iter().any(|change| matches!(change.at, Place::Keyboard(field) if field.needs_restart())),
         edits: changes.iter().map(edit).collect(),
         problems: problems.iter().map(trouble).collect(),
@@ -325,12 +313,10 @@ impl View<'_> {
     }
 }
 
-/// Reads what a request is about: `keycode`, which is empty for the list alone, or else what's `open`.
+/// Reads what a request is about: what's `open` on the layer, and the `keycode` that's being changed.
 pub fn read_page(request: &Value) -> Result<Page, String> {
-    match request["keycode"].as_str() {
-        Some(typed) => Ok(Page::Keycodes(Some(keycode_name(typed)).filter(|name| !name.is_empty()))),
-        None => read_open(&request["open"]).map(Page::Layer),
-    }
+    let keycode = request["keycode"].as_str().map(keycode_name).filter(|name| !name.is_empty());
+    Ok(Page { open: read_open(&request["open"])?, keycode })
 }
 
 /// A part, a trackball, the layer, or what's the same on every layer.

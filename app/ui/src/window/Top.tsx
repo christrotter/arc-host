@@ -9,7 +9,6 @@ import { withDue } from './days.ts';
 /** The window's pages: ⌘1 is the first. */
 export const TABS: { value: TabName; title: string }[] = [
   { value: 'keyboard', title: 'Keyboard' },
-  { value: 'keycodes', title: 'Keycodes' },
   { value: 'devices', title: 'Devices' },
   { value: 'trackball', title: 'Trackball' },
   { value: 'insights', title: 'Insights' },

@@ -12,7 +12,6 @@ import { ColourInput } from './Colour.tsx';
 import { HapticInput } from './Haptic.tsx';
 import { KeycodeInput } from './Keycode.tsx';
 import { ModsInput } from './Mods.tsx';
-import { StepsInput } from './Steps.tsx';
 import { WledInput } from './Wled.tsx';
 
 /** More of them than this don't fit in a line. */
@@ -121,8 +120,7 @@ function FieldView({ field, isSaidNext, isFolded: isEach = false, only }: { fiel
   const isFolded = isEach || rows.filter(({ input }) => input.type === 'keycode').length > 1;
   const set = (row: Row, now: Value, stroke?: string) => {
     onEdit();
-    if (row.input.type === 'name') store.edit({ do: 'rename', at, to: now });
-    else store.edit({ do: 'set', at, path: row.path, now }, stroke && `${JSON.stringify(at)} ${row.path} ${stroke}`);
+    store.edit({ do: 'set', at, path: row.path, now }, stroke && `${JSON.stringify(at)} ${row.path} ${stroke}`);
   };
   const isWrong = wrong?.at === JSON.stringify(at);
   const bad = (problem || isWrong) && <p className="bad">{alone(isWrong ? wrong.why : problem!)}</p>;
@@ -141,7 +139,6 @@ function FieldView({ field, isSaidNext, isFolded: isEach = false, only }: { fiel
               set(row, now, stroke);
               setOpen(null);
             }}
-            onSetOne={set}
           />
         );
       })}
@@ -161,14 +158,11 @@ interface RowProps {
   /** for one that's closed until it's to be changed */
   fold?: { isOpen: boolean; onTurn(): void };
   onSet(value: Value, stroke?: string): void;
-  /** the same for one of the rows in it */
-  onSetOne(row: Row, value: Value, stroke?: string): void;
 }
 
 /** What counts and where it's from, then the input. */
-function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet, onSetOne }: RowProps) {
-  const { store } = useHere();
-  const { input, own, words, from, clear, named } = row;
+function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet }: RowProps) {
+  const { input, own, words, from, clear } = row;
   const isText = ['text', 'lines', 'address', 'wled', 'name', 'matches'].includes(input.type);
   // picking what it would be anyway takes the setting away
   const isPlain = typeof row.otherwise === 'boolean';
@@ -177,7 +171,6 @@ function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet, onSetOne
       <div className="said">
         <span className={names({ what: true, edited: isEdited })}>{title}</span>
         {!isText && <b className={names({ words: true, below: own === null })}>{words}</b>}
-        {named && <button type="button" className="go" title="Shows this keycode" onClick={() => store.showKeycode(named)}>{named}</button>}
         {from && <span className="from">from {from}</span>}
         <span className="grow" />
         {clear !== null && !isFixed && !isPlain && (
@@ -185,7 +178,7 @@ function RowView({ row, title, isEdited, isFixed, isWrong, fold, onSet, onSetOne
         )}
         {fold && <Button isSmall isOn={fold.isOpen} data-fold="" aria-expanded={fold.isOpen} onClick={fold.onTurn}>Change</Button>}
       </div>
-      {!isFixed && (!fold || fold.isOpen) && <InputView row={row} title={title} isWrong={isWrong} onSet={onSet} onSetOne={onSetOne} />}
+      {!isFixed && (!fold || fold.isOpen) && <InputView row={row} title={title} isWrong={isWrong} onSet={onSet} />}
       <Notes row={row} onSet={onSet} />
     </div>
   );
@@ -205,9 +198,9 @@ export function Notes({ row: { note, warning, instead }, onSet }: { row: Row; on
   );
 }
 
-type InputProps = Pick<RowProps, 'row' | 'title' | 'isWrong' | 'onSet'> & Partial<Pick<RowProps, 'onSetOne'>>;
+type InputProps = Pick<RowProps, 'row' | 'title' | 'isWrong' | 'onSet'>;
 
-export function InputView({ row, title, isWrong, onSet, onSetOne }: InputProps) {
+export function InputView({ row, title, isWrong, onSet }: InputProps) {
   const { store, shell } = useHere();
   const { input, own, now } = row;
   switch (input.type) {
@@ -242,8 +235,6 @@ export function InputView({ row, title, isWrong, onSet, onSetOne }: InputProps) 
       return <AnimationInput row={row} offers={input.names} title={title} onSet={onSet} />;
     case 'mods':
       return <ModsInput input={input} own={(own as string[] | null) ?? []} title={title} onSet={onSet} />;
-    case 'steps':
-      return <StepsInput input={input} own={(own as Record<string, Value>[] | null) ?? []} onSet={onSet} onSetOne={onSetOne!} />;
     case 'number': {
       const { least, most, step } = input;
       const value = typeof now === 'number' ? now : least;
@@ -264,8 +255,10 @@ export function InputView({ row, title, isWrong, onSet, onSetOne }: InputProps) 
       );
     case 'lines':
       return <Lines value={String(own ?? '')} aria-label={title} onType={(text) => onSet(text, 'type')} onBlurCapture={store.endStroke} />;
+    // these two are only in a keycode's menu, which has them itself
+    case 'steps':
     case 'name':
-      return <Text value={String(own ?? '')} aria-label={title} isWrong={isWrong} onDone={(text) => text.trim() && onSet(text.trim())} />;
+      return null;
     case 'address':
       return (
         <div className="line-up">

@@ -1,11 +1,11 @@
-// A macro's steps: each opens to be changed, and Record adds what's pressed.
+// A macro's steps, one under the other: drag one to move it. Record adds what's pressed.
 
 import { useRef, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
-import { Button, names } from '../controls.tsx';
-import type { Input, Row, Value, Way } from '../types.ts';
-import { InputView, Notes } from './Fields.tsx';
+import { Button, Text, names } from '../controls.tsx';
+import type { Input, Row, Value } from '../types.ts';
+import { KeyField } from './KeyField.tsx';
 import { useRecorder } from './record.ts';
 
 type Step = Record<string, Value>;
@@ -19,85 +19,85 @@ interface Props {
   onSetOne(row: Row, value: Value, stroke?: string): void;
 }
 
-export function StepsInput({ input: { ways, steps }, own, onSet, onSetOne }: Props) {
+export function Steps({ input: { ways, steps }, own, onSet, onSetOne }: Props) {
   const { store, shell } = useHere();
   const { board } = useStore();
-  const [open, setOpen] = useState<number | null>(null);
   const [isRecording, setRecording] = useState(false);
+  const [dragged, setDragged] = useState<number | null>(null);
   /** with what was recorded and isn't back from the core yet */
   const latest = useRef(own);
   const last = useRef(Promise.resolve());
   if (!isRecording) latest.current = own;
 
-  const stop = () => {
-    setRecording(false);
-    // what's on its way still belongs to it
-    void last.current.then(store.endStroke);
-  };
+  const stop = () => setRecording(false);
   useRecorder(isRecording, (key, held) => {
     last.current = last.current.then(async () => {
       try {
         const { name } = await shell.ask<{ name: string }>({ do: 'keycode', board: board!.id, key, held });
         latest.current = [...latest.current, { [ways[0]!.name]: name }];
-        onSet(latest.current, 'record');
+        onSet(latest.current);
       } catch (why) {
         store.tell((why as Error).message);
       }
     });
   }, stop);
 
-  const add = ({ name, now }: Way) => {
-    onSet([...own, { [name]: now }]);
-    setOpen(own.length);
-  };
-  const move = (from: number, to: number) => {
-    const all = own.filter((_, i) => i !== from);
-    all.splice(to, 0, own[from]!);
+  const moveTo = (to: number) => {
+    if (dragged === null || dragged === to) return;
+    const all = [...own];
+    all.splice(to, 0, all.splice(dragged, 1)[0]!);
+    setDragged(to);
     onSet(all);
-    setOpen(null);
   };
   return (
     <>
-      <ol className="steps">
+      <ol className="steps" aria-label="Steps">
         {steps.map((step, i) => (
-          <li key={i} className={names({ row: true, open: i === open })}>
-            <div className="said">
-              <span className="what">{step.title}</span>
-              <b className="words">{step.words}</b>
-              <span className="grow" />
-              <Button look="plain" isSmall disabled={i === 0} title="Earlier" aria-label="Earlier" onClick={() => move(i, i - 1)}>↑</Button>
-              <Button look="plain" isSmall disabled={i === steps.length - 1} title="Later" aria-label="Later" onClick={() => move(i, i + 1)}>↓</Button>
-              <Button look="plain" isSmall isOn={i === open} onClick={() => setOpen(i === open ? null : i)}>Change</Button>
-              <Button
-                look="plain" isSmall
-                onClick={() => {
-                  onSet(own.filter((_, at) => at !== i));
-                  setOpen(null);
-                }}
-              >
-                Remove
-              </Button>
-            </div>
-            {i === open && (
-              <InputView
-                row={step} title={step.title}
-                onSet={(value, stroke) => {
-                  onSetOne(step, value, stroke);
-                  if (step.input.type === 'keycode') setOpen(null);
-                }}
-              />
-            )}
-            <Notes row={step} onSet={(value) => onSetOne(step, value)} />
+          <li
+            key={i} className={names({ dragged: dragged === i })} onDragOver={(event) => {
+              event.preventDefault();
+              moveTo(i);
+            }}
+          >
+            <span className="grip" title="Drag to move" draggable aria-hidden="true" onDragStart={() => setDragged(i)} onDragEnd={() => setDragged(null)}>⠿</span>
+            <span className="what">{step.title}</span>
+            <One row={step} onSet={(value, stroke) => onSetOne(step, value, stroke)} />
+            <button type="button" className="star" title="Remove" aria-label="Remove" onClick={() => onSet(own.filter((_, at) => at !== i))}>✕</button>
+            {step.warning && <p className="warning" role="alert">{step.warning}</p>}
           </li>
         ))}
+        {!steps.length && !isRecording && <li className="note">Record the keys, or add steps one by one.</li>}
+        {isRecording && <li className="note">Press keys. Each one is added. Esc to stop.</li>}
       </ol>
       <div className="chips">
-        <span className="note">Add</span>
-        {ways.map((way) => <Button key={way.name} isSmall disabled={isRecording} onClick={() => add(way)}>{way.title}</Button>)}
-        <Button isSmall isOn={isRecording} title="Each key that you press is added, with its modifiers. Esc stops" onClick={() => (isRecording ? stop() : setRecording(true))}>
-          {isRecording ? 'Press keys. Esc stops' : 'Record'}
-        </Button>
+        <Button className="record" isOn={isRecording} onClick={() => setRecording(!isRecording)}>{isRecording ? 'Stop' : 'Record keys'}</Button>
+        {ways.map(({ name, title, now }) => <Button key={name} disabled={isRecording} onClick={() => onSet([...own, { [name]: now }])}>+ {title}</Button>)}
       </div>
     </>
   );
+}
+
+function One({ row, onSet }: { row: Row; onSet(value: Value, stroke?: string): void }) {
+  const { input, now, title } = row;
+  switch (input.type) {
+    case 'keycode':
+      return <KeyField row={row} title={title} onSet={onSet} />;
+    case 'number':
+      return (
+        <label className="inline">
+          <input
+            className="field-text" type="number" aria-label={title} min={input.least} max={input.most} step={input.step} defaultValue={Number(now)} key={String(now)}
+            onBlur={({ target }) => {
+              const value = Math.round(Number(target.value));
+              const fits = Math.max(input.least, Math.min(input.most, value));
+              target.value = String(fits);
+              if (fits !== now) onSet(fits);
+            }}
+          />
+          {input.unit}
+        </label>
+      );
+    default:
+      return <Text value={String(now ?? '')} aria-label={title} placeholder="Text to type" onType={(text) => onSet(text, 'type')} />;
+  }
 }

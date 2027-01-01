@@ -32,11 +32,11 @@ const groups = [
     ],
   },
 ];
-const found = (typed: string) => search(groups, typed).flatMap(({ codes }) => codes.map(({ name }) => name));
+const found = (typed: string) => search(groups, typed).codes.map(({ name }) => name);
 
 test('a keycode is found once, the way the user has it', () => {
   assert.deepEqual(found('backspace'), ['KC_BSPC']);
-  assert.equal(search(groups, 'backspace')[0]?.codes[0]?.colour, '#ff0000');
+  assert.equal(search(groups, 'backspace').codes[0]?.colour, '#ff0000');
   assert.deepEqual(found('enter'), ['KC_ENTER', 'KC_PENT']);
   assert.deepEqual(found('return'), ['KC_ENTER']);
   // these two only do the same
@@ -52,13 +52,13 @@ test('what fits best comes first', () => {
   assert.deepEqual(found('nothing like it'), []);
 });
 
-test('every group is there when nothing is typed', () => {
-  assert.deepEqual(search(groups, ' ').map(({ title }) => title), ['Yours', 'Layers', 'Editing', 'Everything else']);
-});
-
-test('a long group is cut, says how many it has, and is whole when asked for', () => {
+test('ten are listed, each once, and it says how many more there are', () => {
+  assert.deepEqual(found(' ').slice(0, 5), ['KC_BSPC', 'KC_ENTER', 'COPY', 'COPY_IT', 'LT(_NAV, …)']);
+  assert.equal(search(groups, '').more, 0);
   const codes = Array.from({ length: 13 }, (_, i) => ({ name: `KC_F${i + 1}`, cap: `F${i + 1}`, title: `F${i + 1}` }));
-  const long = [{ title: 'Long', codes }, { title: 'Short', codes: codes.slice(0, 12) }];
-  assert.deepEqual(search(long, '').map((group) => [group.codes.length, group.all]), [[12, 13], [12, undefined]]);
-  assert.deepEqual(search(long, '', ['Long'])[0], long[0]);
+  const long = [{ title: 'Long', codes }, { title: 'Again', codes }];
+  for (const typed of ['', 'f']) {
+    const { codes: shown, more } = search(long, typed);
+    assert.deepEqual([shown.length, more], [10, 3]);
+  }
 });

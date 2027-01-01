@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useHere, useStore } from '../context.ts';
 import { Button } from '../controls.tsx';
+import { KeycodeMenu } from '../editor/Menu.tsx';
 import { Logs } from '../logs/Logs.tsx';
 import type { State, TabName } from '../store.ts';
 import { stateOf } from './conditions.ts';
@@ -9,7 +10,6 @@ import { Changes } from './Changes.tsx';
 import { DeviceList, DevicePage } from './Devices.tsx';
 import { InsightsPage } from './Insights.tsx';
 import { Keyboard } from './Keyboard.tsx';
-import { KeycodeList, KeycodePage } from './Keycodes.tsx';
 import { Layers } from './Layers.tsx';
 import { SettingsPage } from './Settings.tsx';
 import { TABS, Top } from './Top.tsx';
@@ -42,6 +42,7 @@ export function App() {
       <Top />
       {!hasOwnBar && <Changes isSpare={SPARE.includes(state.tab)} />}
       {isNew && state.tab === 'keyboard' ? <Welcome onDone={() => setIsNew(false)} /> : <Shown tab={state.tab} state={state} />}
+      {state.making && !state.making.host && <div className="alone"><KeycodeMenu /></div>}
     </div>
   );
 }
@@ -52,8 +53,6 @@ function Shown({ tab, state }: { tab: TabName; state: State }) {
   const layer = page?.layers.find(({ name }) => name === page.layer);
   const empty = <main className="main"><Empty state={state} /></main>;
   switch (tab) {
-    case 'keycodes':
-      return <><KeycodeList />{page ? <KeycodePage /> : empty}</>;
     case 'devices':
       return <><DeviceList /><DevicePage /></>;
     case 'trackball':

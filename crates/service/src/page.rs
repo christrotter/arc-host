@@ -94,8 +94,16 @@ impl Parts {
     /// since the app got the list. An edit can also be `restore`, with a `time` or a `folder`: then what turns the setup
     /// into that backup's are all the changes there are.
     pub fn look(&self, board: &str, request: &Value) -> Result<Value> {
-        let page = view::read_page(request)?;
-        Draft::new(self, board, request)?.look(request["layer"].as_str().unwrap_or_default(), &page)
+        let mut page = view::read_page(request)?;
+        let draft = Draft::new(self, board, request)?;
+        if request["edit"]["do"] == "new" {
+            // it's the last change, and only the core knows its name
+            page.keycode = draft.changes.iter().rev().find_map(|change| match &change.at {
+                Place::Keycode(name) => Some(name.clone()),
+                _ => None,
+            });
+        }
+        draft.look(request["layer"].as_str().unwrap_or_default(), &page)
     }
 
     /// What there is to choose from.

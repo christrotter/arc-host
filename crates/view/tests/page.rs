@@ -301,19 +301,19 @@ fn every_row_can_be_set_and_reset_on_every_kind_of_keycode() {
         let at = json!({"keycode": "NEW_ONE"});
         let find = |changes: &[Change]| {
             let page = case.keycode("NEW_ONE", changes);
-            let mut all = fields(&page["editor"]);
+            let mut all = fields(&page["keycode"]["editor"]);
             assert_eq!((all.len(), &all[0]["at"]), (1, &at), "it's all under one name");
             (all.swap_remove(0), page)
         };
         let first = case.edit(vec![], json!({"do": "add", "at": at, "kind": kind}));
         let (field, page) = find(&first);
-        assert_eq!((&page["editor"]["title"], &field["isEdited"]), (&json!("NEW_ONE"), &json!(true)));
+        assert_eq!((&page["keycode"]["editor"]["title"], &field["isEdited"]), (&json!("NEW_ONE"), &json!(true)));
         let rows = field["rows"].as_array().unwrap().clone();
         assert_eq!((&rows[0]["now"], &rows[1]["now"]), (&json!("NEW_ONE"), &json!(kind)));
         assert!(rows.len() >= 5, "{kind} has {} rows", rows.len());
         // what does nothing yet says so
         let wrong = field["problem"].clone();
-        assert_eq!(wrong.is_null(), page["editor"]["words"] != "Does nothing yet", "{kind}: {wrong}");
+        assert_eq!(wrong.is_null(), page["keycode"]["editor"]["words"] != "Does nothing yet", "{kind}: {wrong}");
         for (number, row) in rows.iter().enumerate() {
             assert!(row["clear"].is_null(), "a new one has nothing to clear: {row}");
             let Some(value) = sample(&row["input"]) else { continue };
@@ -344,10 +344,10 @@ fn every_row_can_be_set_and_reset_on_every_kind_of_keycode() {
             }
             done += 1;
         }
-        let remove = &page["editor"]["remove"];
-        assert_eq!(remove["title"], "Remove this keycode");
+        let remove = &page["keycode"]["editor"]["remove"];
+        assert_eq!(remove["title"], "Delete");
         assert_eq!(case.edit(first.clone(), remove["edit"].clone()), [], "it was never there");
-        assert!(case.keycode("NEW_ONE", &[])["editor"].is_null());
+        assert!(case.keycode("NEW_ONE", &[])["keycode"].is_null());
     }
     assert!(done > 50, "only {done} rows");
 }
@@ -430,7 +430,7 @@ fn the_keyboards_own_settings() {
     let before = rows(&[], "keyboard");
     let all: Vec<_> = before.iter().map(|(_, row)| said(row)).collect();
     let expected = [
-        "after its time from the firmware",
+        "Off from the firmware",
         "225 ms from the firmware",
         "2000 ms from the firmware",
         "500 CPI from the firmware",
@@ -626,7 +626,7 @@ fn a_row_says_what_it_would_be_without_a_value() {
 }
 
 #[test]
-fn the_list_of_keycodes() {
+fn a_keycode_that_is_open_to_be_changed() {
     let mut case = Case::new();
     let named = |does| model::NamedKeycode { does, on: Default::default(), led: None, detail: None };
     let both = model::TapHold {
@@ -649,55 +649,36 @@ fn the_list_of_keycodes() {
     .into();
     case.template.keycodes = [("OURS".into(), text("Hello")), ("THEIRS".into(), text("Bye"))].into();
     let page = case.keycode(" OURS", &[]);
-    assert_eq!(page["keycode"], "OURS");
-    let groups = page["keycodes"]["groups"].as_array().unwrap();
-    let titles: Vec<_> = groups.iter().map(|group| group["title"].as_str().unwrap()).collect();
-    let last = ["The keyboard's own", "QMK's, with a led or words of yours", "In the template, not here"];
-    assert_eq!(titles, [&["Texts", "Taps and holds"], &last[..]].concat());
-    let find =
-        |name: &str| groups.iter().flat_map(|group| group["all"].as_array().unwrap()).find(|one| one["name"] == name);
-    let ours = find("OURS").unwrap();
-    assert_eq!(
-        (&ours["uses"], &ours["isChanged"], &ours["title"]),
-        (&json!(1), &json!(false), &json!("Types “Hello”"))
-    );
-    assert_eq!(
-        (&find("KC_BSPC").unwrap()["colour"], &find("KC_BSPC").unwrap()["isChanged"]),
-        (&json!("#ff0000"), &json!(true))
-    );
-    assert_eq!(groups[2]["all"].as_array().unwrap().len(), case.board.keycodes.len());
+    let made = &page["keycode"];
+    assert_eq!((&made["name"], &made["suggested"], &made["isOwn"]), (&json!("OURS"), &json!("HELLO"), &json!(true)));
 
     // it's part of another, so it stays
-    let editor = &page["editor"];
+    let editor = &made["editor"];
     assert_eq!(editor["uses"], json!([{"at": {"keycode": "BOTH"}, "title": "BOTH"}]));
     assert!(editor["remove"]["cannot"].as_str().unwrap().contains("BOTH"), "{}", editor["remove"]);
     assert_eq!(editor["reset"], Value::Null);
-    // and one that's gone from here can come back
-    let theirs = case.keycode("THEIRS", &[])["editor"].take();
-    assert_eq!((&theirs["words"], &theirs["sections"]), (&json!("Types “Bye”"), &json!([])));
-    let back = case.edit(vec![], theirs["reset"].clone());
-    assert_eq!(case.keycode("THEIRS", &back)["editor"]["reset"], Value::Null);
+    assert_eq!(case.keycode("THEIRS", &[])["keycode"], Value::Null, "only the template has it");
     // the board's and QMK's have two rows, and neither can go
     for name in [own.as_str(), "KC_BSPC", "KC_BACKSPACE", "KC_A"] {
-        let editor = case.keycode(name, &[])["editor"].take();
+        let editor = case.keycode(name, &[])["keycode"]["editor"].take();
         let rows = fields(&editor)[0]["rows"].as_array().unwrap().clone();
         let titles: Vec<_> = rows.iter().map(|row| row["title"].as_str().unwrap()).collect();
-        assert_eq!((titles, &editor["remove"]), (vec!["LED", "Described as"], &Value::Null), "{name}");
+        assert_eq!((titles, &editor["remove"]), (vec!["Description", "Default colour"], &Value::Null), "{name}");
     }
-    let none = case.keycode("LSFT(KC_A)", &[]);
-    assert_eq!((&none["editor"], &none["keycode"]), (&Value::Null, &Value::Null));
-    assert!(case.keycode("", &[])["editor"].is_null() && case.page("_NAV", &Value::Null, &[])["keycodes"].is_null());
+    for none in ["LSFT(KC_A)", "", "NO_SUCH"] {
+        assert!(case.keycode(none, &[])["keycode"].is_null(), "{none}");
+    }
 
     let row = |name: &str, title: &str| {
-        let field = fields(&case.keycode(name, &[])["editor"]).swap_remove(0);
+        let field = fields(&case.keycode(name, &[])["keycode"]["editor"]).swap_remove(0);
         field["rows"].as_array().unwrap().iter().find(|row| row["title"] == title).unwrap().clone()
     };
-    assert_eq!((&row("BOTH", "Tapped")["named"], &row("BOTH", "Held")["named"]), (&json!("OURS"), &Value::Null));
-    assert!(row("SECRET", "Types")["warning"].as_str().unwrap().starts_with("This looks like a password."));
-    assert!(row("OURS", "Types")["warning"].is_null() && row("OURS", "Types")["note"].is_string());
-    assert_eq!(row("OURS", "Described as")["words"], "Types “Hello”");
-    assert!(row("BOTH", "Held")["note"].as_str().unwrap().starts_with("It's tapped once."));
-    assert!(row("LAYER", "Held")["note"].is_null() && row("BOTH", "Tapped")["note"].is_null());
+    assert_eq!((&row("BOTH", "Tap")["named"], &row("BOTH", "Hold")["named"]), (&json!("OURS"), &json!("KC_ESC")));
+    assert!(row("SECRET", "Text")["warning"].as_str().unwrap().starts_with("Looks like a password."));
+    assert!(row("OURS", "Text")["warning"].is_null());
+    assert_eq!(row("OURS", "Description")["words"], "Types “Hello”");
+    assert!(row("BOTH", "Hold")["note"].as_str().unwrap().starts_with("Tapped once."));
+    assert!(row("LAYER", "Hold")["note"].is_null() && row("BOTH", "Tap")["note"].is_null());
 }
 
 #[test]

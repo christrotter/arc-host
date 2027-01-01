@@ -19,7 +19,7 @@ export function ModsInput({ input: { left, right }, own, title, onSet }: Props) 
   return (
     <div className="chips" role="group" aria-label={title}>
       {side.map(({ value, title: words }) => (
-        <Button key={value} aria-pressed={own.includes(value)} isOn={own.includes(value)} onClick={() => turn(value)}>{words}</Button>
+        <Button key={value} title={words} aria-label={words} aria-pressed={own.includes(value)} isOn={own.includes(value)} onClick={() => turn(value)}>{words.split(' ')[0]}</Button>
       ))}
       <Segments
         label="Side" on={isRight} options={[{ value: false, title: 'left' }, { value: true, title: 'right' }]}

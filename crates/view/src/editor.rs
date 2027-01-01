@@ -13,7 +13,7 @@ use wire::files::{
 };
 use wire::gaps::{Gap, Of, gap as gap_of};
 
-use crate::keycodes::said_mods;
+use crate::keycodes::{can_open, said_mods};
 use crate::stack::{LEDS, Stack};
 use crate::{device, qmk, settings, words};
 
@@ -112,8 +112,11 @@ pub struct Row {
     pub colour: Option<String>,
     /// which keycode the layer itself has, to find it in the list if its name isn't there
     pub number: Option<u16>,
-    /// the setup's own keycode that it is
+    /// the keycode that it is, if that can be changed
     pub named: Option<String>,
+    /// whether it can be the tap of a key that does something else while it's held
+    #[serde(rename = "canHold")]
+    pub can_hold: bool,
     /// where it's from, if the layer doesn't say it
     pub from: Option<String>,
     /// what it would be if this didn't say it, if it can do without
@@ -567,6 +570,7 @@ impl View<'_> {
                 colour: None,
                 number: None,
                 named: None,
+                can_hold: false,
                 clear,
                 note: None,
                 warning: None,
@@ -592,7 +596,8 @@ impl View<'_> {
                 let number = look.keycode(&keycode, on).ok();
                 row.cap = Some(words::keycode(look, &keycode, on).cap);
                 row.number = number.filter(|_| !row.own.is_null());
-                row.named = Some(text.trim().to_string()).filter(|name| look.setup.keycodes.contains_key(name));
+                row.named = Some(text.trim().to_string()).filter(|name| !pedals && can_open(look, name));
+                row.can_hold = !pedals && look.is_plain_key(&keycode);
                 row.note = number.and_then(qmk::warning).map(String::from);
             }
             (Input::Colour | Input::ColourOrOff, now) => {

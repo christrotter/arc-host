@@ -1466,29 +1466,184 @@ input[type='range'].unset::-webkit-slider-thumb {
   margin-left: 6px;
 }
 
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ends > :is(.note, .grow) {
+  flex: 1;
+}
+
+/* the menu to make a keycode, in a key's list or by itself */
+.making {
+  display: grid;
+  gap: 9px;
+  padding: 10px 12px 12px;
+  border: var(--border) solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+  animation: comes 0.12s ease-out;
+}
+
+.alone {
+  grid-area: 3 / 1 / 4 / -1;
+  z-index: 3;
+  align-self: start;
+  justify-self: center;
+  width: min(460px, 100% - 32px);
+  max-height: calc(100% - 24px);
+  margin-top: 12px;
+  overflow-y: auto;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+}
+
+.making > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.making h2 {
+  font-size: var(--title-size);
+  font-weight: var(--bold);
+}
+
+.making h2 small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--small-size);
+  font-weight: 400;
+}
+
+.making .row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.making .row > :is(.note, .warning, .bad) {
+  grid-column: 2;
+}
+
+.making [data-row='steps'],
+.making [data-row='led'] {
+  align-items: start;
+}
+
+.making .what {
+  color: var(--secondary);
+}
+
+.making :is(select, textarea, .row > input),
+.making .inline > :is(input[type='range'], .segments) {
+  width: 100%;
+  min-width: 0;
+}
+
+.making .bad {
+  color: var(--danger);
+}
+
+.making .inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.making .inline > span {
+  white-space: nowrap;
+}
+
+.making [data-row='name'] .field-text {
+  text-transform: uppercase;
+}
+
+.making [data-row='name'] .field-text::placeholder {
+  text-transform: none;
+}
+
+.does {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.key-field {
+  position: relative;
+  flex: 1;
+}
+
+.key-field > .field-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-field > .record::after {
+  margin-left: 0;
+}
+
+.key-field > .choices {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  left: 0;
+  z-index: 2;
+  max-height: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+}
+
 /* a macro's steps */
 .steps {
-  overflow: hidden;
+  display: grid;
+  gap: 5px;
+  padding: 6px;
   border: var(--border) solid var(--line);
   border-radius: var(--radius);
+  background: var(--field);
 }
 
-.steps .row {
-  margin: 0;
-  padding: 4px 9px;
+.steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
-.steps .row + .row {
-  border-top: var(--border) solid var(--line);
+.steps li.dragged {
+  opacity: 0.4;
 }
 
-.steps .row.open {
-  padding-bottom: 9px;
-  background: color-mix(in srgb, var(--selection) 8%, transparent);
+.steps .grip {
+  color: var(--secondary);
+  cursor: grab;
 }
 
-.steps:empty {
-  display: none;
+.steps .what {
+  min-width: 52px;
+}
+
+.steps li > .field-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.steps li > .star {
+  margin-left: auto;
+}
+
+.steps input[type='number'] {
+  width: 76px;
+}
+
+.steps .warning {
+  flex-basis: 100%;
 }
 
 .edited::after {
@@ -1544,15 +1699,7 @@ input[type='range'].unset::-webkit-slider-thumb {
   white-space: nowrap;
 }
 
-.choices.kinds {
-  max-height: none;
-}
-
-.kinds .cap {
-  flex-basis: 84px;
-}
-
-.kinds .choice .words {
+.choice .words {
   white-space: normal;
 }
 
@@ -1995,6 +2142,15 @@ button.swatch:hover:enabled {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* room for the menu to make a keycode */
+.sheet:has(.left .making) {
+  grid-template-columns: minmax(380px, 1.2fr) minmax(0, 1.2fr) minmax(250px, 1fr);
+}
+
+.sheet:has(.right .making) {
+  grid-template-columns: minmax(250px, 1fr) minmax(0, 1.2fr) minmax(380px, 1.2fr);
+}
+
 @keyframes comes {
   from {
     opacity: 0;
@@ -2058,19 +2214,7 @@ button.swatch:hover:enabled {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-/* a key's list goes all the way down */
-.fills,
-.fills > .section,
-.fills .field,
-.fills .row {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.fills .choices {
-  flex: 1;
+.column .choices {
   max-height: none;
 }
 
@@ -2175,10 +2319,6 @@ button.swatch:hover:enabled {
 
 .choice.below {
   box-shadow: inset 0 0 0 1px var(--faint);
-}
-
-.choice.more {
-  color: var(--secondary);
 }
 
 /* a trackball: its settings, then the ball straight under them. A low window cuts it off */

@@ -15,14 +15,13 @@
 | Page | What's on it |
 |---|---|
 | Keyboard | the layers, the keyboard in 3D and the pedals. A click on a part opens its editor, which fills the page (`board-view.md`) |
-| Keycodes | the user's own keycodes by what they do, the keyboard's, and QMK's by searching: name, kind, led, words, and where each is used |
 | Devices | each board and WLED: how it is, and everything about it. The keyboard's page also has its own settings, the backups, the template and the demo. Firmware is here too: installing it, and with a firmware folder also building it and a new half (`firmware.md`) |
 | Trackball | when each ball was cleaned, how far it has rolled since and when it's due, and under "Experiments" how much worse each rolls than when it was clean, on a graph, and what's recorded of each day (`trackball-care.md`). It's about the keyboard on show |
 | Insights | the scans of the keyboard on show, over an hour up to all there is: how many in a second, the longest one and what its storage took, with saves, firmware installs, errors and app layers marked. Zooming in goes down to single seconds, for as long as the log has them. uPlot draws it (`Timeline.tsx`), with colours read from the theme |
 | Logs | the service's logs, which go on as they're written |
 | Settings | three tabs. General: the service (start, stop, restart, and whether it starts at login), updates and permissions. Appearance: the theme, the mode and the palette. Data: the folders for backups and firmware, and how much there is of metrics and logs and may be |
 
-⌘1 to ⌘7 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, Discard and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`).
+⌘1 to ⌘6 show them, ⌘, the last one, and ⌥⌘← and ⌥⌘→ the one before or after. ⌘F goes to a page's search. ⌘Z is Undo, and ⇧⌘Z and ⌘Y are Redo. **Undo, Redo, Discard and Save are at the top of every page,** in the middle, also over an editor (`Changes.tsx`).
 
 ## How it works
 
@@ -31,7 +30,7 @@
 - **With two keyboards, the one on show gets the edits,** and it doesn't have to be the one in use. It's the one that the user clicked on the Devices page, for the other pages too, else the one in use. The top of the window and the save button name it. An edit, Undo or save stays with the keyboard that was on show when it was made. Once a picked one is unplugged, the one in use is on show, and it comes back by itself only if its own page is still open. The icon in the menu bar is always about the one in use.
 - **They never block.** The user can go on while a save runs. What's changed meanwhile stays unsaved.
 - **What the keyboard has already isn't listed as unsaved,** even if the app never heard that the save was done. Values are compared as the keyboard's files have them, as a few are written in other words: `CORAL` as `[11, 176]`, until the old host is gone.
-- **The search for a keycode** takes its names, what's on the key, its words and its group: `KC_VOLU`, `vol`, "volume" and "sound" all find the same one. What fits equally well stays in the list's order, so what nobody wrote words for comes last. The key's own keycode is marked, also if the file has it under another name (`MO(4)` for `MO(_NAV)`).
+- **The search for a keycode** takes its names, what's on the key, its words and its group: `KC_VOLU`, `vol`, "volume" and "sound" all find the same one. What fits equally well stays in the list's order, so what nobody wrote words for comes last. The key's own keycode is marked if it's listed, also if the file has it under another name (`MO(4)` for `MO(_NAV)`).
 - **The keyboard's own settings, WLED's address, a backup that's brought back and a template's upgrade are changes like any other,** with the same Undo and Save. Some of them make the keyboard start again, and the button then says "Save and restart it".
 - **A layer can be copied for another app,** a base layer too. The copy has everything but the label. What an app layer can't have is then listed as a problem, as anywhere else.
 - **The logs are read by the app itself,** from their folder, so they're there when the service isn't. It reads what's new once a second, only while the window can be seen, and draws only the lines in sight: a full log of 5 MB opens in about 60 ms.
@@ -56,7 +55,11 @@ There's one, for every kind of part and for a layer (`editor/Editor.tsx`). It fi
 
 - **The core says what's in it and where:** each section of a `look` has a `column`, which is `left`, `middle` (over the picture), `right` or empty (all along the top). A new kind of part needs nothing here.
 - **A row without a value of its own shows what it would be,** dimmed, as `Default: …`. "Clear setting" goes back to that. For a yes or no, picking the default does it.
-- **Tap and hold are two buttons.** Each has the list to itself, and only keycodes with a `hold` are in the one for hold.
+- **Tap and hold are two buttons.** Each has the list to itself, and only keycodes with a `hold` are in the one for hold. Hold isn't there for a keycode that can't have one round it (`canHold`), as most of the user's own.
+- **About ten keycodes are listed,** the user's own first. A search finds the rest.
+- **A keycode is made and changed in a menu that takes the list's place** (`editor/Menu.tsx`), also for an encoder's turn. Pedals only have QMK's, so there's none for them. It's for the user's own keycodes, and for QMK's and the keyboard's, which can have a description and a default colour. What's done in it is an edit like any other, but until its button is pressed the store remembers how it was before: Esc, ✕, Cancel and going anywhere else put that back, Undo and Save wait, and only what was there before is kept on the disk. With the button all of it is one step for Undo.
+- **A new one's name comes from the core,** from what was searched for, or else from what it does (`suggested`).
+- **A keycode from the list of unsaved changes or problems** opens the same menu by itself, over the keyboard.
 - **Undo while an editor is open leaves it open,** if the step was on the same layer. Otherwise it goes to the layer that it was on.
 
 ## A device file

@@ -41,12 +41,15 @@ class PretendService {
       if (request.do !== 'look') return {};
       const saved = request.saved as unknown[];
       let changes = (request.changes as { letter: string }[]).slice(saved.length);
-      const edit = request.edit as { letter: string; at?: string } | undefined;
+      const given = request.edit as { do: string; letter?: string; to?: string; at?: string } | undefined;
+      const edit = given && { ...given, letter: given.letter ?? { new: 'N', rename: 'R' }[given.do] ?? '-' };
       if (edit?.letter === '!') throw new Failed({ error: 'not that one' });
       if (edit) changes = [...changes.filter(({ letter }) => letter[0] !== edit.letter[0]), { letter: edit.letter }];
       const layers = [{ name: 'first' }, { name: 'Draw' }, { name: 'Notes', matches: [{ name: 'Write' }] }];
-      const { layer, open, keycode } = request;
-      return { layer: layer || 'first', layers, keycode: keycode || null, editor: open && editor, changes, text: changes.map((c) => c.letter).join('') };
+      const { layer, open } = request;
+      const name = edit?.do === 'new' ? 'NEW' : request.keycode;
+      const keycode = name ? { name, suggested: 'HELLO', editor: { ...editor, remove: { edit: { do: 'remove', at: { keycode: name }, letter: 'gone' } } } } : null;
+      return { layer: layer || 'first', layers, keycode: edit?.do === 'remove' ? null : keycode, editor: open && editor, changes, text: changes.map((c) => c.letter).join('') };
     },
     listen: async (heard: (heard: Heard) => void) => {
       this.heard = heard;
@@ -253,39 +256,94 @@ test('a new app layer gets a free name and is on show, and so is one with anothe
   assert.equal(asked.length, 3);
 });
 
-test('keycodes have a page of their own, and Undo goes back to it', async () => {
-  const { service, store, text, type } = await begin();
-  store.openTab('keycodes');
+test('a keycode\'s menu is one step for Undo, and dropping it leaves nothing', async () => {
+  const { service, store, text, type, kept } = await begin();
+  const names = () => service.asked.filter((request) => request.do === 'look').map(({ edit }) => edit as { do: string; to?: string } | undefined);
+  store.openEditor({ part: 'A' });
+  type('a');
+  await store.newKeycode('host', '');
+  type('b');
+  type('c');
   await settled();
-  assert.deepEqual([service.asked.at(-2)!.keycode, store.get().keycode], ['', null]);
-  store.showKeycode('ONE');
+  const { making, canUndo } = store.get();
+  assert.deepEqual([text(), making?.name, making?.isNamed, canUndo], ['aNbc', 'NEW', false, false]);
+  // neither a step nor a save gets in between, and what's half done isn't kept
+  store.undo();
+  store.save();
+  store.discard();
   await settled();
-  assert.equal(store.get().page?.keycode, 'ONE');
-  const add = { do: 'add', at: { keycode: 'TWO' }, letter: 't' };
-  assert.equal(await store.tryEdit(add), null);
+  assert.equal(text(), 'aNbc');
+  assert.equal((JSON.parse(kept.getItem('edits K1')!) as { changes: unknown[] }).changes.length, 1);
+  store.dropKeycode();
   await settled();
-  assert.equal(store.get().keycode, 'TWO');
-  assert.equal(await store.tryEdit({ do: 'add', at: { keycode: 'BAD' }, letter: '!' }), 'not that one');
-  assert.deepEqual([store.get().keycode, store.get().notice], ['TWO', null]);
-  store.edit({ do: 'rename', at: { keycode: 'TWO' }, to: 'THREE', letter: 'r' });
+  assert.deepEqual([text(), store.get().making, store.get().canUndo, store.get().open], ['a', null, true, { part: 'A' }]);
+
+  await store.newKeycode('host', '');
+  type('d');
+  const given: string[] = [];
+  await store.keepKeycode((name) => {
+    given.push(name);
+    type('k');
+  });
   await settled();
-  assert.equal(store.get().keycode, 'THREE');
-  // what's used on a key is one click away, and so is the key
-  store.goTo({ layer: 'Draw', part: 'A', field: 'key' });
-  await settled();
-  const { tab, layer, open } = store.get();
-  assert.deepEqual([tab, layer, open], ['keyboard', 'Draw', { part: 'A' }]);
-  assert.ok(!('keycode' in service.asked.at(-1)!));
+  // it's called after what it does, as the user hasn't given it a name
+  assert.deepEqual([names().find((edit) => edit?.do === 'rename')?.to, given, store.get().making], ['HELLO', ['HELLO'], null]);
+  assert.ok(text().endsWith('k'));
   store.undo();
   await settled();
-  assert.deepEqual([text(), store.get().tab, store.get().keycode, store.get().open], ['t', 'keycodes', 'TWO', null]);
-  store.undo();
-  await settled();
-  assert.deepEqual([text(), store.get().keycode], ['', 'ONE']);
+  assert.equal(text(), 'a');
   store.redo();
   await settled();
-  assert.deepEqual([text(), store.get().keycode], ['t', 'TWO']);
-  // a change that's taken back over another page has nothing there to show
+  assert.ok(text().endsWith('k'));
+});
+
+test('a keycode\'s menu goes when the user goes on to something else', async () => {
+  const { store, text, type } = await begin();
+  const elsewhere = [() => store.openTab('devices'), () => store.show('Draw'), () => store.openEditor(null), () => store.openEditor({ part: 'B' })];
+  for (const go of elsewhere) {
+    store.show('first');
+    store.openEditor({ part: 'A' });
+    await settled();
+    store.openKeycode('ONE', 'host');
+    await settled();
+    assert.equal(store.get().page?.keycode?.name, 'ONE');
+    type('x');
+    go();
+    await settled();
+    assert.deepEqual([text(), store.get().making, store.get().canUndo], ['', null, false]);
+  }
+  // from the list of what isn't saved it's open by itself
+  store.openTab('devices');
+  store.goTo({ keycode: 'ONE' });
+  await settled();
+  assert.deepEqual([store.get().tab, store.get().making?.host, store.get().making?.isNew], ['keyboard', null, false]);
+  await store.deleteKeycode();
+  await settled();
+  assert.deepEqual([text(), store.get().making, store.get().canUndo], ['gone', null, true]);
+});
+
+test('a name that can\'t be had keeps the menu open', async () => {
+  const { service, store } = await begin();
+  const ask = service.shell.ask;
+  service.shell.ask = (async (request: Record<string, unknown>) => {
+    if ((request.edit as { to?: string } | undefined)?.to === 'TAKEN') throw new Failed({ error: 'taken' });
+    return ask(request as never);
+  }) as never;
+  await store.newKeycode('host', '');
+  await store.nameKeycode('TAKEN');
+  assert.deepEqual([store.get().making?.why, store.get().notice], ['taken', null]);
+  await store.keepKeycode();
+  assert.ok(store.get().making);
+  await store.nameKeycode('FREE');
+  assert.deepEqual([store.get().making?.why, store.get().making?.isNamed, store.get().making?.name], [null, true, 'FREE']);
+  await store.keepKeycode();
+  await settled();
+  assert.equal(store.get().making, null);
+});
+
+test('a change that\'s taken back over another page shows nothing there', async () => {
+  const { store, text, type } = await begin();
+  type('t');
   store.openTab('logs');
   type('x');
   await settled();

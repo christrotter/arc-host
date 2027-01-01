@@ -122,7 +122,7 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 | `.field-text`, `input[type='range']` | fields and sliders |
 | `.sheet` | the editor, which fills the page. In it `.column`, `.stage` (the picture), `.section`, `.field`, `.swatch` |
 | `.popover` | any box that opens, such as the list of unsaved changes |
-| `.choices`, `.choice`, `.choice.on` | the list of keycodes |
+| `.choices`, `.choice`, `.choice.on` | a list of keycodes |
 | `.block`, `.rows`, `.note` | a part of a page, its lines, and less important text |
 | `.log`, `.line` | the Logs page. A line has to stay 22px high |
 | `.model`, `.boards`, `.board-bar` | the keyboard in 3D, the pedals, and the bar over them. The pictures themselves stay as they are |

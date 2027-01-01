@@ -123,7 +123,8 @@ fn all(of: &Value, what: &str) -> Vec<Value> {
 }
 
 pub fn fields(page: &Value) -> Vec<Value> {
-    let tabs = all(&page["editor"], "sections").into_iter().flat_map(|section| all(&section, "tabs"));
+    let editor = if page["editor"].is_null() { &page["keycode"]["editor"] } else { &page["editor"] };
+    let tabs = all(editor, "sections").into_iter().flat_map(|section| all(&section, "tabs"));
     tabs.flat_map(|tab| all(&tab, "fields")).collect()
 }
 
@@ -154,8 +155,11 @@ fn every_kind_of_keycode_gets_to_the_keyboard_with_all_its_rows() {
     let (bench, keyboard) = bench();
     let machine = Machine::new(&bench);
     let id = machine.plug(&bench, keyboard);
-    let kinds = look(&machine, &id, json!({"keycode": ""}))["keycodes"]["kinds"].take();
-    let kinds: Vec<_> = kinds.as_array().unwrap().iter().map(|kind| kind["kind"].as_str().unwrap()).collect();
+    // a new one is open at once, by a name that the service has made
+    let new = look(&machine, &id, json!({"edit": {"do": "new", "typed": "sign off"}}));
+    assert_eq!((&new["keycode"]["name"], &new["changes"][0]["keycode"]), (&json!("SIGN_OFF"), &json!("SIGN_OFF")));
+    let kinds = all(&all(&fields(&new)[0], "rows")[1]["input"], "options");
+    let kinds: Vec<_> = kinds.iter().map(|kind| kind["value"].as_str().unwrap()).collect();
     assert_eq!(kinds.len(), 9);
     let name_of = |kind: &str| format!("NEW_{}", kind.to_uppercase());
     let edit =
@@ -168,7 +172,7 @@ fn every_kind_of_keycode_gets_to_the_keyboard_with_all_its_rows() {
         assert_eq!(field["at"], at);
         let rows = all(&field, "rows");
         assert_eq!(rows[1]["now"], *kind);
-        for row in rows.iter().filter(|row| row["title"] != "Kind" && !sample(&row["input"]).is_null()) {
+        for row in rows.iter().filter(|row| row["title"] != "Type" && !sample(&row["input"]).is_null()) {
             changes = edit(&changes, json!({"do": "set", "at": at, "path": row["path"], "now": sample(&row["input"])}));
         }
         // and on a key of every kind of layer
@@ -182,7 +186,7 @@ fn every_kind_of_keycode_gets_to_the_keyboard_with_all_its_rows() {
     save_all(&machine, &id, &changes);
 
     // the same keyboard after a restart of its own
-    let on_it = |name: &str| look(&machine, &id, json!({"keycode": name}))["editor"].take();
+    let on_it = |name: &str| look(&machine, &id, json!({"keycode": name}))["keycode"]["editor"].take();
     assert_eq!(on_it("NEW_TEXT")["words"], "abc");
     let one = json!({"do": "rename", "at": {"keycode": "NEW_COMBO"}, "to": "HYPER_F9"});
     let changes = edit(&json!([]), one);

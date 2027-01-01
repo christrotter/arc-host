@@ -27,7 +27,7 @@ pub fn title(field: KeyboardField) -> &'static str {
 /// The same among the others.
 fn short_title(field: KeyboardField) -> &'static str {
     match field {
-        KeyboardField::HoldMode => "Counts as held",
+        KeyboardField::HoldMode => "Permissive hold",
         KeyboardField::Term => "Held after",
         KeyboardField::OneShot => "One-shot keys wait",
         KeyboardField::RightCpi => "Moving the pointer",
@@ -42,7 +42,7 @@ fn short_title(field: KeyboardField) -> &'static str {
 
 /// How a key that's one thing tapped and another held can tell which it was.
 pub fn hold_modes() -> Vec<Choice> {
-    options(&HoldMode::ALL, &["after its time", "also with another key tapped meanwhile"])
+    options(&HoldMode::ALL, &["Off", "On"])
 }
 
 const KINDS: [&str; 2] = ["LRA", "ERM"];

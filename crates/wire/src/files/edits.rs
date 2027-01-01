@@ -45,6 +45,7 @@ impl<'a> Templates<'a> {
 /// | `set` | what's `at` a place becomes `now`, or only what's under `path` in it. Without `now` it's left to the layer below, or to the keyboard's settings. A keycode that has a led for its keys brings it along |
 /// | `reset` | what's `at` a place, and under `path` in it, becomes what the template has. Without a `field` that's everything on a `part`, and without that everything of the `layer`'s own. At `{"keyboard": true}` it's all of the keyboard's own settings but WLED's address and which motors it has. The template has nothing for an app layer, and none of these settings: they're the firmware's then |
 /// | `add` | an app layer `at` a new name, on `when`, which starts as the layer `like` is if there's one. Or a keycode `at` a name, of a `kind` |
+/// | `new` | a keycode that types a text, which is still empty, under a free name that's made from what was `typed` |
 /// | `rename` | the app layer or the keycode `at` a name gets another one, `to`. Whatever has the keycode has it by that one then |
 /// | `remove` | the app layer or the keycode `at` a name. The keycode's keys get back what the template has |
 /// | `drop` | takes back the change `at` a place |
@@ -75,6 +76,11 @@ pub fn edit(look: &Lookup, templates: Templates, changes: Vec<Change>, what: &Va
             Place::Keycode(name) => edits.add_keycode(&name, &values::text(need("kind")?)?)?,
             _ => return Err(ONLY_THESE.into()),
         },
+        "new" => {
+            let typed = fields.take("typed").map(values::text).transpose()?;
+            let name = edits.name_from(typed.as_deref().unwrap_or_default(), "");
+            edits.add_keycode(&name, "text")?;
+        }
         "rename" => match (read_place(&mut Object::new(need("at")?)?)?, values::text(need("to")?)?) {
             (Place::Layer(name), to) => edits.rename_layer(&name, &to)?,
             (Place::Keycode(name), to) => edits.rename_keycode(&name, &to)?,
@@ -123,6 +129,13 @@ pub fn keycode_name(typed: &str) -> String {
     typed.trim().replace([' ', '-'], "_")
 }
 
+/// A free name for a keycode that's made from a text, in QMK's way: `HELLO_WORLD`, or `HELLO_WORLD_2` if that's taken.
+/// `own` is the name that it has already.
+pub fn name_from(look: &Lookup, text: &str, own: &str) -> String {
+    Edits { writer: Writer { look, file: File::Api }, changes: vec![] }.name_from(text, own)
+}
+
+const MOST_LETTERS: usize = 24;
 const ONLY_THESE: &str = "only an app layer or a keycode comes, goes or gets another name";
 
 /// The unsaved changes after some were saved, while more were made or some taken back. The look has the setup with the save
@@ -367,7 +380,39 @@ impl Edits<'_> {
             Some(NamedKeycode { does: Does::Action | Does::Qmk, led: None, detail: None, .. }) => None,
             _ => now,
         };
-        self.put(at, now)
+        self.put(at, now)?;
+        let led = |setup: &Setup| setup.keycodes.get(name).and_then(|named| named.led.clone());
+        self.carry_led(name, led(&setup))
+    }
+
+    /// The firmware has a led for each key and none for a keycode. So a keycode's new one goes to all keys that have it, but
+    /// for those with one of their own. `was` is the one that it had.
+    fn carry_led(&mut self, name: &str, was: Option<Led>) -> Result<()> {
+        let (setup, look) = (self.setup(), self.writer.look);
+        let now = setup.keycodes.get(name).and_then(|named| named.led.clone());
+        if now == was {
+            return Ok(());
+        }
+        for at in setup.uses(name) {
+            let Place::Part(layer, part, PartField::Key) = &at else { continue };
+            let Some(there) = setup.layer(layer) else { continue };
+            // one that's in something else, such as LSFT(NAME), never got its led
+            let is_it = matches!(there.get(*part, PartField::Key), Some(PartValue::Key(key)) if key.0.trim() == name);
+            let is_its = match there.get(*part, PartField::Led) {
+                Some(PartValue::Led(led)) => was.as_ref().is_some_and(|was| same_led(look, &led, was)),
+                _ => true,
+            };
+            if !is_it || !is_its || !part.has_led() {
+                continue;
+            }
+            let led = now.clone().map(PartValue::Led);
+            if led.as_ref().is_some_and(|led| gap(look, &there.when, *part, led).is_some()) {
+                continue;
+            }
+            let led = led.map(|led| part_json(look, *part, &led));
+            self.put(Place::Part(layer.clone(), *part, PartField::Led), led)?;
+        }
+        Ok(())
     }
 
     /// The name for a new keycode, as somebody typed it, if it can have that.
@@ -382,6 +427,17 @@ impl Edits<'_> {
             (board.layer(&name).is_some() || setup.layer(&name).is_some(), "that's the name of a layer"),
         ];
         taken.into_iter().find(|(is_taken, _)| *is_taken).map_or(Ok(name), |(_, why)| Err(why.into()))
+    }
+
+    fn name_from(&self, text: &str, own: &str) -> String {
+        let words = text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
+        let all = words.collect::<Vec<_>>().join("_").to_ascii_uppercase();
+        let first = all.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+        let first = if first.is_empty() { "KEYCODE" } else { first };
+        let fitting = |room: usize| first[..first.len().min(room)].trim_end_matches('_').to_string();
+        let others = (2..).map(|number| format!("{}_{number}", fitting(MOST_LETTERS - 4)));
+        let mut all = std::iter::once(fitting(MOST_LETTERS)).chain(others);
+        all.find(|name| name == own || self.free_name(name).is_ok()).expect("there are names enough")
     }
 
     /// It does nothing until something's in it.
@@ -570,6 +626,44 @@ mod tests {
             let paddle = after(&Setup::default(), &[add.clone(), set(layer, "L_PADDLE_1")]).unwrap();
             assert_eq!(paddle.as_array().unwrap().len(), 2, "it has no led");
         }
+    }
+
+    /// Each key has a copy of its keycode's led, so a new one goes to all that haven't got one of their own.
+    #[test]
+    fn a_keycodes_new_led_goes_to_its_keys() {
+        let led = |now: Value| set_in("HELLO", json!(["led"]), now);
+        let mut all = vec![add_keycode("HELLO", "text"), set_in("HELLO", json!(["text"]), json!("hello"))];
+        for layer in ["_NAV", "Draw"] {
+            all.extend(["L_R1_C2", "L_R1_C3", "L_PADDLE_1"].map(|part| key(layer, part, "HELLO")));
+            all.push(key(layer, "L_R1_C4", "LSFT(HELLO)"));
+            let at = json!({"layer": layer, "part": "L_R1_C3", "field": "led"});
+            all.push(json!({"do": "set", "at": at, "now": "RED"}));
+        }
+        let leds = |more: &[Value]| {
+            let done = after(&Setup::default(), &[all.as_slice(), more].concat()).unwrap();
+            let all = done.as_array().unwrap().iter().filter(|change| change["field"] == "led");
+            all.map(|change| format!("{} {} {}", change["layer"], change["part"], change["now"]).replace('"', ""))
+                .collect::<Vec<_>>()
+        };
+        let own = ["_NAV L_R1_C3 RED", "Draw L_R1_C3 RED"];
+        assert_eq!(leds(&[]), own);
+        let gold = ["_NAV L_R1_C2 GOLD", "Draw L_R1_C2 GOLD"];
+        assert_eq!(leds(&[led(json!("GOLD"))]), [own, gold].concat());
+        assert_eq!(leds(&[led(json!("GOLD")), led(json!("BLUE"))])[2..], gold.map(|one| one.replace("GOLD", "BLUE")));
+        assert_eq!(leds(&[led(json!("GOLD")), led(Value::Null)]), own);
+    }
+
+    #[test]
+    fn a_new_keycode_gets_a_free_name() {
+        let new = |typed: &str| json!({"do": "new", "typed": typed});
+        let names = |all: &[Value]| -> Vec<String> {
+            let done = after(&Setup::default(), all).unwrap();
+            done.as_array().unwrap().iter().map(|change| change["keycode"].as_str().unwrap().into()).collect()
+        };
+        assert_eq!(names(&[json!({"do": "new"}), new("")]), ["KEYCODE", "KEYCODE_2"]);
+        let typed = ["say hello!", "Say-Hello", "1st", "é", "_nav", "kc_a", "a name that is much too long for one"];
+        let made = ["SAY_HELLO", "SAY_HELLO_2", "ST", "KEYCODE", "NAV", "KC_A_2", "A_NAME_THAT_IS_MUCH_TOO"];
+        assert_eq!(names(&typed.map(new)), made);
     }
 
     fn keycode(name: &str) -> Value {

@@ -22,7 +22,7 @@ pub use changes::{
     read_part, read_setting, setting_json, settle, setup_json, when_json,
 };
 pub use compare::{Upgrade, changes_to, upgrade};
-pub use edits::{Templates, as_written, edit, keycode_name, not_there, rebase, why_kept};
+pub use edits::{Templates, as_written, edit, keycode_name, name_from, not_there, rebase, why_kept};
 pub use layers::LayersFile;
 pub(crate) use layers::cell_name;
 pub use names::{names_text, read_names};

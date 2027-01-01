@@ -24,7 +24,7 @@ interface Props {
 export function Changes({ left, right, isSpare }: Props) {
   const { store } = useHere();
   const state = useStore();
-  const { page, canUndo, canRedo, isSaving, progress, notice, trouble } = state;
+  const { page, making, canUndo, canRedo, isSaving, progress, notice, trouble } = state;
   const edits = page?.edits ?? [];
   const problems = page?.problems ?? [];
   const refused = edits.filter((edit) => edit.refused);
@@ -43,25 +43,25 @@ export function Changes({ left, right, isSpare }: Props) {
     <header className="changes">
       <div className="about">{left}</div>
       <div className="saving" role="group" aria-label="Changes">
-        {edits.length > 0 ? (
+        {making ? <span /> : edits.length > 0 ? (
           <Menu title="Unsaved changes" label={countEdits(edits.length, refused.length)} className={names({ bad: refused.length > 0 })}>
             {(close) => <Edits page={page!} onGo={(at) => (close(), store.goTo(at))} />}
           </Menu>
         ) : (
           <span className="notice">{page && 'Saved.'}</span>
         )}
-        {problems.length > 0 && (
+        {!making && problems.length > 0 && (
           <Menu title="Problems" label={count(problems.length, 'problem')} className="bad">
             {(close) => <Problems page={page!} onGo={(at) => (close(), store.goTo(at))} />}
           </Menu>
         )}
         <Button disabled={!canUndo} title="⌘Z" onClick={store.undo}>Undo</Button>
         <Button disabled={!canRedo} title="⇧⌘Z or ⌘Y" onClick={store.redo}>Redo</Button>
-        <Button disabled={edits.length === 0} onClick={store.discard}>
+        <Button disabled={edits.length === 0 || !!making} onClick={store.discard}>
           Discard
         </Button>
         <Button
-          look="main-one" disabled={edits.length === 0 || refused.length > 0 || isSaving || !!why} onClick={store.save}
+          look="main-one" disabled={edits.length === 0 || !!making || refused.length > 0 || isSaving || !!why} onClick={store.save}
           title={why ?? (restarts ? '⌘S. Keyboard unavailable during restart...' : '⌘S')}
         >
           {isSaving ? 'Saving...' : restarts ? 'Save and restart' : 'Save to keyboard'}

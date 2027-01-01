@@ -8,7 +8,7 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 |---|---|
 | 1. Global: what every page shares | closed 2026-12-27 |
 | 2. Keyboard, with its editors | closed 2026-12-28 |
-| 3. Keycodes | closed 2026-12-31. The tab goes, and the key's editor takes over |
+| 3. Keycodes | closed 2026-12-31, built the same night: the tab is gone, and the key's editor took over |
 | 4. Devices, with firmware | closed 2026-12-31 |
 | 5. Trackball | closed 2026-12-31 |
 | 6 and 7. Metrics: Insights and Logs | closed 2026-12-31 |
@@ -359,7 +359,7 @@ All are Claude's drafts, which the user accepted as they are, but for "Select th
 
 ## 3. Keycodes
 
-**The Keycodes tab goes, and all of it is done in the key's editor** (the user, 2026-12-31, C1). That settles the other findings of the round too. Sketch 13 in `app/sketches` shows it, and the user is happy with it. It isn't built yet.
+**The Keycodes tab goes, and all of it is done in the key's editor** (the user, 2026-12-31, C1). That settles the other findings of the round too. Sketch 13 in `app/sketches` shows it, and the user is happy with it. It's built (2026-12-31).
 
 - **About the first 10 keycodes are listed, with no long scrolling list.** Search finds the rest.
 - **A "New keycode" button is at the bottom right, under the list.** Everything below it is blank, as under the right column.
@@ -376,7 +376,16 @@ What the sketch adds, which the user saw and had no remarks on (Claude's):
 - A key that has a named keycode gets an "Edit keycode" button beside "New keycode". It opens the same menu, with "Delete". The menu says how many keys have it.
 - Hold has the short list too, without "New keycode". It's hidden while the key has a named keycode, which has its own hold.
 
-Not sketched: encoders and pedals. An encoder's turns can have the same list and button. Pedals only take plain QMK keycodes, so they have no "New keycode".
+Not sketched: encoders and pedals. An encoder's turns have the same list and button. Pedals only take plain QMK keycodes, so they have no "New keycode".
+
+What was settled while building it (Claude's, the user left small details to Claude):
+
+- QMK's own keycodes and the keyboard's have "Edit keycode" too, as they can have a description and a default colour. Without the tab there would be no other way to those.
+- A new keycode without a name is called after what it does: `HELLO`, `LGUI_Z`, `TD_ESC`. The field shows which name it will be.
+- The column gets wider while the menu is open, and a macro's steps are in it as in the sketch, with "Key down" and "Key up" beside the sketch's three.
+- While the menu is open, Undo, Discard and Save to keyboard wait.
+- A new default colour goes to every key with that keycode that has no colour of its own, or that still has the old default. The firmware has a colour for each key and none for a keycode, so each key has a copy.
+- A keycode that the board's template has and the user deleted can't be brought back by itself any more. Undo does, and so does a backup.
 
 The round's wording table was for the tab. Its drafts for the types and their settings still count: the user had no remarks on them, and the sketch uses most of them.
 

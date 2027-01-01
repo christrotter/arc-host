@@ -373,8 +373,10 @@ export interface Row {
   colour: string | null;
   /** which keycode the layer itself has, to find it in the list if its name isn't there */
   number: number | null;
-  /** the user's own keycode that it is */
+  /** the keycode that it is, if that can be changed */
   named: string | null;
+  /** whether it can be the tap of a key that does something else while it's held */
+  canHold: boolean;
   /** where it's from, if the layer doesn't say it */
   from: string | null;
   /** what it would be without a value here. Null if it needs one, or has none */
@@ -424,22 +426,14 @@ export interface Editor {
   uses: { at: At; title: string }[];
 }
 
-/** A keycode under a name of its own. */
-export interface Named {
+/** A keycode that's open to be changed. */
+export interface MadeKeycode {
   name: string;
-  cap: string;
-  title: string;
-  colour: string | null;
-  uses: number;
-  isChanged: boolean;
-  isEdited: boolean;
-  hasProblem: boolean;
-}
-
-export interface Keycodes {
-  groups: { title: string; all: Named[] }[];
-  /** what a new one can be */
-  kinds: { kind: string; title: string; words: string }[];
+  /** a free name that says what it does */
+  suggested: string;
+  /** whether the user has made it, so it can have another name or go */
+  isOwn: boolean;
+  editor: Editor;
 }
 
 /** What a keyboard's setup was made from. */
@@ -470,10 +464,8 @@ export interface Look {
   fins: (Led | null)[];
   posts: Led;
   editor: Editor | null;
-  /** only on their page */
-  keycodes: Keycodes | null;
-  /** the one that the editor is for */
-  keycode: string | null;
+  /** only if the request has one, or has made one */
+  keycode: MadeKeycode | null;
   /** only with the keyboard's own settings */
   template: Template | null;
   /** whether a save makes the keyboard start again */

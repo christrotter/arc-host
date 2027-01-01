@@ -5,13 +5,10 @@ import type { Code } from '../types.ts';
 export interface Group {
   title: string;
   codes: Code[];
-  /** how many there are, if they aren't all listed */
-  all?: number;
 }
 
-/** How many are listed when nothing's typed, in a group, and at most when something is. */
-const FEW = 12;
-const MOST = 60;
+/** How many are listed. Nobody looks through more: they're searched for. */
+const MOST = 10;
 
 const plain = (text: string) => text.toLowerCase().replace(/^kc_/, '').replaceAll('_', ' ');
 
@@ -30,25 +27,18 @@ function rank(code: Code, group: string, typed: string): number | null {
   return [...names, title].some((text) => text.includes(wanted)) ? 3 : null;
 }
 
-/** `whole` are the groups to list all of. */
-export function search(groups: Group[], typed: string, whole: string[] = []): Group[] {
-  if (!typed.trim()) {
-    return groups.map(({ title, codes }) => {
-      const isCut = codes.length > FEW && !whole.includes(title);
-      return isCut ? { title, codes: codes.slice(0, FEW), all: codes.length } : { title, codes };
-    });
-  }
+/** The first ones that fit, or of all of them if nothing's typed, and how many more there are. */
+export function search(groups: Group[], typed: string): { codes: Code[]; more: number } {
   // some of the user's own are in one of QMK's groups too, maybe under another name
-  const seen: string[] = [];
+  const seen = new Set<string>();
   const found = groups
-    .flatMap(({ title, codes }) => codes.map((code) => ({ code, group: title })))
-    .flatMap(({ code, group }) => {
-      const fits = rank(code, group, typed);
-      if (fits === null || seen.some((name) => isCalled(code, name))) return [];
-      seen.push(code.name);
-      return [{ code, fits }];
+    .flatMap(({ title, codes }) => codes.map((code) => ({ code, fits: typed.trim() ? rank(code, title, typed) : 0 })))
+    .filter(({ code: { name, also }, fits }) => {
+      if (fits === null || seen.has(name) || also?.some((other) => seen.has(other))) return false;
+      seen.add(name);
+      return true;
     })
     // it's a stable sort: those that fit as well stay as they're listed, with what's rarely used last
-    .sort((a, b) => a.fits - b.fits);
-  return found.length > 0 ? [{ title: '', codes: found.slice(0, MOST).map(({ code }) => code) }] : [];
+    .sort((a, b) => a.fits! - b.fits!);
+  return { codes: found.slice(0, MOST).map(({ code }) => code), more: Math.max(0, found.length - MOST) };
 }

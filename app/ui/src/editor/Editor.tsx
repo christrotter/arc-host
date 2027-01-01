@@ -72,7 +72,7 @@ export function Editor({ page, editor, open, legends, onClose }: Props) {
   }} />;
   const side = (which: 'left' | 'right', sections: Shown['sections'], more?: ReactNode) => sections.length > 0 && (
     <div
-      className={names({ column: true, [which]: true, fills: which === 'left' && !!key, turning: turn === (which === 'left' ? 1 : 2) })}
+      className={names({ column: true, [which]: true, turning: turn === (which === 'left' ? 1 : 2) })}
       {...(turns && {
         onPointerEnter: () => setTurn(which === 'left' ? 1 : 2), onPointerLeave: () => setTurn(0),
       })}

@@ -15,14 +15,26 @@ interface Edits {
 }
 
 /** The window's pages. */
-export type TabName = 'keyboard' | 'keycodes' | 'devices' | 'trackball' | 'insights' | 'logs' | 'settings';
+export type TabName = 'keyboard' | 'devices' | 'trackball' | 'insights' | 'logs' | 'settings';
 
 /** What's on show. */
 interface Where {
   tab: TabName;
   layer: string;
-  keycode: string | null;
   device: string | null;
+}
+
+/** A keycode that's open in its menu. What's done there counts once the user says so, and is one step for Undo then. */
+export interface Making {
+  /** the input that it's for, or null if it's open by itself */
+  host: string | null;
+  /** null until the core has made it */
+  name: string | null;
+  isNew: boolean;
+  /** the user has given it its name, so that stays */
+  isNamed: boolean;
+  /** why it can't have the name that was typed last */
+  why: string | null;
 }
 
 /** What Undo takes back and Redo does again, and what was on show before and after it. */
@@ -50,8 +62,7 @@ export interface State {
   layer: string;
   /** what's open on the layer */
   open: Open | null;
-  /** the one on show on the page of keycodes */
-  keycode: string | null;
+  making: Making | null;
   /** the one on the page of devices, by [`keyOf`], or `wled`, or `bare` for a new half. The keyboard if it's null */
   device: string | null;
   page: Look | null;
@@ -102,7 +113,7 @@ const DAY = 24 * 3600 * 1000;
 const MOST_LINES = 200;
 
 /** The pages with something on them that can be edited. */
-const EDITED: TabName[] = ['keyboard', 'keycodes', 'devices'];
+const EDITED: TabName[] = ['keyboard', 'devices'];
 
 /** What a board is known by, also while it hasn't said who it is. */
 export const keyOf = ({ id, serial }: Board) => id ?? serial;
@@ -144,7 +155,7 @@ export function deviceOf(state: State): Board | 'wled' | 'bare' | 'pedal' {
 
 export class Store {
   #state: State = {
-    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, keycode: null, device: null,
+    service: 'unknown', status: null, board: null, tab: 'keyboard', layer: '', open: null, making: null, device: null,
     page: null, trouble: null, wrong: null, about: null, told: 0, rolled: 0, canUndo: false, canRedo: false, isSaving: false,
     progress: 0, written: 0, notice: null, themes: null, draft: null, update: { newer: null, look: 'none yet' },
   };
@@ -157,6 +168,10 @@ export class Store {
   #shell: Shell;
   #keep: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   #jobs: Job[] = [];
+  /** how it was before the keycode's menu was opened */
+  #before: { id: string; edits: Edits } | null = null;
+  /** the menu's done, and what it has made is on its way to the key */
+  #isEnding = false;
   /** what the last edit was part of */
   #stroke: string | null = null;
   #isStale = false;
@@ -292,6 +307,7 @@ export class Store {
 
   /** Puts another keyboard on show, with its own edits. */
   #turnTo(board: Board) {
+    this.dropKeycode();
     this.#about = null;
     this.#stroke = null;
     this.#set({ board, page: null, open: null, about: null, wrong: null, trouble: null });
@@ -324,8 +340,10 @@ export class Store {
   }
 
   #showSteps(id = this.#state.board?.id ?? '') {
-    const { now, undo, redo } = this.#desk(id);
-    if (id === this.#state.board?.id) this.#set({ canUndo: undo.length > 0, canRedo: redo.length > 0 });
+    const { now: last, undo, redo } = this.#desk(id);
+    const before = this.#before?.id === id ? this.#before.edits : null;
+    const now = before ?? last;
+    if (id === this.#state.board?.id) this.#set({ canUndo: !before && undo.length > 0, canRedo: !before && redo.length > 0 });
     const name = `edits ${id}`;
     if (now.changes.length > 0) this.#keep?.setItem(name, JSON.stringify(now));
     else this.#keep?.removeItem(name);
@@ -334,8 +352,8 @@ export class Store {
   // ---- what's on show
 
   #where = (): Where => {
-    const { tab, layer, keycode, device } = this.#state;
-    return { tab, layer, keycode, device };
+    const { tab, layer, device } = this.#state;
+    return { tab, layer, device };
   };
 
   /** What the editor is for: what the user has opened on the boards, or the device on show if it has settings. */
@@ -347,6 +365,7 @@ export class Store {
 
   /** Shows something else, with nothing open on it. */
   #go(some: Partial<Where>) {
+    this.dropKeycode();
     const before = this.#where();
     const next = { ...before, ...some };
     if (JSON.stringify(next) === JSON.stringify(before) && !this.#state.open) return;
@@ -366,19 +385,19 @@ export class Store {
 
   openTab = (tab: TabName) => this.#go({ tab });
   show = (layer: string) => this.#go({ tab: 'keyboard', layer });
-  showKeycode = (keycode: string | null) => this.#go({ tab: 'keycodes', keycode });
   /** The keyboard's page if it's null. */
   showDevice = (device: string | null) => this.#go({ tab: 'devices', device });
 
   /** Goes to what's at a place. */
   goTo = ({ layer, part, field, keycode, keyboard, template }: At) => {
-    if (keycode) return this.showKeycode(keycode);
+    if (keycode) return this.openKeycode(keycode);
     if (keyboard || template) return this.showDevice(keyboard === 'wled' ? 'wled' : null);
     this.show(layer!);
     this.openEditor(part ? { part } : field === 'trackball' ? { ball: 'left' } : 'layer');
   };
 
   openEditor = (open: Open | null) => {
+    this.dropKeycode();
     this.#stroke = null;
     this.#set({ open, wrong: null, ...(open === null && this.#state.page && { page: { ...this.#state.page, editor: null } }) });
     if (open) this.#refresh();
@@ -419,8 +438,8 @@ export class Store {
     void this.#run();
   }
 
-  undo = () => this.#then((id) => this.#step(id, 'undo', 'redo'));
-  redo = () => this.#then((id) => this.#step(id, 'redo', 'undo'));
+  undo = () => !this.#state.making && this.#then((id) => this.#step(id, 'undo', 'redo'));
+  redo = () => !this.#state.making && this.#then((id) => this.#step(id, 'redo', 'undo'));
 
   /** It shows what the step was made on, or nobody would see what it did. */
   #step(id: string, from: 'undo' | 'redo', to: 'undo' | 'redo') {
@@ -441,7 +460,7 @@ export class Store {
   }
 
   discard = () =>
-    this.#then((id) => {
+    !this.#state.making && this.#then((id) => {
       const desk = this.#desk(id);
       if (desk.now.changes.length === 0) return;
       const none = { changes: [], saved: [] };
@@ -479,8 +498,103 @@ export class Store {
     this.edit({ do: 'add', at: { layer: free }, when: { match: [match] }, ...(like && { like }) });
   };
 
+  // ---- a keycode's menu
+
+  #begin(making: Pick<Making, 'host' | 'name' | 'isNew' | 'isNamed'>) {
+    this.dropKeycode();
+    this.#set({ making: { ...making, why: null }, wrong: null });
+    this.#then((id) => {
+      this.#stroke = null;
+      this.#before = { id, edits: this.#desk(id).now };
+      this.#showSteps(id);
+    });
+  }
+
+  /** One that's made: for a key's `host`, or by itself. */
+  openKeycode = (name: string, host: string | null = null) => {
+    if (!host && this.#state.tab !== 'keyboard') this.openTab('keyboard');
+    this.#begin({ host, name, isNew: false, isNamed: true });
+    this.#refresh();
+  };
+
+  /** One for a key. The core gives it a name, from what the user has searched for if there's something. */
+  newKeycode = async (host: string, typed: string) => {
+    if (!this.#state.page) return;
+    this.#begin({ host, name: null, isNew: true, isNamed: !!typed.trim() });
+    const why = await this.tryEdit({ do: 'new', typed });
+    if (why === null) return;
+    this.dropKeycode();
+    this.tell(why);
+  };
+
+  /** Without a name, a new one is called after what it does. */
+  nameKeycode = async (text: string) => {
+    const { making } = this.#state;
+    if (!making?.name) return;
+    const isNamed = !making.isNew || !!text.trim();
+    this.#set({ making: { ...making, isNamed, why: null } });
+    const why = text.trim() ? await this.tryEdit({ do: 'rename', at: { keycode: making.name }, to: text }) : null;
+    if (why && this.#state.making) this.#set({ making: { ...this.#state.making, why } });
+  };
+
+  /** Closes the menu, with everything as it was before. */
+  dropKeycode = () => {
+    if (!this.#state.making || this.#isEnding) return;
+    this.#set({ making: null, wrong: null });
+    this.#then(() => this.#end(false));
+  };
+
+  /** Closes it with what was done. `give` hears the keycode's name, to put it on the key. */
+  keepKeycode = async (give?: (name: string) => void) => {
+    if (!this.#state.making || this.#isEnding) return;
+    this.#isEnding = true;
+    await new Promise<void>((done) => this.#then(() => done()));
+    const { making, page } = this.#state;
+    const made = page?.keycode;
+    let why = making!.why ?? (made ? null : 'There’s no such keycode any more.');
+    if (made && !why && !making!.isNamed && made.suggested !== made.name) {
+      why = await this.tryEdit({ do: 'rename', at: { keycode: made.name }, to: made.suggested });
+    }
+    if (why) {
+      this.#isEnding = false;
+      this.#set({ making: { ...making!, why } });
+      return;
+    }
+    give?.(this.#state.making!.name!);
+    this.#then(() => this.#close());
+  };
+
+  /** Takes it away, also from its keys. */
+  deleteKeycode = async () => {
+    const edit = this.#state.page?.keycode?.editor.remove?.edit;
+    if (!edit || !this.#state.making || this.#isEnding) return;
+    this.#isEnding = true;
+    const why = await this.tryEdit(edit);
+    if (why) this.tell(why);
+    this.#then(() => this.#close());
+  };
+
+  #close() {
+    this.#isEnding = false;
+    this.#set({ making: null, wrong: null });
+    this.#end(true);
+  }
+
+  /** All of it is one step for Undo, or it never was. */
+  #end(isKept: boolean) {
+    const before = this.#before;
+    this.#before = null;
+    if (!before) return;
+    const desk = this.#desk(before.id);
+    const after = desk.now;
+    desk.now = before.edits;
+    const isOther = JSON.stringify(after.changes) !== JSON.stringify(before.edits.changes);
+    if (isKept && isOther) this.#keepStep(desk, after, this.#where());
+    this.#use(before.id, isKept ? after : before.edits);
+  }
+
   /** Puts the edits on the keyboard. More can be made meanwhile. */
-  save = () => this.#then((id) => void this.#save(id));
+  save = () => !this.#state.making && this.#then((id) => void this.#save(id));
 
   async #save(board: string) {
     const desk = this.#desk(board);
@@ -498,7 +612,8 @@ export class Store {
       if (trouble === null) {
         // every list is from before the save now, those for Undo too
         const all = [...desk.undo, ...desk.redo].flatMap(({ before, after }) => [before, after]);
-        for (const edits of new Set([desk.now, ...all])) edits.saved = [...edits.saved, ...saved];
+        const before = this.#before?.id === board ? [this.#before.edits] : [];
+        for (const edits of new Set([desk.now, ...before, ...all])) edits.saved = [...edits.saved, ...saved];
         this.#stroke = null;
       }
       this.#isStale = true;
@@ -556,34 +671,42 @@ export class Store {
     const isSaving = this.#saving === board.id;
     const { edit, stroke = null } = wanted ?? {};
     // a layer or a keycode that gets a name is the one to show from then on
+    const { making } = this.#state;
     const at = edit?.at as At | undefined;
-    const name = edit?.do === 'add' ? (at!.layer ?? at!.keycode) : edit?.do === 'rename' ? String(edit.to) : null;
+    const name = edit?.do === 'add' ? at!.layer : edit?.do === 'rename' ? String(edit.to) : null;
     const layer = name && at!.layer ? name : where.layer;
-    const keycode = name && at!.keycode ? name : (where.keycode ?? '');
+    const keycode = name && at!.keycode === making?.name ? name : (making?.name ?? null);
     try {
       const page = await this.#shell.ask<Look>({
-        do: 'look', board: board.id, layer, ...(where.tab === 'keycodes' ? { keycode } : { open }), changes, saved, isSaving,
+        do: 'look', board: board.id, layer, open, ...(keycode && { keycode }), changes, saved, isSaving,
         ...(edit && { edit }),
       });
-      const there = { ...where, layer: page.layer, ...(where.tab === 'keycodes' && { keycode: page.keycode }) };
+      const there = { ...where, layer: page.layer };
       const now = { changes: page.changes, saved: [] };
-      if (edit && JSON.stringify(page.changes) !== JSON.stringify(changes)) {
+      // the menu's are one step, once it's done
+      const isMaking = this.#before?.id === board.id;
+      if (edit && !isMaking && JSON.stringify(page.changes) !== JSON.stringify(changes)) {
         const last = desk.undo.at(-1);
         if (last && stroke !== null && stroke === this.#stroke) Object.assign(last, { after: now, to: there });
         else this.#keepStep(desk, now, there);
         this.#stroke = stroke;
       }
       desk.now = now;
-      const isSame = JSON.stringify(this.#where()) === JSON.stringify(where);
+      const isSame = JSON.stringify(this.#where()) === JSON.stringify(where) && this.#state.making?.name === making?.name;
       if (this.#state.board?.id !== board.id || !isSame || this.#opened() !== open) {
         // the user has gone on to something else
         this.#isStale = true;
       } else {
         this.#set({ page: share(this.#state.page, page), trouble: null, ...there, ...(edit && { wrong: null }) });
       }
+      if (making && this.#state.making && isMaking && (keycode || edit?.do === 'new')) {
+        if (page.keycode) this.#set({ making: { ...this.#state.making, name: page.keycode.name } });
+        // it's gone, maybe from another computer
+        else if (!this.#isEnding) this.dropKeycode();
+      }
       this.#showSteps(board.id);
       wanted?.done?.(null);
-      if (open || where.tab === 'keycodes') void this.#askAbout();
+      if (open || making) void this.#askAbout();
     } catch (why) {
       const text = why instanceof Failed ? why.message : String(why);
       const isOnShow = this.#state.board?.id === board.id;
@@ -591,8 +714,10 @@ export class Store {
       if (wanted?.done) return wanted.done(text);
       // next to what it was for, if that's on show
       const at = JSON.stringify(edit.at);
-      const fields = this.#state.page?.editor?.sections.flatMap(({ tabs }) => tabs).flatMap((tab) => tab.fields);
-      if (isOnShow && fields?.some((field) => JSON.stringify(field.at) === at)) this.#set({ wrong: { at, why: text } });
+      const { page } = this.#state;
+      const sections = [page?.editor, page?.keycode?.editor].flatMap((editor) => editor?.sections ?? []);
+      const fields = sections.flatMap(({ tabs }) => tabs).flatMap((tab) => tab.fields);
+      if (isOnShow && fields.some((field) => JSON.stringify(field.at) === at)) this.#set({ wrong: { at, why: text } });
       else this.tell(text);
     }
   }
@@ -611,7 +736,7 @@ export class Store {
     }
     this.#isAskingAbout = false;
     // another keyboard has come on show meanwhile, and nobody has asked about that one
-    if (this.#state.board?.id !== board && (this.#opened() || this.#state.tab === 'keycodes')) void this.#askAbout();
+    if (this.#state.board?.id !== board && (this.#opened() || this.#state.making)) void this.#askAbout();
   }
 
   // ---- what's set for this computer

@@ -138,12 +138,14 @@ Only if the line that starts with `pedals` in `arc status` has 2.0.0 or later.
 
 ## Your own keycodes
 
-On the Keycodes page. Save after each one, as before.
+In the editor of a key, on the Keyboard page. Save to the keyboard after each one, as before.
 
-- [ ] **A34. Add a text.** Click "Add a keycode", give it a name, pick "Text" and type a few words. Put it on a key, on the Keyboard page. The key types the words.
-- [ ] **A35. A tap and a hold.** Add one of the kind "Tap / hold", with one thing for tapped and another for held. Put it on a key: both work.
-- [ ] **A36. Change it.** Change what your keycode types. Every key that has it types the new words. "Where it's used" lists those keys, and a click on one shows it.
-- [ ] **A37. Remove it.** Click the red "Remove it…" button. It's off the keys that had it.
+- [ ] **A34. A new one that types text.** Click a key that you can spare, then "New keycode" under the list. Type a few words under "Text" and click "Add to this key". The key types the words. It was called after them, and a search in another key's list finds it.
+- [ ] **A35. A tap and a hold.** Make one of the type "Tap dance: tap, hold, double tap" the same way. Under "Tap", type `esc` and press Return. Under "Hold", click the red dot and press a key. Click "Add to this key" and save: both work.
+- [ ] **A36. Change it for all its keys.** Put the keycode from A34 on a second key, by searching for it. Click "Edit keycode", change the text and pick a "Default colour", and click "Save" in the menu. Both keys type the new words and have that colour, but for a key that you had given a colour yourself. The menu says "On 2 keys. A change here changes them all."
+- [ ] **A37. Delete it.** Click "Edit keycode", then the red "Delete". It's off all keys that had it.
+- [ ] **A125. Esc drops it.** Click "New keycode", type a text, and press Esc. The list is back, and nothing is unsaved. Do it again with "Edit keycode" and change something first: nothing has changed. "Cancel" and ✕ do the same.
+- [ ] **A126. A macro.** Make one of the type "Macro: keys, text, pauses". Click "Record keys", press three keys, and press Esc. Add a text with "+ Text". Drag a step by its dots to another place. Put it on a key and save: the key does the steps in the order they're listed in.
 
 ## The keyboard itself
 

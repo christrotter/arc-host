@@ -120,7 +120,7 @@ for (const mode of ['light', 'dark']) {
   await wait(1200);
   await seen('editor');
   await press('Escape');
-  for (const page of ['Keycodes', 'Devices', 'Trackball', 'Insights', 'Logs', 'Settings']) {
+  for (const page of ['Devices', 'Trackball', 'Insights', 'Logs', 'Settings']) {
     await click(page);
     if (page === 'Logs') await click('Info');
     if (page === 'Insights') await until('.timeline canvas');

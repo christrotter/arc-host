@@ -232,8 +232,12 @@ class KeyboardScene extends Scene {
     const [long, side] = [Math.max(...size), part.startsWith('L') ? -1 : 1];
     const from = (forward: number, down: number, across = 0) =>
       out.clone().multiplyScalar(forward).addScaledVector(up, -down).addScaledVector(right, across * side).normalize();
-    // tilted back, so that its gear and its arrows both show
-    if (part.endsWith('RING')) return { target: at.clone().addScaledVector(up, long * -0.1), way: from(Math.cos(radians(45)), Math.sin(radians(45))), far: this.farFor(long * 1.52, long * 1.3) + long / 2, up: out.clone() };
+    if (part.endsWith('RING')) {
+      // low, as the user has it in front of them. From further away it's a bit steeper, or its arrows would cover it
+      const far = this.farFor(long * 1.5, long * 0.67);
+      const tilt = radians(54 + (13 * long) / far);
+      return { target: at.clone().addScaledVector(up, long * -0.1).addScaledVector(out, (-0.15 * long ** 2) / far), way: from(Math.cos(tilt), Math.sin(tilt)), far, up: out.clone() };
+    }
     // from outside, tilted towards the user and seen a bit from their side
     if (isWheel(part)) return { target: at.clone().addScaledVector(out, long * -0.18), way: from(Math.cos(radians(30)), -Math.sin(radians(30)), -Math.tan(radians(30))), far: this.farFor(long * 1.45, long * 1.45) + long / 2, up: up.clone() };
     if (part.endsWith('_ball')) return { target: at.clone(), way: from(1, 0.35), far: this.farFor(long * 1.02, long * 1.02) + long / 2, up: up.clone() };

@@ -42,7 +42,7 @@ fn a_ball_is_recorded_once_its_set_to() {
     assert_eq!(app.hear("trackball")["board"], json!(id));
     wait_until("it's kept", || ask(&machine, &id)["balls"][0]["mm"] == 25.4);
     let answer = ask(&machine, &id);
-    assert_eq!((&answer["days"][0]["date"], &answer["days"][0]["firmware"]), (&json!("2026-12-25"), &json!("6.8.0")));
+    assert_eq!((&answer["days"][0]["date"], &answer["days"][0]["firmware"]), (&json!("2026-12-25"), &json!("6.17.0")));
     assert_eq!((&answer["recordings"]["days"], &answer["trouble"]), (&json!(1), &Value::Null));
 
     // only the other one, for which the keyboard has nothing to change

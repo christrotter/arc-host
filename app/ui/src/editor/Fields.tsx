@@ -16,6 +16,8 @@ import { WledInput } from './Wled.tsx';
 
 /** More of them than this don't fit in a line. */
 const MOST_SEGMENTS = 4;
+/** And more than this fill the page, so they're a list. */
+const MOST_CHIPS = 12;
 /** How long a value has to rest before the keyboard plays an effect with it, in ms. */
 const REST = 200;
 
@@ -219,6 +221,16 @@ export function InputView({ row, title, isWrong, hasList, onSet }: InputProps) {
     case 'haptic':
       return <HapticInput row={row} half={input.half} hasList={hasList} onSet={onSet} />;
     case 'choice': {
+      if (input.options.length > MOST_CHIPS) {
+        return (
+          <select
+            className="field-text" aria-label={title} value={input.options.findIndex(({ value }) => value === now)}
+            onChange={({ target }) => onSet(input.options[Number(target.value)]!.value)}
+          >
+            {input.options.map(({ title: words }, i) => <option key={words} value={i}>{words}</option>)}
+          </select>
+        );
+      }
       const Options = input.options.length > MOST_SEGMENTS ? Chips : Segments;
       return <div><Options label={title} options={input.options} on={own} below={now} onPick={(value) => onSet(typeof value === 'boolean' && value === row.otherwise ? null : value)} /></div>;
     }

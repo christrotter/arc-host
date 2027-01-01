@@ -3,7 +3,7 @@
 //!     cargo run --example pretend [FOLDER [CASE]]
 //!
 //! It keeps its files in FOLDER, and knows what's in front on this computer. The keyboard is made up, or it's what a folder
-//! like one of `crates/wire/tests/cases` has. With `ARC_PRETEND_NEW` set they have firmware 6.6 and 2.0. It takes
+//! like one of `crates/wire/tests/cases` has. With `ARC_PRETEND_NEW` set they have firmware 6.17 and 2.0. It takes
 //! commands, a line each: `plug` and `unplug`, with `keyboard`, `pedals` or `second` (another keyboard), `press keyboard`
 //! for a key on it, `roll keyboard` for a push of its right ball and a click (it says so only while it's set to record
 //! that), `bootloader pedals` for its button, `start console` and `stop console` as if somebody ran `qmk console`,

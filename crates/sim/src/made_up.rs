@@ -94,10 +94,10 @@ pub fn new_keyboard(number: u8, times: Times) -> Keyboard {
     keyboard
 }
 
-/// The same with firmware 6.8, whose encoders can show the computer's volume and which can say how its trackballs move.
+/// The same with the newest firmware, 6.17, which has all that Arc Host can set.
 pub fn newest_keyboard(number: u8, times: Times) -> Keyboard {
     let mut keyboard = new_keyboard(number, times);
-    keyboard.firmware.version = [6, 8, 0];
+    keyboard.firmware.version = [6, 17, 0];
     keyboard.other_version = Some(keyboard.firmware.version);
     keyboard
 }

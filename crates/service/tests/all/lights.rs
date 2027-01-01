@@ -215,14 +215,16 @@ fn a_strip_that_was_away_shows_the_newest() {
         say(&bench, keyboard, &[look([red, 1, 1])]);
     }
     wait_until("the app can say so", || machine.status()["wled"]["state"] == "trouble");
-    let warnings = machine.log().iter().filter(|line| line["level"] == "warning").count();
-    assert_eq!(warnings, 1, "it's logged once");
+    let warnings = || machine.log().iter().filter(|line| line["level"] == "warning").count();
+    // the app can say so a moment before the log does
+    wait_until("it's logged", || warnings() > 0);
     wled.state().posts.clear();
     wled.state().is_stuck = false;
     wait_until("it shows the last one", || colour(&wled, 1) == json!([99, 1, 1]));
     let layers = wled.state().posts.iter().filter(|post| post["seg"][0]["id"] == 1).count();
     assert_eq!(layers, 1);
     wait_until("the app can say that too", || machine.status()["wled"]["state"] != "trouble");
+    assert_eq!(warnings(), 1, "it's logged once");
     assert_eq!(machine.has_logged("WLED answers again"), 1);
 }
 

@@ -108,7 +108,8 @@ fn a_save_is_never_half_done() {
         assert_eq!(is_same("_SYMBOLS"), is_same("Grove"), "half of it, cut off at {cut:?}");
         // and then the save can be done again
         let is_old = is_same("_SYMBOLS");
-        second.engine.save(&id, changes).unwrap();
+        let again = second.engine.save(&id, changes);
+        again.unwrap_or_else(|why| panic!("{why:?}, after one that was cut off at {cut:?}"));
         wait_until_settled(&bench, keyboard);
         let after = texts(&bench, keyboard);
         assert!(after[&file("_SYMBOLS")].contains("KC_F9") && after[&file("Grove")].contains("KC_F10"));

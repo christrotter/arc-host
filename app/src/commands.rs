@@ -74,7 +74,7 @@ pub async fn app(bundle_id: Option<String>, name: Option<String>) -> Result<Opti
 pub async fn point(app: AppHandle) -> Result<Option<Shown>, String> {
     let (tell, picked) = channel();
     let run = move || {
-        let hint = "Click on a window of the app. Esc stops";
+        let hint = "Click the app’s window. Esc to cancel.";
         os::pick_app(hint, move |app| _ = tell.send(app));
     };
     let window = window(&app).ok_or("there's no window")?;

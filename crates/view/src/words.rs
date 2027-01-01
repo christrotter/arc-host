@@ -96,7 +96,7 @@ fn number(look: &Lookup, number: u16, on: Device) -> Words {
         }
         0x5000..=0x51FF => {
             let (layer, mods) = (layer(number >> 5 & 0xF), mods(number & 0xF));
-            Words::new(format!("LM {layer}"), format!("{layer} with {mods} while it's held"))
+            Words::new(format!("LM {layer}"), format!("Hold for {layer} with {mods}"))
         }
         0x5200..=0x521F => {
             Words::new(format!("TO {}", layer(number & 0x1F)), format!("Switch to {}", layer(number & 0x1F)))

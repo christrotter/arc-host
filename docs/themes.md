@@ -20,10 +20,10 @@ Your own themes are in `~/Library/Application Support/arc-host/themes`, and your
 
 ## The boards stay as they are
 
-**A theme never changes the picture of the keyboard or the pedals, and neither does a palette.** It's the same in all of them, as System has it: shapes, colours and letters. Only light and dark differ. The colours that the user picks with "Print colours" are their keyboard's, and no theme's (`board-view.md`).
+**A theme never changes the picture of the keyboard or the pedals, and neither does a palette.** It's the same in all of them, as System has it: shapes, colours and letters, in light and dark alike. The colours that the user picks with "Print colours" are their keyboard's, and no theme's (`board-view.md`).
 
 - **The app sees to that:** no name in `theme.json` is for the boards, and rules in `theme.css` don't reach the picture. `tools/theme.mjs look` compares it with System's.
-- **What's round it is yours:** the page behind the boards, the title bar over each (`.board-bar`), the list, the bars, buttons and boxes.
+- **What's round it is yours:** the page behind the boards, their names, the list, the bars, buttons and boxes.
 - **If the picture that you work from has a keyboard in it,** or lines, rivets or lights that would look good on one, use them in the window instead.
 
 ## Palettes
@@ -126,7 +126,7 @@ Every rule in it wins over the app's own, however short. `[data-mode='dark'] .bu
 | `.choices`, `.choice`, `.choice.on` | a list of keycodes |
 | `.block`, `.rows`, `.note` | a part of a page, its lines, and less important text |
 | `.log`, `.line` | the logs on the Metrics page. A line has to stay 22px high |
-| `.model`, `.boards`, `.board-bar` | the keyboard in 3D, the pedals, and the bar over them. The pictures themselves stay as they are |
+| `.model`, `.boards` | where the keyboard or the pedals are, and the pedals' part of the page. The pictures themselves stay as they are |
 
 `app/ui/src/style.css` has the rest. The tool says if a class isn't there.
 
@@ -170,7 +170,7 @@ To have it come with the app, move the folder to `themes/`, set `$schema` to `..
 | `app/ui/src/theme/format.ts` | what a theme is, and what can be wrong with one or with a palette. The app, the tests and the tool all use it |
 | `app/ui/src/theme/palette.ts` | what a palette is, and how every other colour is worked out from it |
 | `app/ui/src/theme/wear.ts` | finds the app's themes and palettes, and puts one of each on the page. The names become CSS variables |
-| `app/ui/src/board/board.css` | the picture of the boards, with colours and a font of its own. `wear.ts` puts a theme's rules in a scope that ends at it (a WebKit from before 2024 has no scopes, so there a rule could still reach it) |
+| `app/ui/src/model/` | the pictures of the boards, which take no colour from a style sheet (`board-view.md`). `wear.ts` puts a theme's rules in a scope that ends at them (a WebKit from before 2024 has no scopes, so there a rule could still reach them) |
 | `app/ui/src/style.css` | the app's own rules, in a CSS layer (`app.css`), which is why a theme's always win. What isn't set is worked out in its `:root` |
 | `app/src/themes.rs` | reads the user's folders, and saves a palette. The page asks once a second whether something has changed, only while one of them is on or the Settings page is open |
 | `tools/theme.mjs`, `tools/theme-look.js` | the tool, and what it does in the page |

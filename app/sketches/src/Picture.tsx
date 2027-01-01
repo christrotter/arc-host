@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 
 import { still } from '../../ui/src/model/lights.ts';
-import { type Holder, type View, theScene } from '../../ui/src/model/scene.ts';
+import { theKeyboard as theScene } from '../../ui/src/model/keyboard.ts';
+import type { Holder, View } from '../../ui/src/model/scene.ts';
 import { type Look, shownAs } from './looks.ts';
 
 interface Props extends Omit<View, 'looks' | 'fins'> {

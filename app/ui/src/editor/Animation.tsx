@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import type { Moves } from '../board/moves.ts';
+import type { Moves } from '../model/moves.ts';
 import { useStore } from '../context.ts';
 import { Button, names } from '../controls.tsx';
 import type { Row } from '../types.ts';

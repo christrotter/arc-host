@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { Ball, Look, Part } from '../types.ts';
-import { theScene } from './scene.ts';
+import type { Scene } from './scene.ts';
 
 export type Mark = 'problem' | 'unsaved' | 'changed' | 'haptic';
 const WORDS: Record<Mark, string> = { problem: 'Problem', unsaved: 'Unsaved', changed: 'Not the default', haptic: 'Own haptic' };
@@ -16,7 +16,7 @@ export function marksAt(about: Part | Ball, hasAll: boolean): Mark[] {
   return ALL.filter((mark) => is[mark] && (hasAll || mark === 'problem' || mark === 'unsaved'));
 }
 
-/** Each part's, by the scene's name for it. The pedals draw theirs themselves (`board/`), but they count too. */
+/** Each part's, by the scene's name for it. */
 export function marksOf(look: Look, hasAll: boolean): Record<string, Mark[]> {
   const all: Record<string, Mark[]> = {};
   const add = (part: string, about: Part | Ball) => {
@@ -28,10 +28,9 @@ export function marksOf(look: Look, hasAll: boolean): Record<string, Mark[]> {
   return all;
 }
 
-/** `at` is where it goes in another drawing. */
-export function Icon({ mark, at }: { mark: Mark; at?: [number, number] }) {
+export function Icon({ mark }: { mark: Mark }) {
   return (
-    <svg className={`mark ${mark}`} {...(at && { x: at[0], y: at[1], width: 12, height: 12 })} viewBox="0 0 12 12" aria-hidden="true">
+    <svg className={`mark ${mark}`} viewBox="0 0 12 12" aria-hidden="true">
       {mark === 'problem' && <><path d="M6 0.8 11.6 11H0.4Z" /><path className="sign" d="M6 4.4V7.2M6 9V9.2" /></>}
       {mark === 'unsaved' && <circle cx="6" cy="6" r="4.4" />}
       {mark === 'changed' && <path d="M6 1 11 6 6 11 1 6Z" />}
@@ -40,28 +39,28 @@ export function Icon({ mark, at }: { mark: Mark; at?: [number, number] }) {
   );
 }
 
-/** They stay on their parts, and what those that are there mean is at the lower left. */
-export function Marks({ of }: { of: Record<string, Mark[]> }) {
+/** They stay on their parts, and what those that are there mean is at the lower left. The keyboard says it for the pedals too. */
+export function Marks({ of, scene, isPedals }: { of: Record<string, Mark[]>; scene: Scene; isPedals: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const parts = Object.entries(of);
   useEffect(() => {
     let at = -1;
-    return theScene().follow(() => {
-      if (at === theScene().moved || !box.current) return;
-      at = theScene().moved;
+    return scene.follow(() => {
+      if (at === scene.moved || !box.current) return;
+      at = scene.moved;
       for (const one of box.current.querySelectorAll<HTMLElement>('[data-on]')) {
-        const spot = theScene().spot(one.dataset.on!);
+        const spot = scene.spot(one.dataset.on!);
         one.style.visibility = spot ? 'visible' : 'hidden';
         if (spot) one.style.translate = `${spot[0].toFixed(1)}px ${spot[1].toFixed(1)}px`;
       }
     });
-  }, [parts.map(([part]) => part).join()]);
+  }, [parts.map(([part]) => part).join(), scene]);
   const count = (mark: Mark) => parts.filter(([, marks]) => marks.includes(mark)).length;
   const there = ALL.filter(count);
   return (
     <div className="marks" ref={box}>
-      {parts.filter(([part]) => !part.startsWith('PEDAL')).map(([part, marks]) => <span key={part} data-on={part}>{marks.map((mark) => <Icon key={mark} mark={mark} />)}</span>)}
-      {there.length > 0 && <ul aria-label="Marks">{there.map((mark) => <li key={mark}><Icon mark={mark} /> {WORDS[mark]} <small>{count(mark)}</small></li>)}</ul>}
+      {parts.filter(([part]) => part.startsWith('PEDAL') === isPedals).map(([part, marks]) => <span key={part} data-on={part}>{marks.map((mark) => <Icon key={mark} mark={mark} />)}</span>)}
+      {!isPedals && there.length > 0 && <ul aria-label="Marks">{there.map((mark) => <li key={mark}><Icon mark={mark} /> {WORDS[mark]} <small>{count(mark)}</small></li>)}</ul>}
     </div>
   );
 }

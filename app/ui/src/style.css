@@ -248,7 +248,8 @@ ol {
 }
 
 /* a device's name over its picture */
-.devices > .named {
+.devices > .named,
+.boards > .named {
   position: absolute;
   top: 8px;
   left: 14px;
@@ -2233,7 +2234,7 @@ button.swatch:hover:enabled {
   pointer-events: none;
 }
 
-/* ---- round the boards. Their picture is in board/board.css */
+/* ---- round the boards. */
 
 /* two thirds for the keyboard and one for the pedals */
 .main.devices {
@@ -2245,51 +2246,18 @@ button.swatch:hover:enabled {
 }
 
 .boards {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
+  display: grid;
+  position: relative;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
 }
 
-.board {
-  position: relative;
-  flex: none;
-  --light: var(--led);
+/* the feet go on below the picture */
+.boards .picture {
+  mask-image: linear-gradient(#000 82%, transparent);
 }
 
-.board-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 8px;
-  overflow: hidden;
-  background: var(--sidebar);
-  border-bottom: 1px solid var(--line);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.board-title {
-  flex-shrink: 0;
-  white-space: pre;
-}
-
-.board-words {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--secondary);
-}
-
-.board-words b {
-  margin-right: 6px;
-  color: var(--text);
-  font-weight: var(--bold);
-}
-
-/* ---- the keyboard in 3D */
+/* ---- the keyboard and the pedals in 3D */
 
 .model {
   position: relative;
@@ -2429,6 +2397,11 @@ button.swatch:hover:enabled {
   border-radius: var(--radius);
   background: none;
   pointer-events: none;
+}
+
+/* the marks say that it isn't saved */
+.model:not(.failed) .spots > .edited::after {
+  content: none;
 }
 
 .model.failed .spots {

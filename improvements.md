@@ -156,7 +156,6 @@ Rows from before 2026-12-26 were written in the firmware's list. In them, a file
 | **versions of a keycode:** a change to a keycode is for every key that has it. With versions, a key could stay on the one it had, or an older one could be brought back (arc-host) | the user, UI review | 2026-12-31 |
 | **edit a template on the Keyboard page,** like a keyboard, from the Developer tab. Now it's copied from a keyboard. Sketch 15 in `app/sketches` (arc-host) | the user, UI review (D16) | 2026-12-31 |
 | **download firmware via GitHub release,** for a computer without the firmware folder. Until then such a computer doesn't flash. It changes "nothing is downloaded" (the user, 2026-12-25), so agree on it first (arc-host) | the user, UI review | 2026-12-31 |
-| **the pedals in 3D too,** like the keyboard, on their page and in their editor. They're the last flat picture, and `app/ui/src/board/` goes with it. Needs photos and a STEP file from the user (arc-host) | the user, UI review | 2026-12-31 |
 
 ### Tools and docs
 
@@ -187,6 +186,7 @@ Rows from before 2026-12-26 were written in the firmware's list. In them, a file
 arc-host's features, from 2026-12-26. One line each, with the date.
 
 - Print colours (2027-01-01, not yet tried by the user in the app): on the Keyboard page, a click on a part of the 3D keyboard and a colour and finish for both halves, one half or that piece, with filaments, metals, colours and schemes of the user's own, and a list to copy. "Use for my keyboard" draws that keyboard in them everywhere. `docs/board-view.md`
+- The pedals in 3D (2027-01-01, not yet seen by the user in the app), from their CAD file, on the Keyboard page and in their editor: led slots and hoods lit as on the real ones, zoomed and turned like the keyboard, and with "What they do" each pedal's text on it or on the rail over it. The flat drawing is gone. `docs/board-view.md`
 - A Metrics page in place of Insights and Logs (2026-12-31, from the UI review; not yet tried by the user): the scan rate with the log of the same time under it, a click on a mark goes to its line, all else that the keyboard counts under "Details", and what happened per day and how long each app layer was there, which `days.jsonl` now keeps. Logs have the newest line at the top, their older files joined, and a search that leaves only what matches. `docs/app.md`, `docs/service.md`
 - Devices as Firmware, Config and Other, and a Developer tab (2026-12-31, from the UI review; not yet tried by the user, installs only on the pretend keyboard): far fewer words in QMK's terms, an install of two clicks that fills the page with its steps, haptics side by side, demos as buttons, both halves in a table, "Find WLED", and "Load previous save" with the last 25 in place of Discard. `docs/app.md` and `docs/firmware.md`
 - "New keycode" in a key's editor, and no Keycodes tab (2026-12-31, from the UI review; not yet tried by the user): a list of ten with a search, and a menu over it to make or change a keycode, which Esc drops. A keycode's default colour goes to all its keys. `docs/app.md`, "An editor"

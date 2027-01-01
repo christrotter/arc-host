@@ -1,6 +1,6 @@
 // What the core says of a led, as the model lights it.
 
-import { STRIPE, colourAt, phaseAt } from '../board/moves.ts';
+import { STRIPE, colourAt, phaseAt } from './moves.ts';
 import type { Led } from '../types.ts';
 import { type Glow, type Rgb, still } from './lights.ts';
 

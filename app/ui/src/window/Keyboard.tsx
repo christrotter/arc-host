@@ -72,7 +72,7 @@ export function Keyboard({ page, layer }: { page: Look; layer: LayerRow }) {
       <main className={names({ main: true, devices: true })} inert={isEditing || isColouring}>
         <Model look={page} legends={legends} hasPalm={hasPalm} isAway={isEditing || isColouring} chosen={chosen} onChoose={store.choose} onOpen={store.openEditor} />
         {chosen.length > 0 && !isEditing && <Chosen />}
-        <Pedals look={page} open={open} hasAll={legends === 'assigned'} onOpen={store.openEditor} />
+        <Pedals look={page} legends={legends} isAway={isEditing || isColouring} onOpen={store.openEditor} />
         <Named />
       </main>
       {isColouring && <Print key={board?.id} page={page} board={board?.id ?? null} onClose={() => setPrinting(false)} />}

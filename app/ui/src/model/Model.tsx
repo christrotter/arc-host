@@ -1,23 +1,34 @@
-// The keyboard in 3D with a layer on it. Its parts are also buttons that nobody sees, for the keyboard and for screen readers.
+// The keyboard or the pedals in 3D with a layer on it. Its parts are also buttons that nobody sees, for the keyboard and for screen readers.
 
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 
-import deviceFile from '../../../../devices/arcboard_mk22.json' with { type: 'json' };
-import { type Spot, inOrder, isWay, nearest } from '../board/focus.ts';
-import type { Device } from '../board/geometry.ts';
+import keyboardFile from '../../../../devices/arcboard_mk22.json' with { type: 'json' };
+import pedalsFile from '../../../../devices/arcpedals_mk2.json' with { type: 'json' };
 import { names } from '../controls.tsx';
 import type { Ball, Look, Open, Part } from '../types.ts';
 import { Marks, Said, marksOf } from './Marks.tsx';
 import { groupOf } from './coats.ts';
+import { type Device, type Spot, inOrder, isWay, nearest } from './focus.ts';
 import { glowOf } from './glow.ts';
-import { type Holder, type Turn, type View, type Shown, theScene } from './scene.ts';
+import { theKeyboard } from './keyboard.ts';
+import { thePedals } from './pedals.ts';
+import type { Holder, Scene, Turn, View, Shown } from './scene.ts';
 
-/** A wing's logo and what's around it are one thing to click, and its editor has both. */
-const PARTS = inOrder([
-  ...(deviceFile as Device).parts.flatMap(({ names: both, kind }) => both.map((name) => ({ name, kind: kind as Spot['kind'] })))
-    .filter(({ name }) => !name.endsWith('_PANEL_SURROUND')),
-  ...(['left', 'right'] as const).map((name) => ({ name, kind: 'ball' as const })),
-]);
+/** What's drawn: its parts, in the order that Tab goes through them, and the scene it's in. */
+interface Drawn {
+  parts: Omit<Spot, 'bounds'>[];
+  scene(): Scene;
+}
+const partsIn = (file: Device) => file.parts.flatMap(({ names: both, kind }) => both.map((name) => ({ name, kind: kind as Spot['kind'] })));
+const KEYBOARD: Drawn = {
+  // a wing's logo and what's around it are one thing to click, and its editor has both
+  parts: inOrder([
+    ...partsIn(keyboardFile).filter(({ name }) => !name.endsWith('_PANEL_SURROUND')),
+    ...(['left', 'right'] as const).map((name) => ({ name, kind: 'ball' as const })),
+  ]),
+  scene: theKeyboard,
+};
+const PEDALS: Drawn = { parts: inOrder(partsIn(pedalsFile)), scene: thePedals };
 const BALLS = ['left', 'right'];
 
 /** The scene's name for a part, and back. */
@@ -26,15 +37,15 @@ export const inLook = (part: string) => (part === 'L_ball' ? 'left' : part === '
 export const openOf = (name: string): Exclude<Open, 'layer'> => (name === 'left' || name === 'right' ? { ball: name } : { part: name });
 export const nameOf = (open: Exclude<Open, 'layer'>) => ('part' in open ? open.part : open.ball);
 const isPanel = (name: string) => name.includes('_PANEL');
-/** What can be picked together with others: a ball and a led panel can't. */
-const isKey = (name: string) => !BALLS.includes(name) && !isPanel(name);
+/** What can be picked together with others: a ball, a led panel and a pedal can't. */
+const isKey = (name: string) => !BALLS.includes(name) && !isPanel(name) && !name.startsWith('PEDAL');
 /** In the order of the keyboard, so what's copied is pasted in the same. */
-const inOrderOf = (chosen: Set<string>) => PARTS.flatMap(({ name }) => (chosen.has(name) ? [name] : []));
+const inOrderOf = (chosen: Set<string>) => KEYBOARD.parts.flatMap(({ name }) => (chosen.has(name) ? [name] : []));
 /** How far the pointer goes with the button down before it's a drag, in pixels. */
 const DRAG = 6;
 
 /** What the scene shows of a layer. `turn` is which of an encoder's leds are on: at rest, turned left or right. */
-export function useLayer(look: Look, turned: string | null = null, turn = 0): Pick<View, 'looks' | 'fins' | 'screen'> {
+export function useLayer(look: Look, turned: string | null = null, turn = 0): Pick<View, 'looks' | 'fins' | 'hoods' | 'screen'> {
   return useMemo(() => ({
     looks: Object.fromEntries(Object.entries(look.parts).map(([name, { caps, leds }]): [string, Shown] => [name, {
       text: caps.map((cap) => cap.text).filter(Boolean).join(' '),
@@ -42,12 +53,13 @@ export function useLayer(look: Look, turned: string | null = null, turn = 0): Pi
       isBelow: caps.every((cap) => cap.isBelow),
     }])),
     fins: look.fins.map((led, i) => led && glowOf(led, `fin${i}`)),
+    hoods: glowOf(look.posts, 'hoods'),
     screen: look.screen,
   }), [look, turned, turn]);
 }
 
 /** Where the one scene is while this is on the page. A computer that can't draw it still has the parts, as a list of buttons. */
-function useScene(view: View) {
+function useScene(view: View, theScene = theKeyboard) {
   const [hasFailed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const holder = useRef<Holder | null>(null);
@@ -62,24 +74,24 @@ function useScene(view: View) {
     }
     holder.current = own;
     return () => theScene().leave(own);
-  }, []);
+  }, [theScene]);
   useEffect(() => {
     if (!holder.current) return;
     holder.current.view = view;
     theScene().changed(holder.current);
   });
-  useEffect(() => (hasFailed ? undefined : byHand(box.current!)), [hasFailed]);
+  useEffect(() => (hasFailed ? undefined : byHand(box.current!, theScene())), [hasFailed, theScene]);
   return { box, hasFailed };
 }
 
-/** The wheel zooms to the pointer, and the middle button turns the keyboard until it's let go. Meanwhile nothing's pointed at. */
-function byHand(box: HTMLElement) {
+/** The wheel zooms to the pointer, and the middle button turns it all until it's let go. Meanwhile nothing's pointed at. */
+function byHand(box: HTMLElement, scene: Scene) {
   let from: { id: number; x: number; y: number } | null = null;
   const all: { [name in 'wheel' | 'mousedown' | 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel']?: (event: never) => void } = {
     wheel: (event: WheelEvent) => {
       event.preventDefault();
       // some mice count in lines
-      theScene().closer(event.deltaY * (event.deltaMode ? 16 : 1), event.clientX, event.clientY);
+      scene.closer(event.deltaY * (event.deltaMode ? 16 : 1), event.clientX, event.clientY);
     },
     // or the browser starts to scroll with it
     mousedown: (event: MouseEvent) => event.button === 1 && event.preventDefault(),
@@ -88,12 +100,12 @@ function byHand(box: HTMLElement) {
       from = { id: event.pointerId, x: event.clientX, y: event.clientY };
       box.setPointerCapture(event.pointerId);
       box.classList.add('turning');
-      theScene().hover(null);
+      scene.hover(null);
     },
     pointermove: (event: globalThis.PointerEvent) => {
       if (from?.id !== event.pointerId) return;
       event.stopPropagation();
-      theScene().turnBy(event.clientX - from.x, event.clientY - from.y);
+      scene.turnBy(event.clientX - from.x, event.clientY - from.y);
       Object.assign(from, { x: event.clientX, y: event.clientY });
     },
     pointerup: (event: globalThis.PointerEvent) => event.button === 1 && letGo(),
@@ -103,7 +115,7 @@ function byHand(box: HTMLElement) {
     if (!from) return;
     from = null;
     box.classList.remove('turning');
-    theScene().letGo();
+    scene.letGo();
   };
   // the wheel's has to be able to keep the page from scrolling, which React's own can't
   for (const [name, hear] of Object.entries(all)) box.addEventListener(name, hear as EventListener, { passive: false });
@@ -118,20 +130,24 @@ export type Legends = 'printed' | 'assigned';
 
 interface ModelProps {
   look: Look;
+  isPedals?: boolean;
   legends: Legends;
-  hasPalm: boolean;
+  hasPalm?: boolean;
   /** something else has the scene for now */
   isAway: boolean;
-  /** the keys that are picked together */
-  chosen: string[];
-  onChoose(chosen: string[]): void;
+  /** the keys that are picked together, which the pedals have none of */
+  chosen?: string[];
+  onChoose?(chosen: string[]): void;
   onOpen(open: Open): void;
 }
 
+const NONE: string[] = [];
+
 /** All of it, to pick a part from. */
-export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen }: ModelProps) {
-  const view: View = { part: null, ...useLayer(look), legends, hasPalm, background: null };
-  const { box, hasFailed } = useScene(view);
+export function Model({ look, isPedals = false, legends, hasPalm = true, isAway, chosen = NONE, onChoose, onOpen }: ModelProps) {
+  const { parts: PARTS, scene: theScene } = isPedals ? PEDALS : KEYBOARD;
+  const view: View = { part: null, ...useLayer(look), legends, hasPalm, background: null, isCovered: isPedals && isAway };
+  const { box, hasFailed } = useScene(view, theScene);
   const over = useRef<HTMLDivElement>(null);
   const [pointed, setPointed] = useState<{ name: string; x: number; y: number } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -145,7 +161,7 @@ export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen
     if (!isKey(name)) return;
     const next = new Set(chosen);
     if (!next.delete(name)) next.add(name);
-    onChoose(inOrderOf(next));
+    onChoose?.(inOrderOf(next));
   };
   const within = ({ x, y, toX, toY }: { x: number; y: number; toX: number; toY: number }) => {
     const { left, top } = box.current!.getBoundingClientRect();
@@ -172,7 +188,7 @@ export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen
         if (button) Object.assign(button.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
       }
     });
-  }, [isAway, hasFailed]);
+  }, [isAway, hasFailed, PARTS, theScene]);
   /** what was opened with the keyboard, to go on from there once it's closed */
   const last = useRef<string | null>(null);
   useEffect(() => {
@@ -184,7 +200,7 @@ export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen
   const about = (name: string): Ball | Part | undefined => (BALLS.includes(name) ? look.balls[name === 'left' ? 0 : 1] : look.parts[name]);
   const point = (event: PointerEvent<HTMLDivElement>) => {
     const from = down.current;
-    if (from && from.id === event.pointerId) {
+    if (onChoose && from && from.id === event.pointerId) {
       const now = { x: from.x, y: from.y, toX: event.clientX, toY: event.clientY };
       if (drawn || Math.hypot(now.toX - now.x, now.toY - now.y) > DRAG) {
         if (!drawn) event.currentTarget.setPointerCapture(event.pointerId), leave();
@@ -232,14 +248,14 @@ export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen
         down.current = null;
         if (!drawn) return;
         wasDrag.current = true;
-        onChoose(inOrderOf(new Set([...(shiftKey ? chosen : []), ...within(drawn)])));
+        onChoose?.(inOrderOf(new Set([...(shiftKey ? chosen : []), ...within(drawn)])));
         setDrawn(null);
       }}
       onPointerCancel={() => ((down.current = null), setDrawn(null))}
       onClick={({ clientX, clientY, shiftKey, target }) => {
         if (hasFailed || wasDrag.current || (target as Element).closest('[data-part]')) return;
         const part = theScene().at(clientX, clientY);
-        if (!part) return onChoose([]);
+        if (!part) return onChoose?.([]);
         if (shiftKey) turn(inLook(part));
         else leave(), onOpen(openOf(inLook(part)));
       }}
@@ -261,7 +277,7 @@ export function Model({ look, legends, hasPalm, isAway, chosen, onChoose, onOpen
           );
         })}
       </div>
-      {!isAway && !hasFailed && <Marks of={marks} />}
+      {!isAway && !hasFailed && <Marks of={marks} scene={theScene()} isPedals={isPedals} />}
       {drawn && (
         <div
           className="drawn"
@@ -302,7 +318,9 @@ interface CloseProps {
 /** One part from close by. */
 export function Close({ look, part, legends, turn, roll, isBare, onTurn, onPick }: CloseProps) {
   const way: Turn = turn === 1 ? 'left' : turn === 2 ? 'right' : null;
-  const { box, hasFailed } = useScene({ part, ...useLayer(look, part, turn), legends, turn: way, background: isBare ? null : '#0c0d0f', ...(roll !== undefined && { roll }) });
+  const isPedals = part.startsWith('PEDAL');
+  const { scene: theScene } = isPedals ? PEDALS : KEYBOARD;
+  const { box, hasFailed } = useScene({ part, ...useLayer(look, part, turn), legends, turn: way, background: isBare ? null : '#0c0d0f', ...(roll !== undefined && { roll }) }, theScene);
   const turnOf = (one: string | null) => (one === 'turn-left' ? 1 : one === 'turn-right' ? 2 : 0);
   const isDpad = part.includes('_DPAD_');
   return (
@@ -316,8 +334,8 @@ export function Close({ look, part, legends, turn, roll, isBare, onTurn, onPick 
       onPointerLeave={() => turn && onTurn?.(0)}
       onClick={({ clientX, clientY }) => {
         if (hasFailed) return;
-        const at = isDpad ? theScene().at(clientX, clientY) : null;
-        if (at?.startsWith(part.slice(0, 6)) && at !== part) onPick?.(at);
+        const at = isDpad || isPedals ? theScene().at(clientX, clientY) : null;
+        if (at?.startsWith(part.slice(0, isPedals ? 8 : 6)) && at !== part) onPick?.(at);
         const way = onTurn && theScene().at(clientX, clientY);
         if (way?.startsWith('turn-')) onPick?.(way);
       }}
@@ -340,7 +358,7 @@ export function Pieces({ look, hasPalm, isLit, marked, onPick }: PiecesProps) {
   const from = useRef<{ x: number; y: number; id: number; isDrag: boolean } | null>(null);
   const wasDrag = useRef(false);
   const at = (x: number, y: number) => {
-    const piece = theScene().pieceAt(x, y);
+    const piece = theKeyboard().pieceAt(x, y);
     return piece && groupOf(piece) ? piece : null;
   };
   if (hasFailed) return <p className="note">This computer can’t show the keyboard in 3D. Pick a part in the list.</p>;
@@ -356,19 +374,19 @@ export function Pieces({ look, hasPalm, isLit, marked, onPick }: PiecesProps) {
         const held = from.current;
         if (!held || held.id !== pointerId) {
           const piece = at(clientX, clientY);
-          theScene().hover(piece);
+          theKeyboard().hover(piece);
           currentTarget.style.cursor = piece ? 'pointer' : '';
           return;
         }
         if (!held.isDrag && Math.hypot(clientX - held.x, clientY - held.y) <= DRAG) return;
-        if (!held.isDrag) currentTarget.setPointerCapture(pointerId), theScene().hover(null);
-        theScene().drag(clientX - held.x, clientY - held.y);
+        if (!held.isDrag) currentTarget.setPointerCapture(pointerId), theKeyboard().hover(null);
+        theKeyboard().drag(clientX - held.x, clientY - held.y);
         from.current = { x: clientX, y: clientY, id: pointerId, isDrag: true };
         wasDrag.current = true;
       }}
       onPointerUp={() => (from.current = null)}
       onPointerCancel={() => (from.current = null)}
-      onPointerLeave={() => theScene().hover(null)}
+      onPointerLeave={() => theKeyboard().hover(null)}
       onClick={({ clientX, clientY }) => {
         const piece = !wasDrag.current && at(clientX, clientY);
         if (piece) onPick(piece);

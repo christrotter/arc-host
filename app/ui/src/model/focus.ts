@@ -1,6 +1,10 @@
 // Which part the Tab and arrow keys go to.
 
-import type { Kind } from './geometry.ts';
+/** A device's file, as far as the page reads it: what its parts are called on the left and on the right. */
+export interface Device {
+  parts: { names: string[]; kind: string }[];
+}
+type Kind = 'panel' | 'ring' | 'key' | 'thumb' | 'paddle' | 'dpad' | 'wheel' | 'main' | 'secondary' | 'side';
 
 /** What's there to go to, and where. */
 export interface Spot {

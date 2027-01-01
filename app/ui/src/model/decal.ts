@@ -49,16 +49,26 @@ const PAINT = `
   }`;
 const PLACE = 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 
+/** Where a pedal's led shines through, as shares of its face from the upper left. */
+export interface Slot {
+  x: number;
+  y: number;
+  wide: number;
+  high: number;
+}
+
 export class Cap {
   readonly mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>;
   private readonly canvas: HTMLCanvasElement;
   private readonly texture: T.CanvasTexture;
   private readonly part: string;
+  private readonly slot: Slot | undefined;
   /** undefined before anything's on it */
   private last: string | null | undefined;
 
-  constructor(frame: Frame, part: string) {
+  constructor(frame: Frame, part: string, slot?: Slot) {
     this.part = part;
+    this.slot = slot;
     this.canvas = canvasFor(frame.size, PX);
     this.texture = new T.CanvasTexture(this.canvas);
     this.texture.anisotropy = 8;
@@ -98,27 +108,32 @@ export class Cap {
     pen.translate(-2 * w, 0);
     this.legend(pen, w, '#00ff00');
     pen.restore();
-    this.legend(pen, w, '#ff0000');
+    // a pedal's slot is in its shape
+    if (!this.slot) this.legend(pen, w, '#ff0000');
     const own = LEGENDS[this.part];
     if (own === 'F' || own === 'J') {
       pen.fillStyle = '#500000';
       pen.fillRect(w * 0.36, h * 0.88, w * 0.28, 5);
     }
     if (!text) return;
-    let size = text.length === 1 ? 88 : 62;
+    const room = this.slot ? h * (0.96 - this.slot.y - this.slot.high) : 0;
+    let size = this.slot ? Math.min(this.slot.wide ? 64 : 96, room * 0.8) : text.length === 1 ? 88 : 62;
     const font = () => (pen.font = `600 ${size}px system-ui, sans-serif`);
     font();
     while (pen.measureText(text).width > w - 24 && size > 20) (size -= 4), font();
     pen.fillStyle = '#0000ff';
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
-    pen.fillText(text, w / 2, h * (this.part.includes('THUMB') ? 0.62 : 0.68), w - 8);
+    pen.fillText(text, w / 2, h * (this.slot ? (1.04 + this.slot.y + this.slot.high) / 2 : this.part.includes('THUMB') ? 0.62 : 0.68), w - 8);
   }
 
   private legend(pen: CanvasRenderingContext2D, w: number, colour: string) {
     const legend = LEGENDS[this.part] ?? '▬';
     pen.fillStyle = pen.strokeStyle = colour;
-    if (legend === '▬') {
+    if (this.slot) {
+      const { height: h } = this.canvas;
+      pen.fillRect(w * this.slot.x, h * this.slot.y, w * this.slot.wide, h * this.slot.high);
+    } else if (legend === '▬') {
       pen.fillRect(w * 0.23, w * (this.part.includes('THUMB') ? 0.2 : 0.1), w * 0.54, w * 0.14);
     } else if (legend === '~') {
       pen.lineWidth = w * 0.11;

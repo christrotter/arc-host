@@ -112,8 +112,8 @@ export function wear(theme: Theme, palette: Palette, mode: Mode, keyboards: stri
   for (const [part, colour] of Object.entries(plain(palette.colours, keyboards))) root.setProperty(`--${part}`, colour);
   const all = namesFor(theme, palette, mode, keyboards);
   for (const [name, value] of Object.entries(all)) root.setProperty(`--${name}`, value);
-  // for all but the picture of the boards. A WebKit from before 2024 has no scopes
-  rules.replaceSync('CSSScopeRule' in window ? `@scope (:root) to (.board svg) {\n${theme.css}\n}` : theme.css);
+  // for all but the pictures of the keyboard and the pedals. A WebKit from before 2024 has no scopes
+  rules.replaceSync('CSSScopeRule' in window ? `@scope (:root) to (.model > .picture) {\n${theme.css}\n}` : theme.css);
   // white for as long as it can be read, as macOS has it
   for (const name of ['accent', 'selection']) {
     if (!(`on-${name}` in all)) root.setProperty(`--on-${name}`, inkOn(resolved(`var(--${name})`), 0.36));
@@ -137,8 +137,3 @@ function inkOn(colour: number[], most = 0.18): string {
   const [red, green, blue] = colour.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue! > most ? '#000000' : '#ffffff';
 }
-
-const hexOf = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
-
-/** The same for a led's colour. */
-export const inkOnHex = (hex: string) => inkOn(hexOf(hex));

@@ -7,7 +7,6 @@ import { type Colours, coloursFor, coloursIn, contrast, inkFor, plain, withColou
 
 const at = (path: string) => new URL(`../../../${path}`, import.meta.url);
 const style = readFileSync(at('app/ui/src/style.css'), 'utf8');
-const boards = readFileSync(at('app/ui/src/board/board.css'), 'utf8');
 
 const folder = (id: string, files: Record<string, string | object>): Folder => ({
   id, isOwn: true, files: Object.fromEntries(Object.entries(files).map(([name, has]) => [name, typeof has === 'string' ? has : JSON.stringify(has)])),
@@ -37,21 +36,6 @@ test('the names that a theme can set are the ones that the style sheet has', () 
   // the rest are the app's own: what a led shows, what a part of the page tells what's in it, and a graph's lines
   const own = /^(series-\d|led|light|shown|paint|ink|level|on-level|wide)$/;
   for (const [, name] of style.matchAll(/var\(--([\w-]+)/g)) assert.ok(own.test(name!) || name! in TOKENS, name);
-});
-
-test('the picture of the boards has colours of its own', () => {
-  const start = boards.slice(0, boards.indexOf('.board path'));
-  const set = [...start.matchAll(/^ {2}--([\w-]+): .*;$/gm)];
-  assert.ok(set.length > 20 && set.every(([line]) => line.endsWith(' !important;')), 'nothing that a theme sets round it gets in');
-  // what the led shows, and what the board's own rules work out from that
-  const names = new Set([...set.map(([, name]) => name!), 'led', 'shown', 'paint', 'ink']);
-  for (const [, name] of boards.matchAll(/var\(--([\w-]+)/g)) assert.ok(names.has(name!), name);
-  // they're System's own
-  const { light, dark } = JSON.parse(readFileSync(at('themes/system/theme.json'), 'utf8')).palettes.macos;
-  const [inLight, inDark] = start.split(':root[data-mode') as [string, string];
-  for (const name of ['window', 'text', 'line']) {
-    assert.ok(inLight.includes(`--${name}: ${light[name]} !`) && inDark.includes(`--${name}: ${dark[name]} !`), name);
-  }
 });
 
 test('a palette gives every colour that a theme needs', () => {

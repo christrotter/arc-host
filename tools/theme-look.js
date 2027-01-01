@@ -82,11 +82,11 @@ const measure = (mode, page) => {
   }
 };
 
-/** How the boards are drawn, but for their size, which goes by the room, and for what's lit, as leds can move. */
-const drawing = () => all('.boards svg, .boards svg :is(g, path, text)').filter((one) => !one.closest('.lit')).map((one) => {
+/** What a theme could do to the pictures of the keyboard and the pedals. Their own colours come from no style sheet. */
+const drawing = () => all('.model, .model > .picture').map((one) => {
   const has = getComputedStyle(one);
-  const how = ['fill', 'stroke', 'strokeWidth', 'opacity', 'filter', 'display', 'visibility', 'fontFamily', 'fontWeight', 'letterSpacing', 'textTransform'];
-  return [one.getAttribute('class') ?? one.localName, ...how.map((name) => `${name} ${has[name]}`)];
+  const how = ['filter', 'opacity', 'mixBlendMode', 'display', 'visibility', 'transform', 'maskImage', 'clipPath'];
+  return [one.className, ...how.map((name) => `${name} ${has[name]}`)];
 });
 const wear = async (theme, palette, mode) => {
   await invoke('ask', { request: { do: 'settings', change: { app: { theme, appearance: mode, palettes: { [theme]: palette } } } } });
@@ -104,8 +104,8 @@ for (const mode of ['light', 'dark']) {
   await wear(THEME, PALETTE, mode);
   const now = drawing();
   const other = now.findIndex((one, i) => one.join() !== right[i]?.join());
-  if (right.length < 20 || now.length !== right.length || other >= 0) {
-    const how = other < 0 ? `${now.length} shapes, not ${right.length}` : `"${now[other][0]}" has ${now[other].filter((one, i) => one !== right[other]?.[i]).join(', ')}`;
+  if (right.length < 4 || now.length !== right.length || other >= 0) {
+    const how = other < 0 ? `${now.length} pictures, not ${right.length}` : `"${now[other][0]}" has ${now[other].filter((one, i) => one !== right[other]?.[i]).join(', ')}`;
     drawn.push(`${THEME}: the boards don't look as in System, ${mode}: ${how}`);
   }
   const seen = async (page) => {

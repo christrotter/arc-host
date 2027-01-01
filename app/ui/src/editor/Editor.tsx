@@ -8,7 +8,6 @@ import { useHere, useStore } from '../context.ts';
 import { Button, Segments, names } from '../controls.tsx';
 import { Close, type Legends, inScene } from '../model/Model.tsx';
 import type { Editor as Shown, Look, Open } from '../types.ts';
-import { Pedals } from '../window/Pedals.tsx';
 import { Dial, isSpeed } from './Dial.tsx';
 import { Remove, Reset, Sections } from './Fields.tsx';
 import { TapSpot } from './Keycode.tsx';
@@ -54,7 +53,6 @@ export function Editor({ page, editor, open, legends, onClose }: Props) {
   // the ones that a page without pictures would have in a row are in the middle too
   const middle = editor.sections.filter((section) => !left.includes(section) && !right.includes(section));
   const isBall = open !== 'layer' && 'ball' in open;
-  const isPedal = !!name?.startsWith('PEDAL');
   const about = name && (isBall ? page.balls[name === 'left' ? 0 : 1] : page.parts[name]);
   const turns = !!name && (page.parts[name]?.leds.length ?? 0) > 1;
   const key = left.length === 1 && !turns ? left[0]!.tabs[0]?.fields[0]?.rows.find(({ input }) => input.type === 'keycode') : undefined;
@@ -113,7 +111,7 @@ export function Editor({ page, editor, open, legends, onClose }: Props) {
           <div className="tap-hold" ref={setSpot} />
           {speed
             ? <Dial field={speed.field} row={speed.row}>{(roll) => <Close look={page} part={partOf(open)} legends={legends} turn={0} roll={roll} isBare />}</Dial>
-            : <div className="stage">{isPedal ? <Pedals hasAll={legends === 'assigned'} look={page} open={open} onOpen={store.openEditor} /> : picture}</div>}
+            : <div className="stage">{picture}</div>}
         </div>
         {side('right', right)}
       </TapSpot>

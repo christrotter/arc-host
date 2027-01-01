@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import { names } from '../../ui/src/controls.tsx';
 import type { Mark } from './data.ts';
-import { theScene } from '../../ui/src/model/scene.ts';
+import { theKeyboard as theScene } from '../../ui/src/model/keyboard.ts';
 
 export const WORDS: Record<Mark, string> = { problem: 'Problem', unsaved: 'Unsaved', changed: 'Not the default', haptic: 'Own haptic' };
 const ALL: Mark[] = ['problem', 'unsaved', 'changed', 'haptic'];

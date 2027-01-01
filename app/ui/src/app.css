@@ -1,3 +1,2 @@
 /* The app's own style in a layer, so that whatever rule a theme has wins over it, however it's written. */
 @import './style.css' layer(app);
-@import './board/board.css' layer(app);

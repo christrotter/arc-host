@@ -1,7 +1,7 @@
 // What the service says, as `docs/service.md` has it. The names and values in here are the core's: the page shows them
 // and sends them back, and never needs to know what one means.
 
-import type { Moves } from './board/moves.ts';
+import type { Moves } from './model/moves.ts';
 import type { Print } from './print/paint.ts';
 
 /** A value of the core's. */

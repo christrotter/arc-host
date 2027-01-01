@@ -7,7 +7,7 @@ Each round is a page on a private whiteboard with pictures, numbered findings an
 | Round | State |
 |---|---|
 | 1. Global: what every page shares | closed 2026-12-27, built 2026-12-31 but for what's under "Not in it yet" there |
-| 2. Keyboard, with its editors | closed 2026-12-28, built 2026-12-31 but for what needs firmware and the pedals in 3D |
+| 2. Keyboard, with its editors | closed 2026-12-28, built 2026-12-31 and the pedals in 3D on 2027-01-01 |
 | 3. Keycodes | closed 2026-12-31, built the same night: the tab is gone, and the key's editor took over |
 | 4. Devices, with firmware | closed 2026-12-31, built the same night |
 | 5. Trackball | closed 2026-12-31, built the same night |
@@ -210,7 +210,7 @@ It covers K11, K12, K15, K17 to K20, K24 and K26. What's settled for it:
 - **A trackball has a speed for scrolling and one for pointing.** Built 2027-01-01, for keyboard firmware 6.15 on. With an older one there's one "Speed", as before.
 - **A tool to try out what colours to print the keyboard in:** click a part of the model and change its colour.
 - The model file stays out of the repo until the app needs it, for its size only. It's in since 2026-12-31 (the user), as `devices/arcboard_mk22.glb`. The CAD file isn't.
-- The pedals come later in the same way, from photos and a STEP file of the user's.
+- The pedals come later in the same way, from a STEP file of the user's (built 2027-01-01).
 
 Decided after trying the second version (2026-12-31):
 
@@ -248,7 +248,7 @@ The page, its editors, the marks, the words, and the tabs and Save buttons on ev
 **Decided, but not in it yet:**
 
 - Separate speeds for scrolling and pointing, from firmware 6.15 (built 2027-01-01).
-- The pedals in 3D, which needs their photos and STEP file.
+- The pedals in 3D (built 2027-01-01).
 
 **What was settled while building the last of it** (Claude's, 2026-12-31):
 
@@ -263,7 +263,7 @@ Claude's, from reading the app's code (2026-12-31), and followed.
 - **What's easy:** each page is on its own. Only the Keyboard page uses the flat picture (`app/ui/src/board/`) and the box for editing (`editor/Editor.tsx`), and the core gives the new page the same data. So it's replaced as a whole, with no switch between old and new.
 - **The top bar and the Save buttons go first, on every page at once,** or the app would have two ways to save.
 - **The inputs are shared** with Keycodes and Devices (`editor/Fields.tsx`). They change in place for all three, never as a second set.
-- **The pedals stay flat until their model is there.** That's the one place where old and new show together.
+- **The pedals stay flat until their model is there.** That's the one place where old and new show together. (Over since 2027-01-01.)
 - **The core keeps deciding what can be set.** The sketches have their settings written out, so their editors are a guide and not code to copy. The 3D scene can be moved over.
 - **To find out first:** how fast the 3D is in the app's own web view (it was only tried in Chrome), arrow keys and spoken names for parts, which the flat picture has, and the app's content rules, which block loading a model file.
 - **Needs the user:** the model file has to be in the app, and the repo is treated as public.

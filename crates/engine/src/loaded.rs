@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use model::{
-    Board, Front, HapticMotor, KeyboardSettings, Layer, Lookup, MotorKind, Names, Os, PartKind, Pedals, Place, Problem,
-    Recorded, Setup,
+    Board, Front, HapticMotor, KeyboardSettings, Layer, Lookup, MotorKind, Names, OWN_TIMING, Os, PartKind, Pedals,
+    Place, Problem, Recorded, Setup,
 };
 use serde_json::{Value, json};
 use wire::files::{
@@ -474,10 +474,14 @@ impl Loaded {
 
 /// The motors that a keyboard is to have, by what its firmware can be set to: `own` has values only if that has them.
 fn motor_for(own: HapticMotor, wanted: Option<HapticMotor>) -> Result<HapticMotor, String> {
-    let HapticMotor { kind, drive } = wanted.unwrap_or(HapticMotor::only(MotorKind::Lra));
+    let HapticMotor { kind, drive, timing } = wanted.unwrap_or(HapticMotor::only(MotorKind::Lra));
     let drive = drive.unwrap_or(kind.built_in());
     if own.drive.is_none() && drive != kind.built_in() {
         return Err("its firmware has the motors' values built in. They can be set from 6.3 on".into());
     }
-    Ok(HapticMotor { kind, drive: own.drive.map(|_| drive) })
+    let timing = timing.unwrap_or(OWN_TIMING);
+    if own.timing.is_none() && timing != OWN_TIMING {
+        return Err("its firmware has the motors' timing built in. It can be set from 6.17 on".into());
+    }
+    Ok(HapticMotor { kind, drive: own.drive.map(|_| drive), timing: own.timing.map(|_| timing) })
 }

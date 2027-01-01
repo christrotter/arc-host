@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use model::{
     Automouse, Ball, BallMode, Colour, Device, Does, Effect, HapticEffect, HapticMotor, HapticWhen, HoldMode, Hs,
     KeyHaptic, KeyboardField, KeyboardValue, Keycode, LayerAnimation, LayerField, LayerHaptic, LayerOp, LayerValue,
-    Led, Lookup, MOTORS, Match, Mod, MotorKind, NamedKeycode, OneShot, Os, PartAnimation, PartField, PartId, PartKind,
-    PartValue, Preset, Recorded, Rest, RestColour, Step, TapHold, Target, Trackball, Tuning, Turn, qmk_colour,
+    Led, Lookup, MOTORS, Match, Mod, MotorKind, NamedKeycode, OWN_TIMING, OneShot, Os, PartAnimation, PartField,
+    PartId, PartKind, PartValue, Preset, Recorded, Rest, RestColour, Step, TIMING, TapHold, Target, Trackball, Tuning,
+    Turn, qmk_colour,
 };
 use serde_json::{Map, Value, json};
 
@@ -210,7 +211,8 @@ const MOTOR: &str = "motor";
 /// What [`write_haptic_motor`] writes, or only the name.
 pub fn haptic_motor(value: &Value) -> Result<Option<HapticMotor>> {
     let of_kinds = MotorKind::ALL.map(|(name, kind)| (name, HapticMotor::only(kind)));
-    let known = MOTORS.map(|motor| (motor.name, HapticMotor { kind: motor.kind, drive: Some(motor.drive) }));
+    let known =
+        MOTORS.map(|motor| (motor.name, HapticMotor { kind: motor.kind, drive: Some(motor.drive), timing: None }));
     let all: Vec<_> = known.into_iter().chain(of_kinds).collect();
     let name = value.get(MOTOR).unwrap_or(value);
     // nothing but the values of one, after its name was cleared
@@ -221,15 +223,21 @@ pub fn haptic_motor(value: &Value) -> Result<Option<HapticMotor>> {
     let Some(values) = name.as_str().and_then(|name| value.get(name)) else { return Ok(Some(motor)) };
     let mut fields = Object::new(values)?;
     let mut drive = motor.drive.unwrap_or(motor.kind.built_in());
+    let read = |value: &Value| {
+        let number = value.as_i64().and_then(|number| i32::try_from(number).ok());
+        number.ok_or_else(|| format!("{value} isn't a whole number"))
+    };
     for (knob, value) in motor.kind.knobs().iter().zip(&mut drive) {
-        let read = |value: &Value| {
-            let number = value.as_i64().and_then(|number| i32::try_from(number).ok());
-            number.ok_or_else(|| format!("{value} isn't a whole number"))
-        };
         *value = fields.read(knob.name, read)?.unwrap_or(*value);
     }
+    let (mut timing, mut is_timed) = (OWN_TIMING, false);
+    for (knob, value) in TIMING.iter().zip(&mut timing).filter(|_| motor.kind == MotorKind::Lra) {
+        if let Some(own) = fields.read(knob.name, read)? {
+            (*value, is_timed) = (own, true);
+        }
+    }
     fields.done()?;
-    HapticMotor { drive: Some(drive), ..motor }.check().map(Some)
+    HapticMotor { drive: Some(drive), timing: is_timed.then_some(timing), ..motor }.check().map(Some)
 }
 
 fn layer_haptic(value: &Value) -> Result<LayerHaptic> {
@@ -686,8 +694,9 @@ fn write_haptic_motor(motor: &HapticMotor) -> Value {
     let name = motor.known().map_or_else(|| name_of(&MotorKind::ALL, &motor.kind), |known| json!(known.name));
     let mut fields = Map::from_iter([(MOTOR.to_string(), name.clone())]);
     if let Some(drive) = motor.drive {
-        let values: Map<_, _> =
-            motor.kind.knobs().iter().zip(drive).map(|(knob, value)| (knob.name.to_string(), json!(value))).collect();
+        let timing = motor.timing.filter(|_| motor.kind == MotorKind::Lra);
+        let knobs = motor.kind.knobs().iter().zip(drive).chain(TIMING.iter().zip(timing.into_iter().flatten()));
+        let values: Map<_, _> = knobs.map(|(knob, value)| (knob.name.to_string(), json!(value))).collect();
         fields.insert(name.as_str().expect("it's text").into(), values.into());
     }
     fields.into()

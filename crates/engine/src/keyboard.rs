@@ -51,6 +51,8 @@ pub const VOLUME: u8 = 16;
 const VOLUME_REST: u8 = 17;
 /// And from which a ball has a speed of its own for scrolling.
 const SCROLL_SPEED: u8 = 18;
+/// The version of `Haptic` from which an LRA's timing can be set.
+const MOTOR_TIMING: u8 = 3;
 /// How often the keyboard is asked whether its storage is there yet.
 const WHILE_STARTING: Duration = Duration::from_millis(250);
 
@@ -333,9 +335,9 @@ impl<'a> Keeper<'a> {
     fn ask_board(&self) -> Result<Board, Trouble> {
         let wait = self.shared.timing.answer;
         let ident = self.shared.desk().seat(self.key).and_then(|seat| seat.ident.clone());
-        let version = ident.map_or(0, |ident| ident.feature(Feature::Layers));
+        let version = |of| ident.as_ref().map_or(0, |ident| ident.feature(of));
         let [has_layer_files, shows_volume, has_volume_rest, has_scroll_speed] =
-            [LAYER_FILES, VOLUME, VOLUME_REST, SCROLL_SPEED].map(|from| version >= from);
+            [LAYER_FILES, VOLUME, VOLUME_REST, SCROLL_SPEED].map(|from| version(Feature::Layers) >= from);
         let ask = if has_layer_files { layers::ask_keycode } else { push::ask_keycode };
         let keycodes = while_it("ask for its keycodes", own_keycodes(self.line, wait, ask))?;
         let info = self.info()?;
@@ -349,6 +351,7 @@ impl<'a> Keeper<'a> {
             shows_volume,
             has_volume_rest,
             has_scroll_speed,
+            has_motor_timing: version(Feature::Haptic) >= MOTOR_TIMING,
             pedals: None,
         })
     }

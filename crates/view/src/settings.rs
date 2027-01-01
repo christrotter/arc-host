@@ -1,6 +1,6 @@
 //! The keyboard's own settings, which count wherever no layer and no keycode says otherwise, and where WLED is.
 
-use model::{HoldMode, KeyboardField, KeyboardSettings, MOTORS, MotorKind, Place};
+use model::{HoldMode, KeyboardField, KeyboardSettings, MOTORS, MotorKind, Place, TIMING};
 use serde_json::{Value, json};
 use wire::files::{haptic_motor, keyboard_json};
 
@@ -93,7 +93,20 @@ fn motor_shapes(value: &Value) -> Vec<Shape> {
     };
     let knobs = motor.kind.knobs().iter().zip(values);
     let values = knobs.map(|(knob, (title, input))| shape(&[name, knob.name], title, input, ""));
-    [shape(&[MOTOR], "", Input::Choice { options: all }, "")].into_iter().chain(values).collect()
+    let drive_times = (0..32).map(|i| format!("{:.1} ms", 0.5 + f64::from(i) / 10.0));
+    let times = |all: [&str; 4]| all.map(|us| format!("{us} µs")).to_vec();
+    let timing = [
+        ("Drive time", std::iter::once("Auto".into()).chain(drive_times).collect()),
+        ("Sample time", times(["150", "200", "250", "300"])),
+        ("Blanking time", times(["15", "25", "50", "75"])),
+        ("Dissipation time", times(["15", "25", "50", "75"])),
+    ];
+    let has_timing = motor.kind == MotorKind::Lra && motor.timing.is_some();
+    let timing = TIMING.iter().zip(timing).filter(|_| has_timing).map(|(knob, (title, titles))| {
+        let options = (knob.least..).zip(titles).map(|(value, title)| Choice { value: json!(value), title });
+        shape(&[name, knob.name], title, Input::Choice { options: options.collect() }, "")
+    });
+    [shape(&[MOTOR], "", Input::Choice { options: all }, "")].into_iter().chain(values).chain(timing).collect()
 }
 
 /// `value` is what it's set to, which decides what there is to set for the motors.

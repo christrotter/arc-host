@@ -64,6 +64,7 @@ pub fn board() -> Board {
         shows_volume: false,
         has_volume_rest: false,
         has_scroll_speed: false,
+        has_motor_timing: false,
         pedals: Some(Pedals { layout_id: 0x5678, keycodes: [("PD_NEXT".into(), 0x7E40)].into(), takes_layers: false }),
     }
 }

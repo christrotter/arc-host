@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use model::{
     Drive, HapticEffect, HapticMotor, HapticWhen, HoldMode, KeyboardField, KeyboardSettings, LayerHaptic, MotorKind,
-    Recorded,
+    OWN_TIMING, Recorded, TIMING, Timing,
 };
 
 /// The settings' bytes by the firmware's names for them.
@@ -23,9 +23,10 @@ const EFFECTS: &str = "haptic_effect";
 const WHEN: &str = "haptic_when";
 const MOTOR: &str = "haptic_motor";
 const DRIVE: &str = "haptic_drive";
+const MOTOR_TIMING: &str = "haptic_timing";
 
 /// The ones that count here, and how many bytes each has.
-pub const FIELDS: [(&str, u8); 11] = [
+pub const FIELDS: [(&str, u8); 12] = [
     (HOLD_MODE, 1),
     (TERM, 2),
     (ONE_SHOT, 2),
@@ -37,11 +38,12 @@ pub const FIELDS: [(&str, u8); 11] = [
     (WHEN, 1),
     (MOTOR, 1),
     (DRIVE, 4),
+    (MOTOR_TIMING, 4),
 ];
 
-/// Those that earlier firmware doesn't have: the kind of motor came with 5.50, its values with 6.3, and recording how the
-/// trackballs move with 6.6.
-pub const NEWER: [&str; 3] = [MOTOR, DRIVE, MOTION];
+/// Those that earlier firmware doesn't have: the kind of motor came with 5.50, its values with 6.3, an LRA's timing with
+/// 6.17, and recording how the trackballs move with 6.6.
+pub const NEWER: [&str; 4] = [MOTOR, DRIVE, MOTOR_TIMING, MOTION];
 
 /// A motor's volts are in steps of this many mV.
 const VOLT_STEP: i32 = 50;
@@ -90,10 +92,28 @@ fn read_drive(kind: MotorKind, bytes: &[u8]) -> Drive {
     drive
 }
 
-/// The same as it's sent for a try.
-pub(crate) fn motor_bytes(motor: &HapticMotor) -> [u8; 5] {
+/// The drive time's number is the byte, and the others are 1 less.
+fn timing_bytes(kind: MotorKind, [drive, sample, blanking, dissipation]: Timing) -> [u8; 4] {
+    match kind {
+        MotorKind::Lra => [drive as u8, sample as u8 + 1, blanking as u8 + 1, dissipation as u8 + 1],
+        MotorKind::Erm => [0; 4],
+    }
+}
+
+fn read_timing(kind: MotorKind, bytes: &[u8]) -> Timing {
+    let byte = |i: usize| i32::from(bytes[i]);
+    let read = [byte(0), byte(1) - 1, byte(2) - 1, byte(3) - 1];
+    std::array::from_fn(|i| match TIMING[i].least..=TIMING[i].most {
+        range if kind == MotorKind::Lra && range.contains(&read[i]) => read[i],
+        _ => OWN_TIMING[i],
+    })
+}
+
+/// The same as it's sent for a try. Firmware before 6.17 doesn't look at the last four.
+pub(crate) fn motor_bytes(motor: &HapticMotor) -> [u8; 9] {
     let [a, b, c, d] = drive_bytes(motor.kind, motor.drive.unwrap_or(motor.kind.built_in()));
-    [motor.kind as u8 + 1, a, b, c, d]
+    let [e, f, g, h] = timing_bytes(motor.kind, motor.timing.unwrap_or(OWN_TIMING));
+    [motor.kind as u8 + 1, a, b, c, d, e, f, g, h]
 }
 
 const CPI_STEP: u32 = 100;
@@ -140,7 +160,11 @@ pub fn read_settings(memory: &Memory) -> KeyboardSettings {
         // unlike the others it says what's built in, so that without one it's clear that the firmware has no such setting
         haptic_motor: bytes(MOTOR, 1).map(|motor| {
             let kind = if motor[0] == 2 { MotorKind::Erm } else { MotorKind::Lra };
-            HapticMotor { kind, drive: bytes(DRIVE, 4).map(|bytes| read_drive(kind, bytes)) }
+            HapticMotor {
+                kind,
+                drive: bytes(DRIVE, 4).map(|bytes| read_drive(kind, bytes)),
+                timing: bytes(MOTOR_TIMING, 4).map(|bytes| read_timing(kind, bytes)),
+            }
         }),
         // that's in a file
         wled: None,
@@ -176,9 +200,10 @@ pub fn memory(settings: &KeyboardSettings) -> Memory {
         (WHEN, vec![when.map_or(0, |when| when as u8 + 1)]),
     ]);
     memory.extend(record_motion.map(|balls| (MOTION, vec![u8::from(balls.is_on()) + 1])));
-    if let Some(HapticMotor { kind, drive }) = *haptic_motor {
+    if let Some(HapticMotor { kind, drive, timing }) = *haptic_motor {
         memory.insert(MOTOR, vec![kind as u8 + 1]);
         memory.extend(drive.map(|drive| (DRIVE, drive_bytes(kind, drive).into())));
+        memory.extend(timing.map(|timing| (MOTOR_TIMING, timing_bytes(kind, timing).into())));
     }
     memory
 }
@@ -213,7 +238,11 @@ mod tests {
                 keys: effect("SHARP_CLICK_100"),
                 when: Some(HapticWhen::Release),
             }),
-            haptic_motor: Some(HapticMotor { kind: MotorKind::Erm, drive: Some([2_500, 5, -15, 20, 0]) }),
+            haptic_motor: Some(HapticMotor {
+                kind: MotorKind::Erm,
+                drive: Some([2_500, 5, -15, 20, 0]),
+                timing: Some(OWN_TIMING),
+            }),
             wled: None,
         };
         let bytes = memory(&settings);
@@ -225,8 +254,12 @@ mod tests {
         assert_eq!(bytes["haptic_effect"], [2, 0, 1, 5], "and 4 is what's built in, by the firmware's config.h");
         assert_eq!(bytes["haptic_when"], [3]);
         assert_eq!((&bytes["haptic_motor"], &bytes["haptic_drive"]), (&vec![2], &vec![51, 5, 253, 4]));
-        let lra = HapticMotor { kind: MotorKind::Lra, drive: Some([1_800, 1_850, 235, 3, 1]) };
-        assert_eq!(motor_bytes(&lra), [1, 37, 38, 136, 14]);
+        let lra = HapticMotor { kind: MotorKind::Lra, drive: Some([1_800, 1_850, 235, 3, 1]), timing: None };
+        assert_eq!(motor_bytes(&lra), [1, 37, 38, 136, 14, 0, 4, 2, 2]);
+        let timed = HapticMotor { timing: Some([17, 0, 3, 2]), ..lra };
+        assert_eq!(motor_bytes(&timed)[5..], [17, 1, 4, 3]);
+        let timed = KeyboardSettings { haptic_motor: Some(timed), ..Default::default() };
+        assert_eq!(read_settings(&memory(&timed)), timed);
         assert_eq!(read_settings(&bytes), settings);
         assert_eq!(read_settings(&memory(&KeyboardSettings::built_in())), KeyboardSettings::built_in());
     }
@@ -249,6 +282,13 @@ mod tests {
             let memory = Memory::from([(MOTOR, vec![kind]), (DRIVE, bytes.into())]);
             read_settings(&memory).haptic_motor.unwrap().drive.unwrap()
         };
+        let timing = |kind: u8, bytes: [u8; 4]| {
+            let memory = Memory::from([(MOTOR, vec![kind]), (MOTOR_TIMING, bytes.into())]);
+            read_settings(&memory).haptic_motor.unwrap().timing.unwrap()
+        };
+        for (kind, bytes) in [(1, [0; 4]), (1, [33, 5, 5, 5]), (2, [9, 1, 1, 1])] {
+            assert_eq!(timing(kind, bytes), OWN_TIMING);
+        }
         for (kind, of, wrong) in [(1, MotorKind::Lra, [255; 4]), (2, MotorKind::Erm, [255, 255, 128, 128])] {
             assert_eq!(drive(kind, [0; 4]), of.built_in());
             assert_eq!(drive(kind, wrong), of.built_in(), "nothing that could harm it");

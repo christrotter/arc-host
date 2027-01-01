@@ -333,7 +333,9 @@ impl Edits<'_> {
         if at == Place::Keyboard(KeyboardField::HapticMotor)
             && let Some(Ok(motor)) = now.as_ref().map(values::haptic_motor)
         {
-            now = motor.map(|motor| values::write_keyboard(&KeyboardValue::HapticMotor(motor)));
+            now = motor
+                .map(|motor| motor.for_firmware(self.writer.look.board.has_motor_timing))
+                .map(|motor| values::write_keyboard(&KeyboardValue::HapticMotor(motor)));
         }
         let led = self.led_for(&at, now.as_ref());
         self.put(at, now)?;

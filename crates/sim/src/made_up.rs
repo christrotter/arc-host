@@ -67,6 +67,7 @@ pub fn keyboard_of(case: Case, number: u8, times: Times) -> Keyboard {
             shows_volume: false,
             has_volume_rest: false,
             has_scroll_speed: false,
+            has_motor_timing: false,
             pedals: None,
         },
         factory: case("layers-factory.json"),

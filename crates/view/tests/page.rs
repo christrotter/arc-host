@@ -43,6 +43,7 @@ impl Case {
             shows_volume: false,
             has_volume_rest: false,
             has_scroll_speed: false,
+            has_motor_timing: false,
             pedals: Some(Pedals { layout_id: 1, keycodes: keycodes(&device["pedals"]), takes_layers: false }),
         };
         let (_, mut setup) = LayersFile::read(&file("layers.json")).unwrap();
@@ -414,7 +415,8 @@ fn the_keyboards_own_settings() {
     assert_eq!(record(&case, &one), (Value::Null, words("On", "Off"), json!(false)), "the keyboard sends it anyway");
 
     // from 6.3 on it has their values too
-    case.setup.keyboard.haptic_motor = KeyboardSettings::built_in().haptic_motor;
+    let built_in = KeyboardSettings::built_in().haptic_motor;
+    case.setup.keyboard.haptic_motor = built_in.map(|motor| motor.for_firmware(false));
     let set = |case: &Case, changes: Vec<Change>, path: &[&str], now: Value| {
         case.edit(changes, json!({"do": "set", "at": {"keyboard": "hapticMotor"}, "path": path, "now": now}))
     };
@@ -440,6 +442,17 @@ fn the_keyboards_own_settings() {
     assert_eq!(said_coin, ["10 mm coin, 3 V (ERM)", "3000 mV", "60-80 ms", "0 ms", "0 ms"]);
     let longer = set(&case, coin, &["coin10mm", "braking"], json!(-15));
     assert_eq!(words(&motors(&case, &longer).0)[4], "-15 ms");
+
+    // and from 6.17 on an LRA's timing
+    (case.setup.keyboard.haptic_motor, case.board.has_motor_timing) = (built_in, true);
+    assert_eq!(words(&motors(&case, &[]).0)[6..], ["Auto", "300 µs", "25 µs", "25 µs"]);
+    let timed = set(&case, vec![], &["vg0832012", "driveTime"], json!(17));
+    let (field, _) = motors(&case, &timed);
+    assert_eq!((words(&field)[0].as_str(), words(&field)[6].as_str()), ("Custom LRA", "2.1 ms"));
+    assert_eq!(field["feel"]["lra"]["driveTime"], json!(17));
+    let coin = set(&case, timed.clone(), &["motor"], json!("coin10mm"));
+    assert_eq!(words(&motors(&case, &coin).0), said_coin, "an ERM has none");
+    assert_eq!(set(&case, coin, &["motor"], json!("vg0832012")), [], "its own are back");
     let case = case;
 
     let rows = |changes: &[Change], open: &str| -> Vec<(Value, Value)> {

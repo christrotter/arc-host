@@ -36,7 +36,7 @@ pub struct Firmware {
 }
 
 /// Its settings' fields, in the order of `settings_schema.c`, with their places and sizes. The first are QMK's own.
-const FIELDS: [(&str, u16, u8); 27] = [
+const FIELDS: [(&str, u16, u8); 28] = [
     ("magic", 0, 2),
     ("debug", 2, 1),
     ("default_layer", 3, 1),
@@ -64,8 +64,9 @@ const FIELDS: [(&str, u16, u8); 27] = [
     ("haptic_when", 47, 1),
     ("haptic_motor", 48, 1),
     ("haptic_drive", 49, 4),
+    ("haptic_timing", 53, 4),
 ];
-const MEMORY: usize = 53;
+const MEMORY: usize = 57;
 type Settings = [u8; MEMORY];
 
 /// Whose setting it is: 2 is the user's own.
@@ -86,7 +87,12 @@ pub fn fields(version: [u8; 3], user_format: u32) -> Vec<Field> {
         let format = if name == "user_version" { user_format } else { u32::from(!name.ends_with("unused")) };
         Field { name: name.into(), at, size, block: block(name, at), format }
     };
-    FIELDS.into_iter().filter(|(name, ..)| *name != "haptic_drive" || version >= MOTOR_VALUES).map(field).collect()
+    let has = |name: &str| match name {
+        "haptic_drive" => version >= MOTOR_VALUES,
+        "haptic_timing" => version >= MOTOR_TIMING,
+        _ => true,
+    };
+    FIELDS.into_iter().filter(|(name, ..)| has(name)).map(field).collect()
 }
 
 pub struct Keyboard {
@@ -165,7 +171,7 @@ struct Running {
     clock: Option<Packet>,
     played: Option<(u8, u8)>,
     /// the motor that it was last asked to try: its kind and values as they're saved
-    tried: Option<[u8; 5]>,
+    tried: Option<[u8; 9]>,
     meeting: Meeting,
     /// the computer's, and when it said so
     volume: Option<(Volume, Instant)>,
@@ -197,6 +203,8 @@ impl Running {
 const LAYER_FILES: [u8; 3] = [6, 0, 0];
 /// from this one on the haptic motors' values are settings
 const MOTOR_VALUES: [u8; 3] = [6, 3, 0];
+/// and from this one on an LRA's timing
+const MOTOR_TIMING: [u8; 3] = [6, 17, 0];
 /// from this one on an encoder's leds can show the computer's volume
 const VOLUME: [u8; 3] = [6, 7, 0];
 /// from this one on the leds after the volume can be one colour
@@ -368,7 +376,7 @@ impl Keyboard {
         self.running().played
     }
 
-    pub fn tried(&self) -> Option<[u8; 5]> {
+    pub fn tried(&self) -> Option<[u8; 9]> {
         self.running().tried
     }
 
@@ -435,6 +443,7 @@ impl Keyboard {
         self.firmware.board.has_volume_rest = has_volume_rest;
         let has_scroll_speed = self.firmware.version >= SCROLL_SPEED;
         self.firmware.board.has_scroll_speed = has_scroll_speed;
+        self.firmware.board.has_motor_timing = self.firmware.version >= MOTOR_TIMING;
         let (_, setup, names) = factory_setup(&self.firmware);
         let board = &self.firmware.board;
         let look = Lookup::new(&setup, &names, board, Os::MacOs);
@@ -733,7 +742,7 @@ impl Keyboard {
             0x17 if packet[3] == 1 => running.played = Some((packet[4], packet[5])),
             0x17 if packet[3] == 2 && self.firmware.version >= MOTOR_VALUES => {
                 running.played = Some((packet[4], packet[5]));
-                running.tried = Some(packet[6..11].try_into().expect("it's 5 bytes"));
+                running.tried = Some(packet[6..15].try_into().expect("it's 9 bytes"));
             }
             0x19 if self.firmware.version >= VOLUME => running.volume = read_volume(packet).map(|volume| (volume, now)),
             0x16 => {
@@ -769,6 +778,9 @@ impl Keyboard {
                     (features[0], features[1], features[3]) = (0, 2, layers);
                 }
                 features[16] += u8::from(self.firmware.version >= MOTION);
+                if self.firmware.version >= MOTOR_TIMING {
+                    features[18] = 3;
+                }
                 features[7] += u8::from(self.sends_itself);
                 features[17] += u8::from(self.firmware.version >= DEMO_WAVE);
                 put(6, &[1]);

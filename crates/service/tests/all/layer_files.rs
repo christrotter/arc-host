@@ -106,7 +106,9 @@ fn a_motor_can_be_tried() {
     let id = machine.plug(&bench, keyboard);
     let soft = json!({"motor": "lra", "lra": {"rated": 1_000, "peak": 1_200}});
     machine.ok(json!({"do": "play", "board": id, "motor": soft}));
-    wait_until("it plays", || bench.keyboard(keyboard, |keyboard| keyboard.tried()) == Some([1, 21, 25, 136, 14]));
+    wait_until("it plays", || {
+        bench.keyboard(keyboard, |keyboard| keyboard.tried()) == Some([1, 21, 25, 136, 14, 0, 4, 2, 2])
+    });
     let played = bench.keyboard(keyboard, |keyboard| keyboard.played()).unwrap();
     assert!(played.0 > 0 && played.1 == 2, "something, on both halves: {played:?}");
     let much = json!({"motor": "lra", "lra": {"rated": 3_000}});

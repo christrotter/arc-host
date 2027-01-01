@@ -48,6 +48,8 @@ pub struct Board {
     pub has_volume_rest: bool,
     /// a ball has a speed for scrolling apart from its speed as a pointer: from firmware 6.15
     pub has_scroll_speed: bool,
+    /// its haptic motors' timing can be set, from firmware 6.17
+    pub has_motor_timing: bool,
     pub pedals: Option<Pedals>,
 }
 

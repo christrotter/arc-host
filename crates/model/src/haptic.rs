@@ -27,7 +27,12 @@ pub struct HapticMotor {
     pub kind: MotorKind,
     /// `None` if the firmware only has its own values for each kind, as before 6.3
     pub drive: Option<Drive>,
+    /// How the chip follows an LRA's own swing, a number for each of [`TIMING`]. `None` if the firmware only has its own,
+    /// as before 6.17. An ERM has [`OWN_TIMING`], as it's driven without listening to it
+    pub timing: Option<Timing>,
 }
+
+pub type Timing = [i32; 4];
 
 /// What a motor needs from the chip that drives it: a number for each of its kind's [`Knob`]s, in their order. What's
 /// past them is 0.
@@ -63,6 +68,17 @@ const LRA: [Knob; 5] = [
     knob("brake", 0, 7, 1),
     knob("gain", 0, 3, 1),
 ];
+
+/// Each is the chip's own number. The drive time is 1 more than that, and 0 goes by the resonance.
+pub const TIMING: [Knob; 4] = [
+    knob("driveTime", 0, 32, 1),
+    knob("sampleTime", 0, 3, 1),
+    knob("blankingTime", 0, 3, 1),
+    knob("dissipationTime", 0, 3, 1),
+];
+
+/// What the firmware has built in.
+pub const OWN_TIMING: Timing = [0, 3, 1, 1];
 
 /// Millivolts, the library by the chip's number, and ms more or less than that has.
 const ERM: [Knob; 4] = [
@@ -124,18 +140,26 @@ impl MotorKind {
 impl HapticMotor {
     /// One whose firmware has the values built in.
     pub const fn only(kind: MotorKind) -> HapticMotor {
-        HapticMotor { kind, drive: None }
+        HapticMotor { kind, drive: None, timing: None }
     }
 
     /// The motor on the list with these values.
     pub fn known(&self) -> Option<&'static KnownMotor> {
-        MOTORS.iter().find(|motor| motor.kind == self.kind && Some(motor.drive) == self.drive)
+        let has_own = self.timing.is_none_or(|timing| timing == OWN_TIMING);
+        MOTORS.iter().find(|motor| has_own && motor.kind == self.kind && Some(motor.drive) == self.drive)
+    }
+
+    /// The same for firmware that can be set to a timing, or can't. One that it can't have stays, to be refused.
+    pub fn for_firmware(self, has_timing: bool) -> HapticMotor {
+        let timing = self.timing.unwrap_or(OWN_TIMING);
+        HapticMotor { timing: (has_timing || timing != OWN_TIMING).then_some(timing), ..self }
     }
 
     /// More volts than a motor can take would harm it, so the keyboard never gets those.
     pub fn check(self) -> Result<HapticMotor, String> {
         let Some(drive) = self.drive else { return Ok(self) };
-        for (Knob { name, least, most, step }, value) in self.kind.knobs().iter().zip(drive) {
+        let timing = TIMING.iter().zip(self.timing.unwrap_or(OWN_TIMING));
+        for (Knob { name, least, most, step }, value) in self.kind.knobs().iter().zip(drive).chain(timing) {
             if !(*least..=*most).contains(&value) {
                 return Err(format!("{name} can't be {value}, only {least} to {most}"));
             }
@@ -191,7 +215,7 @@ mod tests {
     #[test]
     fn a_motor_never_gets_more_than_it_can_take() {
         for known in MOTORS {
-            let motor = HapticMotor { kind: known.kind, drive: Some(known.drive) };
+            let motor = HapticMotor { kind: known.kind, drive: Some(known.drive), timing: None };
             assert_eq!((motor.check(), motor.known()), (Ok(motor), Some(&known)));
             for (i, knob) in known.kind.knobs().iter().enumerate() {
                 for wrong in [knob.least - knob.step, knob.most + knob.step] {
@@ -201,7 +225,14 @@ mod tests {
                 }
             }
         }
-        let lra = |drive| HapticMotor { kind: MotorKind::Lra, drive: Some(drive) };
+        let lra = |drive| HapticMotor { kind: MotorKind::Lra, drive: Some(drive), timing: None };
+        let built_in = lra(MotorKind::Lra.built_in());
+        assert!(HapticMotor { timing: Some(OWN_TIMING), ..built_in }.known().is_some());
+        let slower = HapticMotor { timing: Some([17, 3, 1, 1]), ..built_in };
+        assert_eq!((slower.check(), slower.known()), (Ok(slower), None));
+        assert!(HapticMotor { timing: Some([33, 3, 1, 1]), ..built_in }.check().unwrap_err().contains("driveTime"));
+        assert_eq!(built_in.for_firmware(true).for_firmware(false), built_in);
+        assert_eq!(slower.for_firmware(false), slower, "so that it's said that it can't be");
         assert!(lra([1_500, 1_400, 235, 3, 1]).check().unwrap_err().contains("can't be under"));
         assert!(lra([1_501, 1_800, 235, 3, 1]).check().unwrap_err().contains("steps of 50"));
         assert_eq!(lra([1_500, 1_600, 235, 3, 1]).known(), None);

@@ -305,7 +305,7 @@ fn what_its_motors_need() {
     wait_until("it says what it's set to", || settings(&machine, &id).haptic_motor.is_some());
     let motor = |values: Value| setting(&machine, &id, "hapticMotor", json!({"motor": "lra", "lra": values}));
     let effect = HapticEffect("STRONG_CLICK_100".into());
-    let soft = HapticMotor { kind: MotorKind::Lra, drive: Some([1_000, 1_200, 175, 3, 1]) };
+    let soft = HapticMotor { kind: MotorKind::Lra, drive: Some([1_000, 1_200, 175, 3, 1]), timing: None };
     if !HAS_LAYER_FILES {
         let failed = machine.save(&id, &[motor(json!({"rated": 1_000}))]);
         let why = "its firmware has the motors' values built in. They can be set from 6.3 on";
@@ -317,7 +317,9 @@ fn what_its_motors_need() {
         return;
     }
     machine.engine.play_as(&id, &soft, &effect).unwrap();
-    wait_until("it's tried", || bench.keyboard(keyboard, |keyboard| keyboard.tried()) == Some([1, 21, 25, 76, 14]));
+    wait_until("it's tried", || {
+        bench.keyboard(keyboard, |keyboard| keyboard.tried()) == Some([1, 21, 25, 76, 14, 0, 4, 2, 2])
+    });
     assert_eq!(uses(&bench, keyboard, "haptic_drive"), [0; 4], "and not saved");
     assert!(machine.save(&id, &[motor(json!({"rated": 2_000}))]).is_err(), "more than its motor can take");
     machine.save(&id, &[setting(&machine, &id, "term", json!(180))]).unwrap();
@@ -331,6 +333,34 @@ fn what_its_motors_need() {
     machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!("coin10mm"))]).unwrap();
     wait_until("another kind has its own", || uses(&bench, keyboard, "haptic_drive") == [61, 3, 0, 0]);
     assert_eq!(uses(&bench, keyboard, "haptic_motor"), [2]);
+}
+
+/// From 6.17 on. Before that it's said that it can't be, as the keyboard would take no notice.
+#[test]
+fn the_timing_of_its_motors() {
+    if !HAS_LAYER_FILES {
+        return;
+    }
+    let values = json!({"driveTime": 17, "sampleTime": 0});
+    for version in [[6, 16, 0], [6, 17, 0]] {
+        let (bench, keyboard) = bench();
+        bench.keyboard(keyboard, |keyboard| keyboard.firmware.version = version);
+        let machine = Machine::new(&bench);
+        let id = machine.plug(&bench, keyboard);
+        wait_until("it says what it's set to", || settings(&machine, &id).haptic_motor.is_some());
+        let save =
+            || machine.save(&id, &[setting(&machine, &id, "hapticMotor", json!({"motor": "lra", "lra": values}))]);
+        if version < [6, 17, 0] {
+            let why = "its firmware has the motors' timing built in. It can be set from 6.17 on";
+            assert_eq!(save(), Err(NotSaved::Failed(why.into())));
+            continue;
+        }
+        save().unwrap();
+        wait_until("it goes by it", || uses(&bench, keyboard, "haptic_timing") == [17, 1, 2, 2]);
+        machine.wait_for(&bench, keyboard);
+        let timing = || settings(&machine, &id).haptic_motor.and_then(|motor| motor.timing);
+        wait_until("the app has it too", || timing() == Some([17, 0, 1, 1]));
+    }
 }
 
 #[test]

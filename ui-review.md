@@ -407,11 +407,11 @@ The round's wording table was for the tab. Its drafts for the types and their se
 
 ## 4. Devices
 
-The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. **It's built** (2026-12-31), except what needs firmware (more haptic settings) and editing a template on the Keyboard page. Installs have been tried on the pretend keyboard only.
+The user's answers of 2026-12-31. Sketches 14 and 15 in `app/sketches` show them. **It's built** (2026-12-31), except editing a template on the Keyboard page. Installs have been tried on the pretend keyboard only.
 
 - **Far fewer words, with QMK's own terms as the start** (D2, D8). It's the main remark on this page: descriptions go wherever the control says enough.
 - **Three tabs: Firmware, Config, Other** (D1). Firmware is the first, as that's what the page is mostly for. Backups are under it. Config was "Settings", and Other was "About", with the demos in it.
-- **Haptic is a tab of its own in Config** (D5). It's tuned over a week or so, then rarely touched. The haptic chip has more settings than the firmware offers, and the user wants those too. That needs firmware. The starred haptics are side by side, one for each kind of part (D7).
+- **Haptic is a tab of its own in Config** (D5). It's tuned over a week or so, then rarely touched. The haptic chip has more settings than the firmware offered, and the user wanted those too: an LRA's drive, sample, blanking and dissipation time came with firmware 6.17 (2027-01-01). The auto-calibration time didn't, as the firmware stops the calibration at each start, on purpose, so it would do nothing. The starred haptics are side by side, one for each kind of part (D7).
 - **What belongs to the hardware has its own heading,** and Reset leaves it alone without a note (D8).
 - **Recording trackball motion is switched on the Trackball page** (D4).
 - **USB belongs on the right half,** for the best trackball performance, and that has to be easier to see (D3). Both the app and the keyboard's own screen say so when it's on the left. The screen does from firmware 6.14.
